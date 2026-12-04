@@ -36,3 +36,15 @@ From disk, so this measures our start path (UI, engine, player), not the swarm. 
   - Doesn't fit: slow and cancelled sources. Those are facts about one engine's swarm, so the engine records them.
   - The engine also reads the config when core fetches the add-on, so both sides see the same preferences.
 - **For Part 4:** preferences in the Turbo add-on's URL (synced) against engine `prefs` (per device). The owner decides there.
+
+### Spike: a pushed feed (SSE) in both WebViews
+A throwaway SSE server on 127.0.0.1 (`retry: 1000`, `id: <bootId>:<rev>`, a snapshot event on connect, then a patch every second, a comment ping every 15 s). The app's own page opened it with `EventSource`; on Android the port came through `adb reverse`, because the app allows cleartext only to localhost.
+
+| Check | WebView2 (Windows app) | Android WebView (emulator, API 36) |
+|---|---|---|
+| Delivery | every event | every event |
+| Server restart (new bootId) | reconnected in ~1 s, sent `Last-Event-ID`, got the new snapshot | the same |
+| Window minimized / app in the background | kept receiving for 30 s (the page stays `visible`) | kept receiving for 60 s after Home |
+
+- **Decision:** the state feed is SSE, as planned. The client treats a new `bootId` or a rev gap as "take the snapshot", and keeps the 5 s `GET /state` poll for when `EventSource` errors persist.
+- **Not covered:** Android Doze and a frozen cached process over longer backgrounds. The reconnect path is the same as for a restart, so the feed recovers when the app returns.
