@@ -73,6 +73,20 @@ note('board');
 await sleep(resume ? dwell * 1000 : 2000);
 await evaluate(`window.__appplayOpenedAll = false; location.hash = ${JSON.stringify(route)}`);
 note('opened-detail', { route });
+// The player's first frame (as the README bench sees it): its backdrop and loading layers, once
+// seen, are gone. Page and driver share the clock.
+await evaluate(`(() => {
+    const f = window.__appplayFF = { seen: false, at: null };
+    const shown = (sel) => [...document.querySelectorAll(sel)].some((e) => e.getBoundingClientRect().width > 0);
+    const tick = () => {
+        const player = location.hash.startsWith('#/player');
+        const loading = player && (shown('[class*="background-layer"]') || shown('[class*="buffering-layer"]'));
+        if (loading) f.seen = true;
+        if (f.seen && player && !loading) { f.at = Date.now(); return; }
+        requestAnimationFrame(tick);
+    };
+    tick();
+})()`);
 const parts = ident.split('|');
 let clicked = null;
 if (resume) {
@@ -141,6 +155,11 @@ if (!muted) { // never play with sound: leave at once
     process.exit(1);
 }
 
+for (let ff = null; ff === null && Date.now() - tClick < 60000;) {
+    ff = await evaluate('window.__appplayFF?.at ?? null');
+    if (ff !== null) note('first-frame', { afterClick: (ff - tClick) / 1000 });
+    else await sleep(100);
+}
 while (Date.now() - tClick < secs * 1000) await sleep(1000);
 await evaluate(`history.back()`); // leave the player: the shell stops mpv
 await sleep(2000);
