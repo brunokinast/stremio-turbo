@@ -1,11 +1,7 @@
 // Decision vectors: the inputs and outputs of smart play's pure decisions,
-// kept as JSON in engine/internal/play/testdata/ so the engine's port
-// (cleanup plan Part 3) replays the same tables. UPDATE_VECTORS=1 rewrites
-// the files from today's TS; otherwise the TS must still match them.
-// Names are synthetic. Infinity is written as the string "Infinity".
+// kept as JSON (vectorFile.js) so the engine's port (cleanup plan Part 3)
+// replays the same tables. Names are synthetic.
 
-const fs = require('fs');
-const path = require('path');
 const { need, healthRatio, isHealthy } = require('../../src/smartPlay/health');
 const { decide } = require('../../src/smartPlay/pickDecision');
 const { qualitySteps } = require('../../src/smartPlay/candidates');
@@ -14,21 +10,9 @@ const { default: parseRelease, parseQuality, resolutionRank } = require('../../s
 const { chooseWinner } = require('../../src/smartPlay/seasonPlan');
 const { shouldHold } = require('../../src/smartPlay/startBuffer');
 const { setAvoidDolbyVision5 } = require('../../src/smartPlay/dolbyVision');
+const { checkVectors: check } = require('./vectorFile');
 
-const DIR = path.join(__dirname, '..', '..', '..', 'engine', 'internal', 'play', 'testdata');
 const GB = 1e9;
-
-const encode = (value) => JSON.parse(JSON.stringify(value, (_key, v) => v === Infinity ? 'Infinity' : v));
-
-const check = (name, cases) => {
-    const file = path.join(DIR, `${name}.json`);
-    const data = encode(cases);
-    if (process.env.UPDATE_VECTORS === '1') {
-        fs.mkdirSync(DIR, { recursive: true });
-        fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
-    }
-    expect(data).toEqual(JSON.parse(fs.readFileSync(file, 'utf8')));
-};
 
 const source = (infoHash, extra = {}) => ({ infoHash, fileIdx: 0, size: 10 * GB, seeders: 10, listedSeeders: null, onDisk: null, trackers: [], stream: { name: 'T\n4k', description: '' }, addonName: 'T', ...extra });
 const tier = (key, sources) => ({ key, label: key.toUpperCase(), sources, best: sources.reduce((b, s) => Math.max(b, s.seeders ?? -1), -1) === -1 ? null : sources.reduce((b, s) => Math.max(b, s.seeders ?? -1), -1), weak: false, progress: null, disk: null });

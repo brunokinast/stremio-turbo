@@ -1,0 +1,577 @@
+[
+  {
+    "name": "fast source wins after healthy long enough",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": 3.6,
+      "weak": false,
+      "passed": [],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "c",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 4,
+        "op": "delete",
+        "infoHash": "b",
+        "fileIdx": 0
+      },
+      {
+        "t": 4,
+        "op": "delete",
+        "infoHash": "c",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 10000000,
+      "b": 1000000,
+      "c": 0
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "all measured, best ratio",
+    "result": {
+      "source": "b",
+      "step": "4k",
+      "ratio": 2.88,
+      "weak": false,
+      "passed": [],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 5000000,
+      "b": 8000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "on disk wins at once",
+    "result": {
+      "source": "d",
+      "step": "4k",
+      "ratio": "Infinity",
+      "weak": false,
+      "passed": [],
+      "owned": false
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 10000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "step down when the 4k step is slow",
+    "result": {
+      "source": "p",
+      "step": "1080p",
+      "ratio": 7.2,
+      "weak": false,
+      "passed": [
+        "4k"
+      ],
+      "owned": true
+    },
+    "events": [
+      {
+        "t": 1,
+        "stepDown": [
+          "4k",
+          "1080p"
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "b",
+        "fileIdx": 0
+      },
+      {
+        "t": 1,
+        "op": "add",
+        "infoHash": "p",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      }
+    ],
+    "speeds": {
+      "a": 1000000,
+      "b": 2000000,
+      "p": 6000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "nothing healthy plays the healthiest, weak",
+    "result": {
+      "source": "p",
+      "step": "1080p",
+      "ratio": 0.6,
+      "weak": true,
+      "passed": [
+        "4k",
+        "1080p"
+      ],
+      "owned": true
+    },
+    "events": [
+      {
+        "t": 1,
+        "stepDown": [
+          "4k",
+          "1080p"
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      },
+      {
+        "t": 1,
+        "op": "add",
+        "infoHash": "p",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 2,
+        "op": "delete",
+        "infoHash": "p",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 1000000,
+      "p": 500000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "kept record is measured, not added or deleted",
+    "result": {
+      "source": "t",
+      "step": "4k",
+      "ratio": 3.24,
+      "weak": false,
+      "passed": [],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "t",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      }
+    ],
+    "speeds": {
+      "k": 1000000,
+      "t": 9000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "bytes already on disk lower the need",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": 1.8,
+      "weak": false,
+      "passed": [],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "renew",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      }
+    ],
+    "speeds": {
+      "a": 2500000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "resume point keeps the per-second need",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": 0.72,
+      "weak": true,
+      "passed": [
+        "4k"
+      ],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0.5,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 2000000
+    },
+    "startFraction": 0.5,
+    "runtime": 3600
+  },
+  {
+    "name": "trusted source wins at once",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": "Infinity",
+      "weak": false,
+      "passed": [],
+      "owned": true
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "delete",
+        "infoHash": "b",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 0,
+      "b": 10000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "cancel keeps the leader played now",
+    "result": {
+      "error": "AbortError"
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 5,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 0,
+      "b": 2000000
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  },
+  {
+    "name": "unknown runtime waits the step timeout",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": null,
+      "weak": true,
+      "passed": [
+        "4k"
+      ],
+      "owned": false
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 9000000
+    },
+    "startFraction": 0,
+    "runtime": null
+  },
+  {
+    "name": "unmeasured step times out at 20 s",
+    "result": {
+      "source": "a",
+      "step": "4k",
+      "ratio": null,
+      "weak": true,
+      "passed": [
+        "4k"
+      ],
+      "owned": false
+    },
+    "events": [],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "a",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "b",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": null
+      },
+      {
+        "t": 20,
+        "op": "delete",
+        "infoHash": "a",
+        "fileIdx": 0
+      },
+      {
+        "t": 20,
+        "op": "delete",
+        "infoHash": "b",
+        "fileIdx": 0
+      }
+    ],
+    "speeds": {
+      "a": 0,
+      "b": 0
+    },
+    "startFraction": 0,
+    "runtime": 3600
+  }
+]

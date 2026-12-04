@@ -1,0 +1,303 @@
+[
+  {
+    "name": "season race, pack tested once",
+    "jobs": [
+      {
+        "kind": "season",
+        "quality": "1080p",
+        "bytes": 6000000000,
+        "episodes": [
+          {
+            "videoId": "tt1:1:1",
+            "state": "queued",
+            "winner": "e1"
+          },
+          {
+            "videoId": "tt1:1:2",
+            "state": "queued",
+            "winner": "pack"
+          },
+          {
+            "videoId": "tt1:1:3",
+            "state": "queued",
+            "winner": "pack"
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "pack",
+        "fileIdx": 1,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:1"
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "e1",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:1"
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "e2",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:2"
+      },
+      {
+        "t": 1,
+        "op": "renew",
+        "infoHash": "e1",
+        "fileIdx": 0,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1001,
+        "videoId": "tt1:1:1"
+      },
+      {
+        "t": 1,
+        "op": "add",
+        "infoHash": "pack",
+        "fileIdx": 2,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1002,
+        "videoId": "tt1:1:2"
+      },
+      {
+        "t": 1,
+        "op": "add",
+        "infoHash": "pack",
+        "fileIdx": 3,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1003,
+        "videoId": "tt1:1:3"
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "pack",
+        "fileIdx": 1
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "e2",
+        "fileIdx": 0
+      }
+    ]
+  },
+  {
+    "name": "episode race with a kept source",
+    "jobs": [
+      {
+        "kind": "episode",
+        "quality": "4k",
+        "bytes": 10000000000,
+        "episodes": [
+          {
+            "videoId": "tt1:1:4",
+            "state": "queued",
+            "winner": "t"
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "t",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:4"
+      },
+      {
+        "t": 1,
+        "op": "renew",
+        "infoHash": "t",
+        "fileIdx": 0,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1004,
+        "videoId": "tt1:1:4"
+      }
+    ]
+  },
+  {
+    "name": "nothing measured keeps the best seeded",
+    "jobs": [
+      {
+        "kind": "episode",
+        "quality": "4k",
+        "bytes": 10000000000,
+        "episodes": [
+          {
+            "videoId": "tt1:1:5",
+            "state": "queued",
+            "winner": "y"
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "y",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:5"
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "x",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:5"
+      },
+      {
+        "t": 20,
+        "op": "renew",
+        "infoHash": "y",
+        "fileIdx": 0,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1005,
+        "videoId": "tt1:1:5"
+      },
+      {
+        "t": 20,
+        "op": "delete",
+        "infoHash": "x",
+        "fileIdx": 0
+      }
+    ]
+  },
+  {
+    "name": "keep a chosen source",
+    "jobs": [
+      {
+        "kind": "episode",
+        "quality": "4k",
+        "bytes": 10000000000,
+        "episodes": [
+          {
+            "videoId": "tt1:1:6",
+            "state": "queued",
+            "winner": "m"
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "m",
+        "fileIdx": 0,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1006,
+        "videoId": "tt1:1:6"
+      }
+    ]
+  },
+  {
+    "name": "retry elsewhere",
+    "retried": true,
+    "jobs": [
+      {
+        "kind": "episode",
+        "quality": "4k",
+        "bytes": 10000000000,
+        "episodes": [
+          {
+            "videoId": "tt1:1:7",
+            "state": "queued",
+            "winner": "s2"
+          }
+        ]
+      }
+    ],
+    "calls": [
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "s3",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:7"
+      },
+      {
+        "t": 0,
+        "op": "add",
+        "infoHash": "s2",
+        "fileIdx": 0,
+        "kind": "temporary",
+        "origin": "picker",
+        "startFraction": 0,
+        "order": null,
+        "videoId": "tt1:1:7"
+      },
+      {
+        "t": 1,
+        "op": "renew",
+        "infoHash": "s2",
+        "fileIdx": 0,
+        "kind": "kept",
+        "origin": "manual",
+        "startFraction": null,
+        "order": 1007,
+        "videoId": "tt1:1:7"
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "s3",
+        "fileIdx": 0
+      },
+      {
+        "t": 1,
+        "op": "delete",
+        "infoHash": "stalled",
+        "fileIdx": 0
+      }
+    ]
+  }
+]
