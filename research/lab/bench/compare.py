@@ -135,7 +135,7 @@ class Turbo:
         exe = env_extra.pop('@EXE', None)
         if exe:
             shutil.copyfile(exe, os.path.join(TURBO_DIR, 'rivulet-engine.exe'))
-        # As the shell starts it (shell/src/stremio_app/stremio_server/server.rs), with an owner
+        # As the shell starts it (apps/windows/src/stremio_app/stremio_server/server.rs), with an owner
         # process of our own: when it ends, Rivulet exits on its own, cleanly.
         self.owner = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(86400)'], creationflags=subprocess.CREATE_NO_WINDOW)
         env = dict(os.environ, BIND_ADDRESS='127.0.0.1', HTTP_PORT='11470', HTTPS_PORT='0', BT_LISTEN_PORT=str(BT_PORT),

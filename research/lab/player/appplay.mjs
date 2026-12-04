@@ -34,7 +34,7 @@ const note = (name, extra = {}) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Every locale's "unmute" label: once muted, the mute button's title is one of these.
-const trDir = path.join(import.meta.dirname, '..', '..', '..', 'web', 'node_modules', 'stremio-translations');
+const trDir = path.join(import.meta.dirname, '..', '..', '..', 'ui', 'node_modules', 'stremio-translations');
 const locales = fs.readdirSync(trDir).filter((f) => f.endsWith('.json'))
     .map((f) => JSON.parse(fs.readFileSync(path.join(trDir, f), 'utf8')));
 const unmuteLabels = new Set(locales.map((l) => l.PLAYER_UNMUTE).filter(Boolean));

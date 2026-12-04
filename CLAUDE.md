@@ -1,19 +1,19 @@
 # Stremio Turbo: project directives
 
-One repository holding the owner's Stremio: `web/` (stremio-web fork), `server/` (Rivulet Engine fork, the streaming server), `shell/` (stremio-shell-ng fork, the Windows app), `deps/` (anacrolix torrent and go-utp forks), `research/` (the measured findings behind every change; start at `research/README.md`). `web/`, `server/` (next to upstream's `AGENTS.md`) and `deps/torrent/` keep a short `CLAUDE.md` with their own rules; this file holds what applies everywhere.
+One repository holding the owner's Stremio: `ui/` (stremio-web fork, every screen and the Turbo logic), `engine/` (Rivulet Engine fork, the streaming server), `apps/windows/` (stremio-shell-ng fork, the Windows app that hosts the UI, starts the engine and plays with mpv), `deps/` (anacrolix torrent and go-utp forks), `research/` (the measured findings behind every change; start at `research/README.md`). Plans ahead: `docs/roadmap/`. `ui/`, `engine/` (next to upstream's `AGENTS.md`) and `deps/torrent/` keep a short `CLAUDE.md` with their own rules; this file holds what applies everywhere.
 
 ## Principles
 - **Proper implementations.** Fix root causes where they belong, in whichever folder that is. No patch scripts, runtime monkey-patching or env-var workarounds standing in for a real change.
 - **Keep it simple.** Solve what's needed now; no over-engineering. Build on what the code already has before adding new pieces.
-- **Keep upstream merges easy.** Self-contained additions with small touch points in upstream files. `shell/` files keep upstream's line endings.
-- **Explore the whole flow, proactively.** Measure first, trace end to end (addon → web → core → server → swarm → player), question limits by finding out why they exist, and bring flow-level improvements unasked, with numbers.
+- **Keep upstream merges easy.** Self-contained additions with small touch points in upstream files. `apps/windows/` files keep upstream's line endings.
+- **Explore the whole flow, proactively.** Measure first, trace end to end (addon → ui → core → engine → swarm → player), question limits by finding out why they exist, and bring flow-level improvements unasked, with numbers.
 - **Research before proposing**, present options with trade-offs, ask when unsure. Discuss, then plan, then build, one part at a time. For UI choices, show a few options with previews.
 
 ## Workflow
 - Commit straight to `main` (LF line endings, `core.autocrlf=false`). Push to `origin` (brunokinast/stremio-turbo) once a change works. Never push to the original projects or force-push.
-- Toolchains and commands come from `mise.toml` (pinned node, pnpm, go, rust; `GOWORK=off`): `mise tasks` lists them. Before committing, the touched folder's checks pass: `mise run test:web` (lint, tests, build), `test:go` (gofmt -s, vet, `go test -p 1`), `test:shell` (cargo test), or `mise run test` for all (`scripts/test.ps1`). The owner's `GOFLAGS=-exec=…goexec.exe`, from `research/lab/tools/goexec`, runs test binaries from a firewall-allowed slot; never run binaries from other paths.
+- Toolchains and commands come from `mise.toml` (pinned node, pnpm, go, rust; `GOWORK=off`): `mise tasks` lists them. Before committing, the touched folder's checks pass: `mise run test:ui` (lint, tests, build), `test:go` (gofmt -s, vet, `go test -p 1`), `test:windows` (cargo test), or `mise run test` for all (`scripts/test.ps1`). The owner's `GOFLAGS=-exec=…goexec.exe`, from `research/lab/tools/goexec`, runs test binaries from a firewall-allowed slot; never run binaries from other paths.
 - CI (`.github/workflows/ci.yml`) runs the areas a push touches, in parallel, plus an unsigned installer; docs-only pushes don't run it. Original projects' updates: `mise run sync`. Releases: `mise run release x.y.z` starts the Release workflow, which refuses unless CI passed on main's HEAD and every upstream is merged, then builds that commit with the version stamped, signs and publishes; installed apps update themselves. Nothing release-related runs on the PC.
-- User-facing text in the web UI goes through `web/src/smartPlay/i18n.en.json`.
+- User-facing text in the UI goes through `ui/src/smartPlay/i18n.en.json`.
 - README images come from `node scripts/readme-images.mjs` (bench, capture, compose): rerun it after UI changes or a new benchmark.
 
 ## Testing

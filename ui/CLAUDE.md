@@ -1,6 +1,6 @@
-# web/: stremio-web fork
+# ui/: stremio-web fork
 
-The UI of Stremio Turbo, forked from [Stremio/stremio-web](https://github.com/Stremio/stremio-web). The root `CLAUDE.md` holds the principles, workflow and testing rules; these are the web-specific ones.
+The UI of Stremio Turbo, forked from [Stremio/stremio-web](https://github.com/Stremio/stremio-web). The root `CLAUDE.md` holds the principles, workflow and testing rules; these are the UI-specific ones.
 
 - **Build on what exists.** Reuse core models and actions, `src/common` hooks, components, routes, i18n and styles instead of rebuilding them. Our features live in self-contained folders (`src/smartPlay/`, `src/routes/Downloads/`) with small touch points in upstream files.
 - pnpm only (`corepack pnpm`). TypeScript for new files; existing files keep their style. Avoid new dependencies unless clearly worth it.

@@ -95,14 +95,14 @@ Needs [mise](https://mise.jdx.dev) (it installs the pinned Node, pnpm, Go and Ru
 
 ```
 mise install         # the pinned toolchains
-mise run test        # every folder's checks (test:web, test:go, test:shell)
+mise run test        # every folder's checks (test:ui, test:go, test:windows)
 mise run build       # installer in out/ (-Version x.y.z, -NoSign)
 mise run dev         # the app against the web dev server
 mise run sync        # merge every original project's latest code
 mise run release x.y.z  # CI-checked main, built and published by the Release workflow
 ```
 
-Each folder keeps its project's licence (`web/` GPL-2.0, `server/` MIT, `deps/` MPL-2.0; Stremio's shell states none), and the rest of the repository is GPL-2.0: see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
+Each folder keeps its project's licence (`ui/` GPL-2.0, `engine/` MIT, `deps/` MPL-2.0; Stremio's shell states none), and the rest of the repository is GPL-2.0: see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
 
 <br>
 

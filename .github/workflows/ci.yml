@@ -26,9 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      web: ${{ steps.areas.outputs.web }}
+      ui: ${{ steps.areas.outputs.ui }}
       go: ${{ steps.areas.outputs.go }}
-      shell: ${{ steps.areas.outputs.shell }}
+      windows: ${{ steps.areas.outputs.windows }}
       any: ${{ steps.areas.outputs.any }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,22 +58,22 @@ jobs:
           $has = { param($re) $all -or [bool]($files | Where-Object { $_ -match $re }) }
           # The workflow, the scripts and the toolchains affect every area.
           $all = $all -or [bool]($files | Where-Object { $_ -match '^(\.github/|mise\.toml$|scripts/)' -and $_ -ne 'scripts/readme-images.mjs' })
-          # server builds on deps/torrent, which builds on deps/go-utp.
+          # engine builds on deps/torrent, which builds on deps/go-utp.
           $go = @()
-          if (& $has '^(server|deps)/') { $go += 'server' }
+          if (& $has '^(engine|deps)/') { $go += 'engine' }
           if (& $has '^deps/') { $go += 'torrent' }
           if (& $has '^deps/go-utp/') { $go += 'utp' }
-          $web = & $has '^web/'
-          $shell = & $has '^shell/'
-          "web=$($web.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          $ui = & $has '^ui/'
+          $windows = & $has '^apps/windows/'
+          "ui=$($ui.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "go=$(ConvertTo-Json -Compress @($go))" >> $env:GITHUB_OUTPUT
-          "shell=$($shell.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          "any=$(($web -or $shell -or $go.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "changed: $($files.Count) files; web=$web go=$($go -join ',') shell=$shell"
+          "windows=$($windows.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "any=$(($ui -or $windows -or $go.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "changed: $($files.Count) files; ui=$ui go=$($go -join ',') windows=$windows"
 
-  web:
+  ui:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -82,7 +82,7 @@ jobs:
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: node pnpm
-      - run: pwsh -NoProfile -File scripts/test.ps1 web
+      - run: pwsh -NoProfile -File scripts/test.ps1 ui
 
   go:
     needs: changes
@@ -105,9 +105,9 @@ jobs:
           install_args: go
       - run: pwsh -NoProfile -File scripts/test.ps1 ${{ matrix.module }}
 
-  shell:
+  windows:
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -120,8 +120,8 @@ jobs:
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: ${{ env.MISE_VERSION }}
-          install_args: rust node # the server-process tests run node scripts
-      - run: pwsh -NoProfile -File scripts/test.ps1 shell
+          install_args: rust node # the engine-process tests run node scripts
+      - run: pwsh -NoProfile -File scripts/test.ps1 windows
 
   # The whole app, as the Release workflow builds it but unsigned and with the dev version: runs
   # beside the checks (its own caches), so a packaging break shows on the push that caused it.
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/caches
         with:
-          go: server
+          go: engine
           rust: 'true'
           media: 'true'
           pnpm: 'true'
@@ -154,7 +154,7 @@ jobs:
   # One result per commit: green when every needed job passed (skipped ones didn't need to run).
   ci:
     if: always()
-    needs: [changes, web, go, shell, package]
+    needs: [changes, ui, go, windows, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

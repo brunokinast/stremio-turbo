@@ -30,9 +30,9 @@ foreach ($u in $Upstreams) {
 $core = Get-CoreWebVersions
 if ($core.Used -ne $core.Latest) {
     Write-Host "web: @stremio/stremio-core-web $($core.Used) -> $($core.Latest)" -ForegroundColor Cyan
-    Push-Location (Join-Path $root 'web')
+    Push-Location (Join-Path $root 'ui')
     try { pnpm add --save-exact "@stremio/stremio-core-web@$($core.Latest)" } finally { Pop-Location }
-    git -C $root add web/package.json web/pnpm-lock.yaml
+    git -C $root add ui/package.json ui/pnpm-lock.yaml
     git -C $root commit -m "web: @stremio/stremio-core-web $($core.Latest)"
 }
 

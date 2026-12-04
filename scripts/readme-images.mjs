@@ -265,7 +265,7 @@ async function app() {
     };
     // Mutes the player the moment it can be (its mute button enables with the first frame) and
     // checks it took; throws, leaving the player, if it didn't. Never record with sound.
-    const trDir = [ROOT, path.join(ROOT, '..', 'stremio-turbo')].map((r) => path.join(r, 'web', 'node_modules', 'stremio-translations')).find((d) => fs.existsSync(d));
+    const trDir = [ROOT, path.join(ROOT, '..', 'stremio-turbo')].map((r) => path.join(r, 'ui', 'node_modules', 'stremio-translations')).find((d) => fs.existsSync(d));
     const locales = fs.readdirSync(trDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(trDir, f), 'utf8')));
     const unmute = locales.map((l) => l.PLAYER_UNMUTE).filter(Boolean);
     const labels = [...new Set([...unmute, ...locales.map((l) => l.PLAYER_MUTE).filter(Boolean)])];
@@ -979,7 +979,7 @@ async function compose(set = 'library') {
     const b = JSON.parse(fs.readFileSync(path.join(DOCS, 'bench.json'), 'utf8'));
     const e = await edge();
     try {
-        const icon = path.join(ROOT, 'shell', 'images', 'stremio.png');
+        const icon = path.join(ROOT, 'apps', 'windows', 'images', 'stremio.png');
         for (const theme of ['light', 'dark']) {
             await e.render(statsHtml(b, theme), 800, null, path.join(DOCS, `stats-${theme}.png`));
             await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));

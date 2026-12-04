@@ -1,6 +1,6 @@
 # 46. Velopack instead of Inno Setup: measured, not adopted (yet)
 
-2026-11-23, plan 21. Today the app updates by downloading the whole Inno Setup installer (~69 MB) through a descriptor signed with our ed25519 key (`shell/src/stremio_app/updater.rs`, upstream Stremio code). [Velopack](https://docs.velopack.io) is an installer and update framework with a Rust crate and delta updates from GitHub Releases. Question: what would it save, and what would it cost?
+2026-11-23, plan 21. Today the app updates by downloading the whole Inno Setup installer (~69 MB) through a descriptor signed with our ed25519 key (`apps/windows/src/stremio_app/updater.rs`, upstream Stremio code). [Velopack](https://docs.velopack.io) is an installer and update framework with a Rust crate and delta updates from GitHub Releases. Question: what would it save, and what would it cost?
 
 ## How it was measured
 - **Two real app stages from `mise run build`, about one release apart:** A at 0e5952bde, B at 4fdd54b05 (a web upstream merge, a rebuilt engine and shell). Each is 249 MB in 105 files.
@@ -20,7 +20,7 @@
 
 ## What adopting it would cost
 - **The shell would diverge further from upstream.** The updater thread in `app.rs` and all of `updater.rs` are upstream Stremio code that our forks keep close. Velopack replaces them: `VelopackApp::build().run()` at startup and an `UpdateManager` with a GitHub source. Upstream merges into `app.rs` would conflict more often.
-- **Signing gets weaker.** Our updater accepts only a descriptor signed with the key in `shell/update-key.pub`, so a compromised GitHub account alone can't push an update. Velopack's feed (`releases.win.json`) is not signed: its signing covers Authenticode of the binaries, and we have no certificate (SignPath's free signing is blocked until `shell/` states a licence). We would lose the update signature or have to bolt our own on.
+- **Signing gets weaker.** Our updater accepts only a descriptor signed with the key in `apps/windows/update-key.pub`, so a compromised GitHub account alone can't push an update. Velopack's feed (`releases.win.json`) is not signed: its signing covers Authenticode of the binaries, and we have no certificate (SignPath's free signing is blocked until `apps/windows/` states a licence). We would lose the update signature or have to bolt our own on.
 - **Existing installs have to migrate.** They live in `%LOCALAPPDATA%\Programs\Stremio Turbo` (Inno); Velopack installs to `%LOCALAPPDATA%\StremioTurbo`. One last Inno update would have to run Velopack's setup and remove itself. Settings and the engine's data live outside the install folder, so they would survive.
 - **The first install is larger:** 105 MB against 69 MB.
 

@@ -53,7 +53,7 @@ Turbo at the new default (100), against qBittorrent:
 - Whether Turbo now reaches that seeder stays open until it reappears.
 
 ## Changed
-- `server/internal/engine/engine.go`: `defaultPeersPerTorrent = 100` (`peerBudget(0)` is now 100/50/1000, was 50/25/500).
+- `engine/internal/engine/engine.go`: `defaultPeersPerTorrent = 100` (`peerBudget(0)` is now 100/50/1000, was 50/25/500).
 - `research/lab/bench/compare.py`: `variants=`, `turboenv=`, CPU time; qBittorrent peers count handshakes only.
 - `deps/go-utp/purego`: `Socket.Counters` and `TestLiveDial` (findings/42 correction).
 

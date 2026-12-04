@@ -1,5 +1,5 @@
 # The build caches a job needs, all on D: (cache archives extract 3.4x faster there than on C:,
-# plan 21's profile): Go's build and module caches for one module, the shell's cargo target and
+# plan 21's profile): Go's build and module caches for one module, the Windows app's cargo target and
 # registry, and the pinned media binaries. Only jobs on pushes to main save, so caches roll forward
 # with main and every branch can read them.
 name: Build caches
@@ -10,7 +10,7 @@ inputs:
     description: Go module whose cache to restore (server, torrent, utp), or empty for none
     default: ''
   rust:
-    description: Restore the shell's cargo cache
+    description: Restore the Windows app's cargo cache
     default: 'false'
   media:
     description: Restore the pinned media binaries (out/cache)
@@ -39,9 +39,9 @@ runs:
           D:\go-build
           D:\go-mod
         # A new key per run so the cache rolls forward (setup-go's fixed key froze it).
-        key: go-${{ inputs.go }}-${{ hashFiles('server/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-${{ github.run_id }}
+        key: go-${{ inputs.go }}-${{ hashFiles('engine/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-${{ github.run_id }}
         restore-keys: |
-          go-${{ inputs.go }}-${{ hashFiles('server/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-
+          go-${{ inputs.go }}-${{ hashFiles('engine/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-
           go-${{ inputs.go }}-
     - name: Go cache (restore only)
       if: inputs.go != '' && inputs.save != 'true'
@@ -50,17 +50,17 @@ runs:
         path: |
           D:\go-build
           D:\go-mod
-        key: go-${{ inputs.go }}-${{ hashFiles('server/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-${{ github.run_id }}
+        key: go-${{ inputs.go }}-${{ hashFiles('engine/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-${{ github.run_id }}
         restore-keys: |
-          go-${{ inputs.go }}-${{ hashFiles('server/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-
+          go-${{ inputs.go }}-${{ hashFiles('engine/go.sum', 'deps/torrent/go.sum', 'deps/go-utp/go.sum') }}-
           go-${{ inputs.go }}-
 
     - name: Cargo cache
       if: inputs.rust == 'true'
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        workspaces: shell
-        shared-key: shell
+        workspaces: apps/windows
+        shared-key: windows
         save-if: ${{ inputs.save == 'true' }}
 
     - name: Media binaries
@@ -79,4 +79,4 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: D:\pnpm-store
-        key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+        key: pnpm-${{ hashFiles('ui/pnpm-lock.yaml') }}

@@ -1,13 +1,13 @@
 <#
-  Every folder's checks, or some areas': web, go (= server, torrent, utp, the
-  three Go modules, which CI runs in parallel) or shell. Run through mise
+  Every folder's checks, or some areas': ui, go (= engine, torrent, utp, the
+  three Go modules, which CI runs in parallel) or windows. Run through mise
   (`mise run test`, `mise run test:go`), which puts the pinned toolchains on
   PATH; CI runs the same script. Stops at the first failure.
 
-  Usage: pwsh scripts/test.ps1 [web|go|server|torrent|utp|shell ...]
+  Usage: pwsh scripts/test.ps1 [ui|go|engine|torrent|utp|windows ...]
 #>
-param([ValidateSet('web', 'go', 'server', 'torrent', 'utp', 'shell')] [string[]]$Area = @('web', 'go', 'shell'))
-if ('go' -in $Area) { $Area = @($Area | Where-Object { $_ -ne 'go' }) + 'server', 'torrent', 'utp' }
+param([ValidateSet('ui', 'go', 'engine', 'torrent', 'utp', 'windows')] [string[]]$Area = @('ui', 'go', 'windows'))
+if ('go' -in $Area) { $Area = @($Area | Where-Object { $_ -ne 'go' }) + 'engine', 'torrent', 'utp' }
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -24,8 +24,8 @@ function Assert-Gofmt($dir) {
     if ($bad) { throw "gofmt -s: $dir has unformatted files:`n$($bad -join "`n")" }
 }
 
-if ('web' -in $Area) {
-    In web {
+if ('ui' -in $Area) {
+    In ui {
         pnpm install --frozen-lockfile
         pnpm run lint
         pnpm test
@@ -34,9 +34,9 @@ if ('web' -in $Area) {
 }
 
 $env:GOWORK = 'off'
-if ('server' -in $Area) {
-    Assert-Gofmt server
-    In server {
+if ('engine' -in $Area) {
+    Assert-Gofmt engine
+    In engine {
         # cmd/librivulet-engine is a cgo library (built by Rivulet's own release tooling, not
         # here); the symlink test needs the privilege to create symlinks, which only an elevated
         # or developer-mode Windows has.
@@ -58,8 +58,8 @@ if ('torrent' -in $Area) {
     In deps/torrent { go test . }
 }
 
-if ('shell' -in $Area) {
+if ('windows' -in $Area) {
     Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
-    Get-MediaBinaries | Out-Null # the shell's build.rs needs libmpv's zip
-    In shell { cargo test --release --target x86_64-pc-windows-msvc }
+    Get-MediaBinaries | Out-Null # the Windows app's build.rs needs libmpv's zip
+    In apps/windows { cargo test --release --target x86_64-pc-windows-msvc }
 }

@@ -1,5 +1,5 @@
 <#
-  Builds Stremio Turbo: the web UI, the Rivulet server and the shell, then the
+  Builds Stremio Turbo: the UI, the Rivulet engine and the Windows app, then the
   Windows installer and the signed update files.
 
   Output (out/):
@@ -9,7 +9,7 @@
     descriptor.json(.sig)         the installer's URL and sha256, signed
 
   -Version x.y.z stamps that version (releases); without it the build is
-  shell/Cargo.toml's dev version, which any release reads as newer. The update
+  apps/windows/Cargo.toml's dev version, which any release reads as newer. The update
   files come from scripts/sign-update.ps1, which needs the private update key
   (UPDATE_SIGNING_KEY or a key file); without one, or with -NoSign, they are
   skipped.
@@ -34,7 +34,7 @@ $repo = 'brunokinast/stremio-turbo'
 
 function Step($name) { Write-Host "`n== $name" -ForegroundColor Cyan }
 
-$cargoToml = Join-Path $root 'shell/Cargo.toml'
+$cargoToml = Join-Path $root 'apps/windows/Cargo.toml'
 $version = if ($Version) { $Version } else {
     (Select-String -Path $cargoToml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 }
@@ -53,7 +53,7 @@ foreach ($bin in Get-MediaBinaries) { Copy-Item $bin (Join-Path $stage ((Split-P
 
 if (-not $SkipWeb) {
     Step 'Web UI'
-    Push-Location (Join-Path $root 'web')
+    Push-Location (Join-Path $root 'ui')
     try {
         pnpm install --frozen-lockfile
         # The UI is installed with the app: no offline cache, which would keep serving an
@@ -62,14 +62,14 @@ if (-not $SkipWeb) {
         pnpm run build
     } finally { Pop-Location }
 }
-$webBuild = Join-Path $root 'web/build'
-if (-not (Test-Path (Join-Path $webBuild 'index.html'))) { throw 'web/build is missing: build the web UI' }
+$webBuild = Join-Path $root 'ui/build'
+if (-not (Test-Path (Join-Path $webBuild 'index.html'))) { throw 'ui/build is missing: build the UI' }
 Copy-Item -Recurse $webBuild (Join-Path $stage 'web')
 
 $serverExe = Join-Path $out 'rivulet-engine.exe'
 if (-not $SkipServer) {
     Step 'Server'
-    Push-Location (Join-Path $root 'server')
+    Push-Location (Join-Path $root 'engine')
     try {
         $env:CGO_ENABLED = '0'
         $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -78,14 +78,14 @@ if (-not $SkipServer) {
 }
 Copy-Item $serverExe $stage
 
-$shellExe = Join-Path $root 'shell/target/x86_64-pc-windows-msvc/release/stremio-turbo.exe'
+$shellExe = Join-Path $root 'apps/windows/target/x86_64-pc-windows-msvc/release/stremio-turbo.exe'
 if (-not $SkipShell) {
     Step 'Shell'
     # The version is compiled in (CARGO_PKG_VERSION, the exe's version resource the installer
     # reads): stamped into Cargo.toml for this build only, then put back.
-    $cargoLock = Join-Path $root 'shell/Cargo.lock'
+    $cargoLock = Join-Path $root 'apps/windows/Cargo.lock'
     $saved = @{ $cargoToml = [IO.File]::ReadAllText($cargoToml); $cargoLock = [IO.File]::ReadAllText($cargoLock) }
-    Push-Location (Join-Path $root 'shell')
+    Push-Location (Join-Path $root 'apps/windows')
     try {
         if ($Version) {
             $stamped = [regex]::new('(?m)^version = "[^"]+"').Replace($saved[$cargoToml], "version = `"$Version`"", 1)
@@ -98,12 +98,12 @@ if (-not $SkipShell) {
     }
 }
 Copy-Item $shellExe $stage
-Copy-Item (Join-Path $root 'shell/libmpv-2.dll') $stage
+Copy-Item (Join-Path $root 'apps/windows/libmpv-2.dll') $stage
 
 Step 'Licences'
 $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
-Copy-Item (Join-Path $root 'web/LICENSE.md') (Join-Path $licenses 'stremio-web.LICENSE.md')
-Copy-Item (Join-Path $root 'server/LICENSE') (Join-Path $licenses 'rivulet-engine.LICENSE')
+Copy-Item (Join-Path $root 'ui/LICENSE.md') (Join-Path $licenses 'stremio-web.LICENSE.md')
+Copy-Item (Join-Path $root 'engine/LICENSE') (Join-Path $licenses 'rivulet-engine.LICENSE')
 Copy-Item (Join-Path $root 'deps/torrent/LICENSE') (Join-Path $licenses 'anacrolix-torrent.LICENSE')
 Copy-Item (Join-Path $root 'deps/go-utp/LICENSE') (Join-Path $licenses 'anacrolix-go-utp.LICENSE')
 @"
@@ -135,7 +135,7 @@ if (-not (Test-Path $icelandic)) {
     }
     Copy-Item $isl $icelandic
 }
-& $iscc /Q (Join-Path $root 'shell/setup/Stremio.iss')
+& $iscc /Q (Join-Path $root 'apps/windows/setup/Stremio.iss')
 $installer = Join-Path $out "StremioTurbo-$version-x64.exe"
 if (-not (Test-Path $installer)) { throw "installer not produced: $installer" }
 Write-Host "installer: $installer"

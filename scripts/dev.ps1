@@ -1,7 +1,7 @@
 <#
   Development run: the shell with the web UI from the dev server
   (http://127.0.0.1:8080/, `pnpm exec webpack serve --mode development
-  --config webpack.local.config.js` in web/) and a Rivulet built from server/.
+  --config webpack.local.config.js` in ui/) and a Rivulet built from engine/.
 
   The shell runs with --development, so it starts no server itself: this
   script starts Rivulet with the installed app's settings and makes the shell
@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Shell) {
     $Shell = @(
-        (Join-Path $root 'shell\target\x86_64-pc-windows-msvc\release\stremio-turbo.exe'),
+        (Join-Path $root 'apps\windows\target\x86_64-pc-windows-msvc\release\stremio-turbo.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Stremio Turbo\stremio-turbo.exe')
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $Shell) { throw 'no shell: build it (scripts/build.ps1) or install Stremio Turbo' }
@@ -33,7 +33,7 @@ New-Item -ItemType Directory -Force $dataDir | Out-Null
 Get-Process stremio-turbo, stremio-shell-ng, stremio-runtime, rivulet-engine -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
-# The same settings the app gives its bundled server (shell/src/stremio_app/stremio_server/server.rs).
+# The same settings the app gives its bundled server (apps/windows/src/stremio_app/stremio_server/server.rs).
 $env:BIND_ADDRESS = '127.0.0.1'
 $env:HTTP_PORT = '11470'
 $env:HTTPS_PORT = '0'

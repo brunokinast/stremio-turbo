@@ -8,11 +8,11 @@ $script:root = Split-Path -Parent $PSScriptRoot
 # Every folder that tracks an original project. The shell comes in filtered
 # (no binaries); the others are merged as they are.
 $script:Upstreams = @(
-    [pscustomobject]@{ Prefix = 'web'; Remote = 'up-web'; Url = 'https://github.com/Stremio/stremio-web.git'; Branch = 'development'; Filtered = $false }
-    [pscustomobject]@{ Prefix = 'server'; Remote = 'up-server'; Url = 'https://github.com/rivulet-kodi/rivulet-engine.git'; Branch = 'main'; Filtered = $false }
+    [pscustomobject]@{ Prefix = 'ui'; Remote = 'up-web'; Url = 'https://github.com/Stremio/stremio-web.git'; Branch = 'development'; Filtered = $false }
+    [pscustomobject]@{ Prefix = 'engine'; Remote = 'up-server'; Url = 'https://github.com/rivulet-kodi/rivulet-engine.git'; Branch = 'main'; Filtered = $false }
     [pscustomobject]@{ Prefix = 'deps/torrent'; Remote = 'up-torrent'; Url = 'https://github.com/anacrolix/torrent.git'; Branch = 'master'; Filtered = $false }
     [pscustomobject]@{ Prefix = 'deps/go-utp'; Remote = 'up-utp'; Url = 'https://github.com/anacrolix/go-utp.git'; Branch = 'master'; Filtered = $false }
-    [pscustomobject]@{ Prefix = 'shell'; Remote = $null; Url = 'https://github.com/Stremio/stremio-shell-ng.git'; Branch = 'main'; Filtered = $true }
+    [pscustomobject]@{ Prefix = 'apps/windows'; Remote = $null; Url = 'https://github.com/Stremio/stremio-shell-ng.git'; Branch = 'main'; Filtered = $true }
 )
 
 # Binaries (libmpv, ffmpeg, the closed server.js and its runtime) stay out of
@@ -80,10 +80,10 @@ function Get-UpstreamBehind($u, $head) {
     return [int](Invoke-Git rev-list --count "HEAD..$($head.Commit)")
 }
 
-# The latest @stremio/stremio-core-web on npm, and the one web/ uses.
+# The latest @stremio/stremio-core-web on npm, and the one ui/ uses.
 function Get-CoreWebVersions {
     $PSNativeCommandUseErrorActionPreference = $false # exit codes are checked here
-    $package = Get-Content (Join-Path $script:root 'web/package.json') -Raw | ConvertFrom-Json
+    $package = Get-Content (Join-Path $script:root 'ui/package.json') -Raw | ConvertFrom-Json
     $used = $package.dependencies.'@stremio/stremio-core-web'
     $latest = (& npm view '@stremio/stremio-core-web' version).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'npm view failed' }
@@ -91,7 +91,7 @@ function Get-CoreWebVersions {
 }
 
 # The media binaries the app ships, pinned by sha256 in binaries.json, downloaded once into
-# out/cache. libmpv's zip is copied into shell/ (its build.rs links against libmpv and extracts the
+# out/cache. libmpv's zip is copied into apps/windows/ (its build.rs links against libmpv and extracts the
 # DLL from it); returns the cached paths of the bin/ files (ffmpeg, ffprobe) for the installer.
 function Get-MediaBinaries {
     $cache = Join-Path $script:root 'out/cache'
@@ -110,7 +110,7 @@ function Get-MediaBinaries {
             }
         }
         if ($file.path -like 'bin/*') { $dest }
-        else { Copy-Item $dest (Join-Path $script:root "shell/$($file.path)") }
+        else { Copy-Item $dest (Join-Path $script:root "apps/windows/$($file.path)") }
     }
 }
 

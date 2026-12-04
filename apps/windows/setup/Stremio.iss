@@ -4,7 +4,7 @@
 #define MyAppName "Stremio Turbo"
 #define MyAppExeName "stremio-turbo.exe"
 ; Everything the app installs, assembled by scripts/build.ps1.
-#define Stage SourcePath + "..\..\out\stage\"
+#define Stage SourcePath + "..\..\..\out\stage\"
 #define MyAppExeLocation Stage + MyAppExeName
 #define MyAppVersion() GetVersionComponents(MyAppExeLocation, Local[0], Local[1], Local[2], Local[3]), \
   Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2])
@@ -38,7 +38,7 @@ DisableProgramGroupPage=yes
 ; DisableFinishedPage=yes
 ChangesAssociations=yes
 OutputBaseFilename=StremioTurbo-{#MyAppVersion}-x64
-OutputDir={#SourcePath}..\..\out
+OutputDir={#SourcePath}..\..\..\out
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern

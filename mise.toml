@@ -4,25 +4,25 @@
 
 [tools]
 node = "24.22.3"
-pnpm = "11.8.0"     # web/package.json's packageManager
-go = "1.27.4"       # server/go.mod's go line
-# Pinned here over shell/rust-toolchain.toml (upstream's file, "stable"): mise sets RUSTUP_TOOLCHAIN.
+pnpm = "11.8.0"     # ui/package.json's packageManager
+go = "1.27.4"       # engine/go.mod's go line
+# Pinned here over apps/windows/rust-toolchain.toml (upstream's file, "stable"): mise sets RUSTUP_TOOLCHAIN.
 rust = { version = "1.100.0", profile = "minimal", targets = "x86_64-pc-windows-msvc" }
 
 [env]
 GOWORK = "off"      # each Go module builds on its own, with the replace directives in its go.mod
 
-[tasks."test:web"]
-description = "web: lint, tests, production build"
-run = "pwsh -NoProfile -File scripts/test.ps1 web"
+[tasks."test:ui"]
+description = "ui: lint, tests, production build"
+run = "pwsh -NoProfile -File scripts/test.ps1 ui"
 
 [tasks."test:go"]
-description = "server, deps/torrent, deps/go-utp: gofmt, vet, tests"
+description = "engine, deps/torrent, deps/go-utp: gofmt, vet, tests"
 run = "pwsh -NoProfile -File scripts/test.ps1 go"
 
-[tasks."test:shell"]
-description = "shell: cargo tests (fetches the pinned media binaries first)"
-run = "pwsh -NoProfile -File scripts/test.ps1 shell"
+[tasks."test:windows"]
+description = "apps/windows: cargo tests (fetches the pinned media binaries first)"
+run = "pwsh -NoProfile -File scripts/test.ps1 windows"
 
 [tasks.test]
 description = "every folder's checks"
@@ -45,5 +45,5 @@ description = "release x.y.z: the Release workflow builds and publishes main's g
 run = "pwsh -NoProfile -File scripts/release.ps1"
 
 [tasks.dev]
-description = "web dev server against the installed shell and a local Rivulet"
+description = "ui dev server in the Windows app, against a local engine"
 run = "pwsh -NoProfile -File scripts/dev.ps1"

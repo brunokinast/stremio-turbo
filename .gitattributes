@@ -4,6 +4,6 @@
 *.exe binary
 *.dll binary
 
-# Keep the shell's files byte-for-byte as upstream has them (some are CRLF),
+# Keep the Windows app's files byte-for-byte as upstream has them (some are CRLF),
 # so upstream merges stay small.
-/shell/** -text
+/apps/windows/** -text
