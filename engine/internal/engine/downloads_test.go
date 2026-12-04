@@ -30,7 +30,7 @@ func waitBackground(t *testing.T, e *engine, idx int) {
 	t.Helper()
 	for range 500 {
 		e.mu.Lock()
-		ok := e.isBackgroundLocked(idx)
+		ok := e.isKeptLocked(idx)
 		e.mu.Unlock()
 		if ok {
 			return

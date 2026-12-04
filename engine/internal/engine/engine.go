@@ -95,20 +95,19 @@ type engine struct {
 
 	mu          sync.Mutex
 	last        speedSample
-	lastDLSpeed float64          // cached bytes/sec from last Stats(); used for readahead scaling
-	selected    map[int]struct{} // file indices marked for background download
-	primed      map[int]struct{} // file indices whose moov/header pieces are primed (once each)
-	resumeFrac  map[int]float64  // file idx -> where PrimeFile said playback starts (fraction); its window is primed too
-	lastAccess  time.Time        // last real use (EnsureEngine reuse, NewReader, reader Close, per-torrent Stats); global AllStats does not bump it; drives janitor LRU/idle
-	openReaders int              // active NewReader handles; >0 pins the torrent against eviction
-	reading     map[int]int      // file idx -> open reader count; a file with readers is never demoted
-	streams     sync.Map         // *pinnedReader -> struct{}: open stream readers, for the trace's blocked-piece samples
-	prefetched  map[int]struct{} // source file idx -> next-file boundary already prefetched (once each)
-	background  map[int]struct{} // file indices downloaded whole in the background (downloads.go); never demoted
-	first       int              // background file idx at High priority (downloads.go, setFirst); -1 none
-	prioMu      sync.Mutex       // serializes setFirst and setBackground from their check to their SetPriority
-	firstSet    bool             // first is meaningful (the zero value is file 0)
-	held        map[int]struct{} // file indices of temporary records (downloads.go): primed, never demoted
+	lastDLSpeed float64            // cached bytes/sec from last Stats(); used for readahead scaling
+	selected    map[int]struct{}   // file indices marked for background download
+	primed      map[int]struct{}   // file indices whose moov/header pieces are primed (once each)
+	resumeFrac  map[int]float64    // file idx -> where PrimeFile said playback starts (fraction); its window is primed too
+	lastAccess  time.Time          // last real use (EnsureEngine reuse, NewReader, reader Close, per-torrent Stats); global AllStats does not bump it; drives janitor LRU/idle
+	openReaders int                // active NewReader handles; >0 pins the torrent against eviction
+	reading     map[int]int        // file idx -> open reader count; a file with readers is never demoted
+	streams     sync.Map           // *pinnedReader -> struct{}: open stream readers, for the trace's blocked-piece samples
+	prefetched  map[int]struct{}   // source file idx -> next-file boundary already prefetched (once each)
+	intent      map[int]fileIntent // what the records want of each file (downloads.go): kept or held; never demoted
+	first       int                // kept file idx at High priority (downloads.go, setFirst); -1 none
+	prioMu      sync.Mutex         // serializes setFirst and setKept from their check to their SetPriority
+	firstSet    bool               // first is meaningful (the zero value is file 0)
 	// onPlay is told when a player (not a probe) opens a file (manager.notePlayed).
 	onPlay           func(ih string, idx int)
 	onceMetaPriority sync.Once // ensures boundary-piece prioritization runs exactly once
@@ -818,7 +817,7 @@ func (m *manager) RemoveEngine(infoHash string) error {
 		// Its downloads (and data) stay; only the files a client opened
 		// stop (e.g. a smart-play race loser that is also a download).
 		m.mu.Unlock()
-		e.stopNonBackground()
+		e.stopUnwanted()
 		return nil
 	}
 	finish := m.beginPurge(ih, e)

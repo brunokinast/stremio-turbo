@@ -87,8 +87,8 @@ func TestTemporaryLeaseLapses(t *testing.T) {
 		t.Fatalf("record = %+v", d)
 	}
 	e.mu.Lock()
-	_, held := e.held[e1]
-	bg := e.isBackgroundLocked(e1)
+	held := e.intent[e1]&intentHeld != 0
+	bg := e.isKeptLocked(e1)
 	e.mu.Unlock()
 	if !held || bg {
 		t.Fatalf("held=%v background=%v; want held, not background", held, bg)
@@ -136,7 +136,7 @@ func TestTemporaryPromotedByPlay(t *testing.T) {
 		t.Fatalf("temporary request demoted a kept file: %+v", d)
 	}
 	e.mu.Lock()
-	_, held := e.held[e1]
+	held := e.intent[e1]&intentHeld != 0
 	e.mu.Unlock()
 	if held {
 		t.Fatal("kept file still held as temporary")
@@ -517,7 +517,7 @@ func TestFirstFilePausedNotHigh(t *testing.T) {
 	testHookFirstChecked = func() {
 		testHookFirstChecked = nil
 		go func() {
-			e.setBackground(e1, false)
+			e.setKept(e1, false)
 			close(paused)
 		}()
 		select {

@@ -359,7 +359,7 @@ func (m *manager) startDownload(ih string, idx int) {
 		return
 	}
 	e.mu.Lock()
-	already := e.isBackgroundLocked(idx)
+	already := e.isKeptLocked(idx)
 	e.mu.Unlock()
 	if already {
 		return
@@ -368,7 +368,7 @@ func (m *manager) startDownload(ih string, idx int) {
 		// Mark it now: a player's reader closing right after (notePlayed)
 		// would otherwise demote the file before the goroutine ran.
 		if m.dl.background(ih, idx) {
-			e.setBackground(idx, true)
+			e.setKept(idx, true)
 		}
 		return
 	}
@@ -383,7 +383,7 @@ func (m *manager) startDownload(ih string, idx int) {
 			return
 		}
 		if m.dl.background(ih, idx) {
-			e.setBackground(idx, true)
+			e.setKept(idx, true)
 		}
 	}()
 }
@@ -392,10 +392,36 @@ func (m *manager) startDownload(ih string, idx int) {
 // to keep the janitor off its data; never listed (its files are unkept).
 const downloadLeftover types.DownloadKind = "leftover"
 
-// setBackground marks (or unmarks) a file as a background download: the whole
-// file at Normal priority, which a playing file's readahead window still
-// outranks. Unmarking leaves a file that is being played alone.
-func (e *engine) setBackground(idx int, on bool) {
+// fileIntent is what a file's records want of it: kept (downloaded whole in
+// the background) and/or held (a temporary record's primed pieces, kept when
+// another file of the torrent plays). A file with any intent is never demoted.
+type fileIntent uint8
+
+const (
+	intentKept fileIntent = 1 << iota
+	intentHeld
+)
+
+// setIntentLocked turns one intent of file idx on or off. e.mu held.
+func (e *engine) setIntentLocked(idx int, bit fileIntent, on bool) {
+	if e.intent == nil {
+		e.intent = map[int]fileIntent{}
+	}
+	v := e.intent[idx] &^ bit
+	if on {
+		v |= bit
+	}
+	if v == 0 {
+		delete(e.intent, idx)
+	} else {
+		e.intent[idx] = v
+	}
+}
+
+// setKept marks (or unmarks) a file as kept: the whole file at Normal
+// priority, which a playing file's readahead window still outranks.
+// Unmarking leaves a file that is being played alone.
+func (e *engine) setKept(idx int, on bool) {
 	files := e.t.Files()
 	if idx < 0 || idx >= len(files) {
 		return
@@ -403,14 +429,7 @@ func (e *engine) setBackground(idx int, on bool) {
 	e.prioMu.Lock()
 	defer e.prioMu.Unlock()
 	e.mu.Lock()
-	if e.background == nil {
-		e.background = map[int]struct{}{}
-	}
-	if on {
-		e.background[idx] = struct{}{}
-	} else {
-		delete(e.background, idx)
-	}
+	e.setIntentLocked(idx, intentKept, on)
 	_, sel := e.selected[idx]
 	busy := e.reading[idx] > 0 || sel
 	e.mu.Unlock()
@@ -422,10 +441,9 @@ func (e *engine) setBackground(idx int, on bool) {
 	}
 }
 
-// isBackgroundLocked reports whether file idx is a background download. e.mu held.
-func (e *engine) isBackgroundLocked(idx int) bool {
-	_, ok := e.background[idx]
-	return ok
+// isKeptLocked reports whether file idx is kept. e.mu held.
+func (e *engine) isKeptLocked(idx int) bool {
+	return e.intent[idx]&intentKept != 0
 }
 
 // setHeld marks (or unmarks) file idx as a temporary record's file: its primed
@@ -434,21 +452,29 @@ func (e *engine) isBackgroundLocked(idx int) bool {
 func (e *engine) setHeld(idx int, on bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.held == nil {
-		e.held = map[int]struct{}{}
-	}
-	if on {
-		e.held[idx] = struct{}{}
-	} else {
-		delete(e.held, idx)
-	}
+	e.setIntentLocked(idx, intentHeld, on)
 }
 
-// isWantedLocked reports whether file idx has a record that keeps it from
-// being demoted: a background (kept) download or a temporary one. e.mu held.
+// isWantedLocked reports whether a record keeps file idx from being demoted:
+// kept or held. e.mu held.
 func (e *engine) isWantedLocked(idx int) bool {
-	_, held := e.held[idx]
-	return held || e.isBackgroundLocked(idx)
+	return e.intent[idx] != 0
+}
+
+// release drops every intent of file idx (its record is gone): it stops
+// unless it's being played.
+func (e *engine) release(idx int) {
+	e.setHeld(idx, false)
+	e.setKept(idx, false)
+}
+
+// releaseAll drops every file's intents (the torrent's records are gone) and
+// stops what isn't being read.
+func (e *engine) releaseAll() {
+	e.mu.Lock()
+	e.intent = nil
+	e.mu.Unlock()
+	e.stopUnwanted()
 }
 
 // Downloads lists every download with its progress.
@@ -600,7 +626,7 @@ func (m *manager) UpdateDownload(infoHash string, idx int, patch types.DownloadP
 		e, loaded := m.engines[k.ih]
 		m.mu.RUnlock()
 		if loaded {
-			e.setBackground(k.idx, false)
+			e.setKept(k.idx, false)
 		}
 	case resume:
 		if _, err := m.EnsureEngine(k.ih, types.AddOptions{Trackers: trackers}); err != nil {
@@ -650,12 +676,10 @@ func (m *manager) RemoveTorrentData(infoHash string) error {
 	if loaded {
 		e.mu.Lock()
 		reading := e.openReaders > 0
-		e.background = nil
-		e.held = nil
 		e.mu.Unlock()
 		if reading {
 			m.mu.Unlock()
-			e.stopNonBackground()
+			e.releaseAll()
 			logging.For("engine").Info("removed torrent records on request (being read; data reclaimed later)", "info_hash", ih)
 			return nil
 		}
@@ -800,8 +824,7 @@ func (m *manager) deleteDownload(k downloadKey) bool {
 		e.mu.Unlock()
 		if reading {
 			m.mu.Unlock()
-			e.setHeld(k.idx, false)
-			e.setBackground(k.idx, false)
+			e.release(k.idx)
 			return true
 		}
 		if !others {
@@ -1030,7 +1053,7 @@ func firstFile(rs []fileRank) int {
 // setFirst gives background file idx High priority, so peers that have its
 // pieces send those first and the other background files take what's left
 // (a player's readahead still outranks it); the previous first file goes back
-// to Normal. -1 clears it. prioMu keeps a pause (setBackground) from landing
+// to Normal. -1 clears it. prioMu keeps a pause (setKept) from landing
 // between the check and the SetPriority, which would leave a paused file at
 // High.
 func (e *engine) setFirst(idx int) {
@@ -1039,8 +1062,8 @@ func (e *engine) setFirst(idx int) {
 	defer e.prioMu.Unlock()
 	e.mu.Lock()
 	prev, had := e.first, e.firstSet
-	_, prevBackground := e.background[prev]
-	_, bg := e.background[idx]
+	prevBackground := e.isKeptLocked(prev)
+	bg := e.isKeptLocked(idx)
 	if idx >= 0 && !bg {
 		idx = -1
 	}
@@ -1182,10 +1205,10 @@ func (m *manager) unloadLocked(ih string, e *engine) {
 	m.trace.forget(ih)
 }
 
-// stopNonBackground drops every file that is not a background download to
-// priority None, unless it is being read: what removing the torrent would
-// have stopped, short of deleting its data.
-func (e *engine) stopNonBackground() {
+// stopUnwanted drops every file no record wants to priority None, unless it
+// is being read: what removing the torrent would have stopped, short of
+// deleting its data.
+func (e *engine) stopUnwanted() {
 	if !e.hasInfo() {
 		return
 	}
