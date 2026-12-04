@@ -1,4 +1,4 @@
-package com.brunokinast.stremioturbo
+package br.com.kinast.stremioturbo
 
 import android.app.Activity
 import android.os.Bundle

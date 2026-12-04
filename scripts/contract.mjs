@@ -73,7 +73,7 @@ if (target === 'windows') {
     const app = spawn(exe, ['--development', `--webui-url=${pageUrl}`], { stdio: 'ignore', env });
     stop = () => { try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ } };
 } else {
-    const pkg = 'com.brunokinast.stremioturbo';
+    const pkg = 'br.com.kinast.stremioturbo';
     const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' });
     adb('reverse', `tcp:${port}`, `tcp:${port}`);
     adb('shell', 'am', 'force-stop', pkg);

@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace = "com.brunokinast.stremioturbo"
+    namespace = "br.com.kinast.stremioturbo"
     compileSdk = 36
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.brunokinast.stremioturbo"
+        applicationId = "br.com.kinast.stremioturbo"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
