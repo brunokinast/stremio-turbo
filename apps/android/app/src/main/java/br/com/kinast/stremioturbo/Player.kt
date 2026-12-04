@@ -49,6 +49,7 @@ class Player(context: Context, private val events: Events) {
     private var surface: Surface? = null
     private var output = Output.EMBED
     private var videoId: Int? = null               // the video track the output was chosen for
+    private var videoOffByUi = false               // the UI itself set vid=no
     private var deciding = false                    // between loadfile and the output decision
     private var path: String? = null
     private var paused = false
@@ -76,10 +77,6 @@ class Player(context: Context, private val events: Events) {
         mpv.addLogObserver(object : MPVLib.LogObserver {
             override fun logMessage(prefix: String, level: Int, text: String) {
                 if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN) Log.w("mpv", "[$prefix] ${text.trim()}")
-                // mpv's only signal that the decoder refused the file: it then drops the video track.
-                if (prefix == "cplayer" && text.startsWith("Could not initialize video chain")) {
-                    handler.post { fallBack("video chain failed") }
-                }
             }
         })
         mpv.requestLogMessages("warn")
@@ -116,6 +113,7 @@ class Player(context: Context, private val events: Events) {
         if (PlayerProps.formats[name] == null && name != "audio-spdif") { Log.w("Player", "set refused: $name"); return@post }
         if (name in PlayerProps.appOwned) return@post // the app owns the output path
         val v = PlayerProps.mpvValue(value) ?: return@post
+        if (name == "vid") videoOffByUi = v == "no"
         mpv.setPropertyString(name, v)
     } }
 
@@ -170,6 +168,7 @@ class Player(context: Context, private val events: Events) {
     private fun load(url: String, start: Double?) {
         signalReady(ready.begin(loadsFile = true), false)
         deciding = true
+        videoOffByUi = false
         // vid=no: no video decoder opens until the output is chosen at FILE_LOADED; audio starts.
         val opts = listOfNotNull("vid=no", start?.let { "start=+$it" }).joinToString(",")
         mpv.command(arrayOf("loadfile", url, "replace", "-1", opts))
@@ -187,18 +186,18 @@ class Player(context: Context, private val events: Events) {
         deciding = false
         mpv.setPropertyString("vid", "auto")
         if (decision.output == Output.SOFTWARE) events.softwareDecoding(decision.reason ?: "")
-        if (track != null && decision.output == Output.EMBED) handler.postDelayed(::checkHardware, 3000)
     }
 
     private val decoders by lazy { OutputPolicy.DeviceDecoders() }
 
-    /** The hardware path still failed (the decoder refused the file): switch in place. */
-    private fun checkHardware() {
-        if (output != Output.EMBED || path == null || deciding) return
-        val hw = mpv.getPropertyString("hwdec-current")
-        val w = mpv.getPropertyInt("video-params/w")
-        if (w != null && hw != null && hw != "no") return
-        fallBack("hwdec=$hw, w=$w")
+    /**
+     * The hardware decoder refused the file (e.g. 10-bit H.264): mpv then deselects the video
+     * track itself (vid=no, no current video track), seen at the next VIDEO_RECONFIG, before any
+     * frame. Opening the decoder needs no data, so a slow torrent never looks like a failure.
+     */
+    private fun checkDecoder() {
+        if (output != Output.EMBED || deciding || path == null || videoId == null || videoOffByUi) return
+        if (mpv.getPropertyString("current-tracks/video/id") == null) fallBack("the hardware decoder refused the video")
     }
 
     /**
@@ -278,6 +277,7 @@ class Player(context: Context, private val events: Events) {
                 ready.fileLoaded()
                 if (deciding) decide()
             }
+            MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG -> checkDecoder()
             MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> ready.playbackRestarted()?.let { signalReady(it, true) }
         }
     }
