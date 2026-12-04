@@ -73,6 +73,15 @@ No API removed; the UI saw no change except new fields.
   - Scrapes take the torrent client's proxy route instead of re-deriving it.
   - An open torrent skips the scrape cache, and its live figures come first.
 
+Timing after Part 1 (the same rows, with only the engine swapped into the installed app, then A/B against the original engine straight after):
+
+| Row (median of 6) | Original engine | Part 1 engine |
+|---|---|---|
+| Resume → first frame | 1.67 s (0.90–1.95) | 1.65 s (1.56–1.93) |
+| Quality row → first frame | 1.60 s (1.49–1.68) | 1.68 s (1.56–1.71) |
+
+Both engines measured about 0.15 s slower than the Part 0 baseline, so the machine's state had shifted since then. Between the two engines, the ranges overlap: no regression. Every later row is measured as an A/B in the same session for this reason. The data is local, in `research/data/cleanup-post-part1/` and `cleanup-ab-pre/`.
+
 Dropped from the plan, with the reason:
 
 | Item | Why it was dropped |
