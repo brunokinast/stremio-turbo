@@ -28,3 +28,11 @@ From disk, so this measures our start path (UI, engine, player), not the swarm. 
 - **Fast start:** from disk, 4 runs each, first frame at 0.2 s with and without the hold (`mpvplay.py fileopts=…`). The hold costs nothing when the data is there.
 - **Slow start:** not measured yet. A rate-capped local proxy didn't work: ffmpeg's jump to the MKV header at the file's end never reached it. This moves into Part 5's conformance hold check, which drives a slow clip.
 - **Decision:** the player target's `load` takes `hold: seconds | null`, mapped to these per-file options.
+
+### Spike: preferences through the Stremio account
+- **`profile.settings` can't hold them.** Core 0.67's `Settings` (`stremio-core/src/types/profile/settings.rs`) is a typed serde struct with no catch-all field, so an extra key sent through `UpdateSettings` is dropped when deserialized. No live test was needed; the owner's account was not touched.
+- **The add-on collection can.** The account syncs the installed add-ons with their transport URLs. A configurable add-on keeps its configuration in that URL (Torrentio's pattern): `…/turbo-addon/<config>/manifest.json`. Core's `UpgradeAddon` replaces the descriptor in place, and every client signed in to the account sees the new URL.
+  - Fits: the default quality, download ahead on/off, and a bounded list of remembered qualities per show (the URL stays short).
+  - Doesn't fit: slow and cancelled sources. Those are facts about one engine's swarm, so the engine records them.
+  - The engine also reads the config when core fetches the add-on, so both sides see the same preferences.
+- **For Part 4:** preferences in the Turbo add-on's URL (synced) against engine `prefs` (per device). The owner decides there.
