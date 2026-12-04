@@ -35,6 +35,16 @@
         height: 1.375rem;
     }
 
+    .spinner {
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-top-color: #ffffff;
+        border-radius: 50%;
+        animation: play-button-spin 0.8s linear infinite;
+    }
+
     .label {
         flex: none;
         font-size: 0.9375rem;
@@ -78,4 +88,8 @@
             max-width: 9rem;
         }
     }
+}
+
+@keyframes play-button-spin {
+    to { transform: rotate(360deg); }
 }

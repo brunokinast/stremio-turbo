@@ -9,6 +9,7 @@
     "SMART_PLAY_SOURCES": "Show sources",
     "SMART_PLAY_ALL_STREAMS": "All streams ({{count}})",
     "SMART_PLAY_FINDING": "Finding the best {{quality}} source…",
+    "SMART_PLAY_STARTING": "Starting…",
     "SMART_PLAY_CANCEL": "Cancel",
     "SMART_PLAY_QUALITY_CHANGED": "{{quality}} isn't offered for this episode · using {{fallback}}",
     "SMART_PLAY_START_BUFFER": "Buffering {{seconds}} s before playing: this source is still speeding up",

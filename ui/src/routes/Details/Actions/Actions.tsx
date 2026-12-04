@@ -22,6 +22,7 @@ export type PrimaryAction = {
     target?: '_blank',
     download?: string,
     disabled?: boolean,
+    busy?: boolean,
     onClick?: () => void,
 };
 
@@ -51,6 +52,7 @@ const Actions = ({ className, primary, trailerHref = null, inLibrary, onToggleLi
                         target={primary.target}
                         download={primary.download}
                         disabled={primary.disabled}
+                        busy={primary.busy}
                         onClick={primary.onClick}
                     />
                     :

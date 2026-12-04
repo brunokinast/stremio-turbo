@@ -7,7 +7,7 @@ import type { PrimaryAction } from './Actions';
 import useStreamPlay from './Streams/useStreamPlay';
 import useEpisodeNavigation from './useEpisodeNavigation';
 import { getEpisodeLabel, getMinutesLeft } from './format';
-import { hasRememberedQuality, offersRememberedQuality, requestAutoplay } from 'stremio/smartPlay';
+import { hasRememberedQuality, offersRememberedQuality, requestAutoplay, useStarting } from 'stremio/smartPlay';
 
 type ContinueWatchingPreview = {
     items: { _id: string, state: { videoId: string | null }, deepLinks: LibraryItemDeepLinks }[],
@@ -37,6 +37,7 @@ const usePrimaryAction = (metaItem: MetaItemMetaDetails | null, video: Video | n
     const smartResume = useMemo(() => profile.settings.playerType === null && metaItem !== null && (
         video !== null ? offersRememberedQuality(metaItem.id, video.id, streams) : hasRememberedQuality(metaItem.id)
     ), [profile.settings.playerType, metaItem, video, streams]);
+    const starting = useStarting(metaItem?.id ?? null, video?.id ?? null);
 
     return useMemo(() => {
         if (metaItem === null) {
@@ -50,12 +51,14 @@ const usePrimaryAction = (metaItem: MetaItemMetaDetails | null, video: Video | n
             }
 
             if (smartResume) {
-                return {
-                    label: t('LIBRARY_RESUME'),
-                    sublabel: t('CONTINUE_WATCHING_TIME_LEFT', { minutes }),
-                    href: null,
-                    onClick: () => requestAutoplay(metaItem.id, video.id),
-                };
+                return starting ?
+                    { label: t('SMART_PLAY_STARTING'), busy: true, href: null } :
+                    {
+                        label: t('LIBRARY_RESUME'),
+                        sublabel: t('CONTINUE_WATCHING_TIME_LEFT', { minutes }),
+                        href: null,
+                        onClick: () => requestAutoplay(metaItem.id, video.id),
+                    };
             }
 
             return {
@@ -87,7 +90,7 @@ const usePrimaryAction = (metaItem: MetaItemMetaDetails | null, video: Video | n
                 :
                 resumeHref === null ? () => openEpisode(current.deepLinks.metaDetailsStreams) : undefined,
         };
-    }, [metaItem, video, libraryItem, href, target, download, play, resumeHref, openEpisode, smartResume, t]);
+    }, [metaItem, video, libraryItem, href, target, download, play, resumeHref, openEpisode, smartResume, starting, t]);
 };
 
 export default usePrimaryAction;

@@ -15,20 +15,27 @@ type Props = {
     target?: '_blank',
     download?: string,
     disabled?: boolean,
+    busy?: boolean, // smart play is starting it: a spinner in place of the icon
     onClick?: () => void,
 };
 
-const PlayButton = ({ className, icon = 'play', label, sublabel = null, href = null, target, download, disabled = false, onClick }: Props) => (
+const PlayButton = ({ className, icon = 'play', label, sublabel = null, href = null, target, download, disabled = false, busy = false, onClick }: Props) => (
     <Button
         className={classNames(className, styles['play-button'], { [styles['disabled']]: disabled })}
         title={label}
+        aria-busy={busy}
         href={href ?? undefined}
         target={target}
         download={download}
         disabled={disabled}
         onClick={onClick}
     >
-        <Icon className={styles['icon']} name={icon} />
+        {
+            busy ?
+                <div className={styles['spinner']} aria-hidden={'true'} />
+                :
+                <Icon className={styles['icon']} name={icon} />
+        }
         <div className={styles['label']}>{label}</div>
         {
             typeof sublabel === 'string' && sublabel.length > 0 ?

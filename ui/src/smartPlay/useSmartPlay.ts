@@ -21,7 +21,7 @@ import { fallbackTier, groupByQuality, offersQuality } from './groupByQuality';
 import useLiveSeeders from './useLiveSeeders';
 import { parseRuntime, RateMeter } from './supply';
 import { getLastQuality, getQuality, qualityLabel, setQuality } from './qualityMemory';
-import { setState, useSmartPlayState } from './session';
+import { getSmartPlayState, setState, useSmartPlayState } from './session';
 import { addDownload, removeDownload, useDownloads } from './downloads';
 import { qualitySteps } from './candidates';
 import type { Step } from './candidates';
@@ -322,6 +322,17 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
             }
         }
     }, [autoplay, metaId, videoId, remembered, tiers, settled, streamsLoading, play]);
+
+    // Tells Resume (Details' primary action) that this video's sources are racing.
+    const racing = picking !== null && metaId !== null && videoId !== null;
+    useEffect(() => {
+        if (!racing || metaId === null || videoId === null) return;
+        const mine = { metaId, videoId };
+        setState({ racing: mine });
+        return () => {
+            if (getSmartPlayState().racing === mine) setState({ racing: null });
+        };
+    }, [racing, metaId, videoId]);
 
     return { tiers, settled, picking, remembered, play, playLeader, cancel };
 };

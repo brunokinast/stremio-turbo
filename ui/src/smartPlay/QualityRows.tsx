@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
@@ -41,6 +41,12 @@ type Props = {
 const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleased, canMarkWatched, playerType, onPlay, onPlayLeader, onCancel, episodeDownload = null }: Props) => {
     const { t } = useTranslation();
     const [expanded, setExpanded] = useState<string | null>(null);
+    // A race started from elsewhere (Resume, at the page's top on a phone) brings its panel into view.
+    const racingRef = useRef<HTMLDivElement>(null);
+    const isRacing = picking !== null;
+    useEffect(() => {
+        if (isRacing) racingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, [isRacing]);
 
     // A quality row's download control, in a column of its own on every row
     // (so the play buttons stay aligned): ⬇ races this tier and keeps the
@@ -178,7 +184,7 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
         const passed = steps.filter(({ result }) => result === 'too-slow');
         const current = steps.filter(({ result }) => result !== 'too-slow');
         return (
-            <div className={styles['racing']} role={'status'}>
+            <div ref={racingRef} className={styles['racing']} role={'status'}>
                 <div className={styles['racing-label']}>{t('SMART_PLAY_FINDING', { quality: picking.label })}</div>
                 <div className={styles['racing-line']} />
                 <div className={styles['steps']}>
