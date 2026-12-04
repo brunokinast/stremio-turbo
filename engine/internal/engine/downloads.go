@@ -79,12 +79,15 @@ type downloadEntry struct {
 	// LastPlayed is when a player last opened the file.
 	LastPlayed *time.Time `json:"lastPlayed,omitempty"`
 	// Files lists a leftover folder's files.
-	Files    []string  `json:"files,omitempty"`
-	Trackers []string  `json:"trackers,omitempty"`
-	Paused   bool      `json:"paused,omitempty"`
-	Watched  bool      `json:"watched,omitempty"`
-	Complete bool      `json:"complete,omitempty"`
-	AddedAt  time.Time `json:"addedAt"`
+	Files    []string `json:"files,omitempty"`
+	Trackers []string `json:"trackers,omitempty"`
+	Paused   bool     `json:"paused,omitempty"`
+	// PauseReason is why the engine paused it (types.PauseDisk), "" when
+	// the user did.
+	PauseReason string    `json:"pauseReason,omitempty"`
+	Watched     bool      `json:"watched,omitempty"`
+	Complete    bool      `json:"complete,omitempty"`
+	AddedAt     time.Time `json:"addedAt"`
 	// Order ranks the file among its torrent's kept files (DownloadRequest.Order).
 	Order int `json:"order,omitempty"`
 	// Filled once the torrent's metadata is known: the display name, size,
@@ -140,6 +143,9 @@ type downloads struct {
 	persist persister
 	// lastSample is when the sampler last read every record.
 	lastSample time.Time
+	// writeFailed holds the torrents whose data writes failed (with the
+	// error), until resumed (downloads_writeerr.go).
+	writeFailed map[string]string
 }
 
 func newDownloads(appPath string) *downloads {
@@ -545,7 +551,7 @@ func (m *manager) downloadView(k downloadKey) types.Download {
 	d := types.Download{
 		InfoHash: en.InfoHash, FileIdx: en.FileIdx, Kind: en.kind(), Origins: append([]string(nil), en.Origins...),
 		Name: name, Size: size, BytesCompleted: done, BytesOnDisk: en.onDisk,
-		Rate: rate, State: state, Phase: phase, Watched: en.Watched, AddedAt: en.AddedAt, LastPlayed: en.LastPlayed,
+		Rate: rate, State: state, Phase: phase, Watched: en.Watched, PauseReason: en.PauseReason, AddedAt: en.AddedAt, LastPlayed: en.LastPlayed,
 		Streaming: streaming, Order: en.Order, First: first && !complete && !en.Paused,
 	}
 	if size > 0 {
@@ -608,7 +614,7 @@ func (m *manager) UpdateDownload(infoHash string, idx int, patch types.DownloadP
 	resume := false
 	pause := false
 	if patch.Paused != nil && *patch.Paused != en.Paused {
-		en.Paused = *patch.Paused
+		en.Paused, en.PauseReason = *patch.Paused, ""
 		pause, resume = en.Paused, !en.Paused
 	}
 	m.dl.saveLocked()
@@ -626,6 +632,7 @@ func (m *manager) UpdateDownload(infoHash string, idx int, patch types.DownloadP
 		if _, err := m.EnsureEngine(k.ih, types.AddOptions{Trackers: trackers}); err != nil {
 			return types.Download{}, err
 		}
+		m.retryWrites(k.ih)
 		m.startDownload(k.ih, k.idx)
 	}
 	return m.downloadView(k), nil
@@ -712,6 +719,7 @@ func (m *manager) Disk() types.DiskInfo {
 	if err := m.dl.saveError(); err != nil {
 		info.SaveError = err.Error()
 	}
+	info.WriteError = m.dl.writeError()
 	return info
 }
 

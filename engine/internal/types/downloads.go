@@ -101,7 +101,14 @@ type DiskInfo struct {
 	// SaveError is the last failed write of the downloads registry, empty
 	// while writes succeed.
 	SaveError string `json:"saveError,omitempty"`
+	// WriteError is the last failed write of downloaded data (disk full,
+	// drive gone), empty once every torrent it paused is resumed.
+	WriteError string `json:"writeError,omitempty"`
 }
+
+// PauseDisk is the PauseReason of a record paused because writing its
+// torrent's data failed; resuming retries.
+const PauseDisk = "disk"
 
 // ErrNoDownload is returned for an unknown download.
 var ErrNoDownload = errors.New("no such download")
@@ -166,8 +173,11 @@ type Download struct {
 	LastProgressAt *time.Time `json:"lastProgressAt,omitempty"`
 	StalledSince   *time.Time `json:"stalledSince,omitempty"`
 	Watched        bool       `json:"watched"`
-	AddedAt        time.Time  `json:"addedAt"`
-	LastPlayed     *time.Time `json:"lastPlayed,omitempty"`
+	// PauseReason says why the engine paused the record ("" when the user
+	// did): PauseDisk after a write to disk failed.
+	PauseReason string     `json:"pauseReason,omitempty"`
+	AddedAt     time.Time  `json:"addedAt"`
+	LastPlayed  *time.Time `json:"lastPlayed,omitempty"`
 	// Path is an unkept file's path relative to its torrent's folder.
 	Path string `json:"path,omitempty"`
 	// Info is set on an unkept file whose torrent's file list isn't known:

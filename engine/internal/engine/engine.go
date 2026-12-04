@@ -748,6 +748,7 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
 		m.engines[ih] = e
 		m.mu.Unlock()
 		m.diagBegin(ih, e.lastAccess)
+		m.watchWrites(ih, t)
 		if e.trace != nil {
 			go e.sampleSupply(e.lastAccess)
 		}
