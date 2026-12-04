@@ -9,6 +9,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.media.AudioAttributes
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
@@ -105,6 +108,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) fit() }
         }
         setContentView(root)
+        followNetwork()
 
         player = Player(this, this)
         video.holder.addCallback(object : SurfaceHolder.Callback {
@@ -281,7 +285,30 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         super.onStop()
     }
 
+    // -- Network: the WebView's navigator.onLine follows the system (the UI shows it offline) --
+
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = online(hasInternet(caps))
+        override fun onLost(network: Network) = online(false)
+    }
+
+    private fun hasInternet(caps: NetworkCapabilities?) = caps != null &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+    private fun online(on: Boolean) {
+        main.post { web.setNetworkAvailable(on) }
+    }
+
+    /** Android's WebView keeps navigator.onLine true unless told; this tells it. */
+    private fun followNetwork() {
+        web.setNetworkAvailable(hasInternet(connectivity.getNetworkCapabilities(connectivity.activeNetwork)))
+        connectivity.registerDefaultNetworkCallback(network)
+    }
+
     override fun onDestroy() {
+        connectivity.unregisterNetworkCallback(network)
         audio.abandonAudioFocusRequest(focus)
         player.release()
         web.destroy()
