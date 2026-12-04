@@ -22,8 +22,13 @@ import (
 // again unless a download wants it. Until then their unkept files read
 // "pending"; one nobody answers for reads "missing" until the next start.
 
-// metaFetchTimeout bounds the wait for one torrent's metadata.
-var metaFetchTimeout = 2 * time.Minute
+// metaFetchIdle bounds the wait for one torrent's metadata while no peer is
+// connected: a torrent with peers keeps waiting (metadata from a slow swarm
+// still comes), one nobody answers for is given up.
+var metaFetchIdle = 2 * time.Minute
+
+// metaFetchParallel is how many torrents' metadata is fetched at once.
+const metaFetchParallel = 3
 
 // metaFetchState is which torrents' metadata nobody answered for.
 type metaFetchState struct {
@@ -86,46 +91,89 @@ func (m *manager) metainfoTodo() []metaFetch {
 	return todo
 }
 
-// fetchMetainfo gets each torrent's metadata in turn (see above).
+// fetchMetainfo gets the torrents' metadata, metaFetchParallel at a time
+// (see above), and returns when every fetch has ended.
 func (m *manager) fetchMetainfo(todo []metaFetch) {
+	sem := make(chan struct{}, metaFetchParallel)
+	var wg sync.WaitGroup
 	for _, f := range todo {
 		select {
 		case <-m.done:
+			wg.Wait()
 			return
-		default:
+		case sem <- struct{}{}:
 		}
-		if _, err := os.Stat(m.metainfoPath(f.ih)); err == nil {
-			continue // saved meanwhile (played or resumed)
-		}
-		if _, err := os.Stat(filepath.Join(m.cfg.CacheRoot, f.ih)); err != nil {
-			continue // deleted meanwhile
-		}
-		m.mu.RLock()
-		_, loaded := m.engines[f.ih]
-		m.mu.RUnlock()
-		if loaded {
-			continue // loaded for something else: its metadata is saved when known
-		}
-		eng, err := m.EnsureEngine(f.ih, types.AddOptions{Trackers: f.trackers})
-		if err != nil {
-			m.metaFetch.setMissing(f.ih, true)
-			logging.For("engine").Warn("fetching torrent metadata", "info_hash", f.ih, "err", err)
-			continue
-		}
-		e := eng.(*engine)
-		start := time.Now()
+		wg.Add(1)
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			m.fetchOne(f)
+		}()
+	}
+	wg.Wait()
+}
+
+func (m *manager) fetchOne(f metaFetch) {
+	if _, err := os.Stat(m.metainfoPath(f.ih)); err == nil {
+		return // saved meanwhile (played or resumed)
+	}
+	if _, err := os.Stat(filepath.Join(m.cfg.CacheRoot, f.ih)); err != nil {
+		return // deleted meanwhile
+	}
+	m.mu.RLock()
+	_, loaded := m.engines[f.ih]
+	m.mu.RUnlock()
+	if loaded {
+		return // loaded for something else: its metadata is saved when known
+	}
+	eng, err := m.EnsureEngine(f.ih, types.AddOptions{Trackers: f.trackers})
+	if err != nil {
+		m.metaFetch.setMissing(f.ih, true)
+		logging.For("engine").Warn("fetching torrent metadata", "info_hash", f.ih, "err", err)
+		return
+	}
+	e := eng.(*engine)
+	start := time.Now()
+	switch m.waitInfo(e) {
+	case infoGot:
+		m.saveMetainfo(f.ih, e.t)
+		m.metaFetch.setMissing(f.ih, false)
+		logging.For("engine").Info("fetched torrent metadata for data on disk", "info_hash", f.ih, "after", time.Since(start).Round(time.Millisecond))
+	case infoIdle:
+		m.metaFetch.setMissing(f.ih, true)
+		logging.For("engine").Info("no metadata for data on disk (retried at the next start)", "info_hash", f.ih)
+	case infoClosed:
+		return
+	}
+	m.releaseFetched(f.ih, e)
+}
+
+type infoWait int
+
+const (
+	infoGot infoWait = iota
+	infoIdle
+	infoClosed
+)
+
+// waitInfo waits for a torrent's metadata until metaFetchIdle passes with no
+// peer connected, or the manager closes.
+func (m *manager) waitInfo(e *engine) infoWait {
+	tick := time.NewTicker(metaFetchIdle / 8)
+	defer tick.Stop()
+	lastPeer := time.Now()
+	for {
 		select {
 		case <-e.t.GotInfo():
-			m.saveMetainfo(f.ih, e.t)
-			m.metaFetch.setMissing(f.ih, false)
-			logging.For("engine").Info("fetched torrent metadata for data on disk", "info_hash", f.ih, "after", time.Since(start).Round(time.Millisecond))
-		case <-time.After(metaFetchTimeout):
-			m.metaFetch.setMissing(f.ih, true)
-			logging.For("engine").Info("no metadata for data on disk (retried at the next start)", "info_hash", f.ih)
+			return infoGot
 		case <-m.done:
-			return
+			return infoClosed
+		case now := <-tick.C:
+			if e.t.Stats().ActivePeers > 0 {
+				lastPeer = now
+			} else if now.Sub(lastPeer) >= metaFetchIdle {
+				return infoIdle
+			}
 		}
-		m.releaseFetched(f.ih, e)
 	}
 }
 

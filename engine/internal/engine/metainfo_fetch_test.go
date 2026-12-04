@@ -91,9 +91,9 @@ func TestFetchMetainfo(t *testing.T) {
 		t.Fatalf("before: %+v", rows)
 	}
 
-	old := metaFetchTimeout
-	metaFetchTimeout = 2 * time.Second
-	t.Cleanup(func() { metaFetchTimeout = old })
+	old := metaFetchIdle
+	metaFetchIdle = 2 * time.Second
+	t.Cleanup(func() { metaFetchIdle = old })
 	done := make(chan struct{})
 	go func() { m.fetchMetainfo(todo); close(done) }()
 	// Point the fetched torrent at the seeder once the job has loaded it.
