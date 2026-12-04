@@ -87,4 +87,10 @@ deps/         torrent, go-utp
 
 11. **After the trip: magnet links that play.** Opening a magnet (Windows or Android) creates the torrent but lands on a detail page with "No metadata": upstream's server describes `bt:` torrents through its local add-on, and the engine's `/local-addon` is off by default (`localAddonEnabled`) and only lists local files.
 
+12. **After the trip: offer a torrent add-on when there's none (`ui/`, both platforms).** Without a torrent stream add-on Turbo is plain Stremio: a new account gets Cinemeta, YouTube, WatchHub and Public Domain Movies, so an episode shows only WatchHub's links and "Install addons", with no quality groups, smart play or downloads (seen on the S25's fresh install, 2026-12-04). Discussed:
+    - **Chosen direction: a one-tap offer.** When no installed add-on gives torrent streams, show "Install Torrentio" (the default public manifest) in a first-run notice and in place of the episode page's "Install addons". The user's tap installs it, so a logged-in account is never changed without asking.
+    - **Check for any torrent add-on, not Torrentio by name:** Comet, MediaFusion and others count. Torrentio is only the suggestion.
+    - **Rejected:** silent auto-install (would change logged-in accounts unasked, and would need the offer anyway for them); a core default add-on (the list lives in stremio-core, which we don't fork).
+    - **Publishing:** Stremio keeps scrapers out of its defaults so it doesn't distribute one; an offer the user taps is easier to defend than auto-install if the installers are ever public.
+
 **Out of scope:** casting, Android self-update, a Tauri wrapper, Linux and Mac.
