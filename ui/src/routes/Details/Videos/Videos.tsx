@@ -18,7 +18,7 @@ import useScrollMemory from './useScrollMemory';
 import useSeasons from 'stremio/common/useSeasons';
 import type { ScrollMemory } from './useScrollMemory';
 import styles from './Videos.less';
-import { useEpisodeDownloads, SeasonDownload } from 'stremio/smartPlay';
+import { useEpisodeDownloads, SeasonDownload, useOnline } from 'stremio/smartPlay';
 
 export type { ScrollMemory };
 
@@ -83,6 +83,8 @@ const Videos = ({
     }, [datedVideos, search]);
 
     const seasonWatched = useMemo(() => videos.every((video) => video.watched), [videos]);
+    // Offline, only downloaded episodes can play: the others are dimmed.
+    const online = useOnline();
     // Smart play: episodes downloaded ahead, and how far each download is.
     const videoIds = useMemo(() => videos.map(({ id }) => id), [videos]);
     const episodeDownloads = useEpisodeDownloads(metaItem?.id ?? null, videoIds, !hidden);
@@ -176,6 +178,7 @@ const Videos = ({
                             onMarkVideoWatched={onMarkVideoWatched}
                             onMarkSeasonWatched={onMarkSeasonWatched}
                             download={episodeDownloads.downloads.get(video.id) ?? null}
+                            unavailable={!online && !episodeDownloads.downloads.has(video.id)}
                             onRemoveDownload={episodeDownloads.remove}
                         />
                     ))

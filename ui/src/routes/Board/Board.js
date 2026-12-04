@@ -14,8 +14,12 @@ const { default: useScrolledPast } = require('./Spotlight/useScrolledPast');
 const styles = require('./styles');
 const { default: StreamingServerWarning } = require('./StreamingServerWarning');
 const { default: RemoteNotification } = require('stremio/components/RemoteNotification');
+const { useTranslation } = require('react-i18next');
+const { useOnline } = require('stremio/smartPlay');
 
 const THRESHOLD = 5;
+// Turbo Downloads (the engine's add-on): its row is what's left offline.
+const TURBO_DOWNLOADS = 'turbo.downloads';
 
 const Board = () => {
     const t = useTranslate();
@@ -25,12 +29,16 @@ const Board = () => {
     const [board, loadBoardRows] = useBoard();
     const notifications = useNotifications();
     const profile = useProfile();
+    // Offline, catalogs that need the internet fail: they're hidden behind one
+    // notice, and what's downloaded (Turbo Downloads' row) still shows.
+    const online = useOnline();
+    const { t: tt } = useTranslation();
     const liveTvCatalog = React.useMemo(() => ({
         items: (Array.isArray(liveTvContinueWatching.items) ? liveTvContinueWatching.items : [])
             .map((item) => ({ ...item, posterShape: 'landscape' })),
     }), [liveTvContinueWatching.items]);
-    const spotlightItems = board.spotlight?.type === 'Ready' ? board.spotlight.content : [];
-    const spotlightVisible = spotlightItems.length > 0 || board.spotlight?.type === 'Loading';
+    const spotlightItems = online && board.spotlight?.type === 'Ready' ? board.spotlight.content : [];
+    const spotlightVisible = spotlightItems.length > 0 || (online && board.spotlight?.type === 'Loading');
     const boardCatalogsOffset =
         (spotlightVisible ? 1 : 0) +
         (continueWatchingPreview.items.length > 0 ? 1 : 0) +
@@ -54,6 +62,15 @@ const Board = () => {
             <RemoteNotification catalogs={board.catalogs} watching={continueWatchingPreview.items} />
             <MainNavBars className={classnames(styles['board-content-container'], { [styles['with-spotlight']]: spotlightVisible, [styles['scrolled']]: scrolledPastSpotlight })} route={'board'}>
                 <div ref={scrollContainerRef} className={styles['board-content']} onScroll={onScroll}>
+                    {
+                        !online ?
+                            <div className={classnames(styles['board-row'], styles['board-offline'])} role={'status'}>
+                                <div className={styles['offline-title']}>{tt('SMART_PLAY_OFFLINE')}</div>
+                                <div className={styles['offline-hint']}>{tt('SMART_PLAY_OFFLINE_HINT')}</div>
+                            </div>
+                            :
+                            null
+                    }
                     {
                         spotlightItems.length > 0 ?
                             <Spotlight
@@ -93,6 +110,11 @@ const Board = () => {
                             null
                     }
                     {catalogRows.map(({ catalog, index }) => {
+                        // Offline, only what's downloaded can play: other
+                        // catalogs (even cached ones) stay hidden.
+                        if (!online && catalog.addon?.manifest?.id !== TURBO_DOWNLOADS) {
+                            return null;
+                        }
                         switch (catalog.content?.type) {
                             case 'Ready': {
                                 return (
@@ -105,7 +127,7 @@ const Board = () => {
                                 );
                             }
                             case 'Err': {
-                                if (catalog.content.content !== 'EmptyContent') {
+                                if (online && catalog.content.content !== 'EmptyContent') {
                                     return (
                                         <MetaRow
                                             key={index}

@@ -30,6 +30,8 @@ type Props = {
     // Smart play: the episode's download ahead, if any.
     download?: EpisodeDownload | null,
     onRemoveDownload?: (videoId: string) => void,
+    // Offline and not downloaded: shown dimmed.
+    unavailable?: boolean,
 };
 
 type LabelProps = React.ComponentProps<typeof Button> & {
@@ -42,7 +44,7 @@ const renderThumbnailFallback = () => (
     </div>
 );
 
-const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seasonWatched, minutesLeft, onSelect, onMarkVideoWatched, onMarkSeasonWatched, download = null, onRemoveDownload }: Props) => {
+const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seasonWatched, minutesLeft, onSelect, onMarkVideoWatched, onMarkSeasonWatched, download = null, onRemoveDownload, unavailable = false }: Props) => {
     const { t } = useTranslation();
     const { open, closeMenu, labelProps, menuProps } = useRowMenu();
     const rowRef = useRef<HTMLDivElement>(null);
@@ -212,7 +214,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
     ), [menuProps, deepLinks.player, handleWatchClick, handleToggleWatched, handleToggleSeasonWatched, handleRemoveDownload, download, watched, season, seasonWatched, t]);
 
     return (
-        <div ref={rowRef} className={styles['row']}>
+        <div ref={rowRef} className={classNames(styles['row'], { [styles['unavailable']]: unavailable })}>
             <Popup
                 {...labelProps}
                 open={open}

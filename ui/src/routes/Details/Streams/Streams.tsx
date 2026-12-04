@@ -18,7 +18,7 @@ import Message from '../Message';
 import EpisodePicker from '../EpisodePicker';
 import Stream from './Stream';
 import useStreamsByAddon from './useStreamsByAddon';
-import { QualityRows, useSmartPlay, useEpisodeDownload } from 'stremio/smartPlay';
+import { QualityRows, useSmartPlay, useEpisodeDownload, useOnline } from 'stremio/smartPlay';
 import styles from './Streams.less';
 
 type Props = {
@@ -62,7 +62,8 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;
 
-    const showInstallAddons = !profile || profile.auth === null || (profile.auth?.user?.isNewUser === true && !video?.upcoming);
+    const online = useOnline();
+    const showInstallAddons = online && (!profile || profile.auth === null || (profile.auth?.user?.isNewUser === true && !video?.upcoming));
 
     const onVideos = useCallback(() => {
         if (video && typeof video.deepLinks.metaDetailsVideos === 'string') {
@@ -180,7 +181,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
                                     :
                                     null
                             }
-                            <Message label={t('NO_STREAM')}>
+                            <Message label={online ? t('NO_STREAM') : t('SMART_PLAY_OFFLINE_NOT_DOWNLOADED')}>
                                 {installAddons}
                             </Message>
                         </div>

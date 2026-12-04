@@ -10,6 +10,8 @@ import { useAheadToggle } from './next';
 import useEpisodeDownloads from './episodeDownloads';
 import PortCheck from './PortCheck';
 import DiskCheck from './DiskCheck';
+import RequiredAddons from './RequiredAddons';
+import useOnline from './useOnline';
 import ManualDownloadToasts from './ManualDownloadToasts';
 import useEpisodeDownload from './useEpisodeDownload';
 import SeasonDownload from './SeasonDownload';
@@ -19,4 +21,4 @@ import type { Download as EpisodeDownload } from './episodeDownloads';
 const START_BUFFER_SECONDS = START_BUFFER_MS / 1000;
 
 export type { EpisodeDownload };
-export { PortCheck, DiskCheck, ManualDownloadToasts, useEpisodeDownload, SeasonDownload, usePlayerSmartPlay, useEpisodeDownloads, QualityRows, useSmartPlay, useStartBuffer, useAheadToggle, START_BUFFER_SECONDS, requestAutoplay, hasRememberedQuality, offersRememberedQuality, useStarting };
+export { PortCheck, DiskCheck, RequiredAddons, useOnline, ManualDownloadToasts, useEpisodeDownload, SeasonDownload, usePlayerSmartPlay, useEpisodeDownloads, QualityRows, useSmartPlay, useStartBuffer, useAheadToggle, START_BUFFER_SECONDS, requestAutoplay, hasRememberedQuality, offersRememberedQuality, useStarting };

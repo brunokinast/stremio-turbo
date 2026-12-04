@@ -13,6 +13,8 @@ import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremio/components';
 import { useDownloads } from 'stremio/smartPlay/downloads';
+import { canWatch, useWatchDownload } from 'stremio/smartPlay/watchDownload';
+import useOnline from 'stremio/smartPlay/useOnline';
 import { retryElsewhere } from 'stremio/smartPlay/manualDownload';
 import { useProfile } from 'stremio/common';
 import type { Download } from 'stremio/smartPlay/downloads';
@@ -38,6 +40,8 @@ type Pending = { mode: 'delete' | 'stop', items: Item[], bytes: number } | null;
 const Downloads = () => {
     const { t } = useTranslation();
     const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads(POLL);
+    const online = useOnline();
+    const watch = useWatchDownload(baseUrl, online);
     const profile = useProfile();
     // Stalled files whose other-source race is running.
     const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
@@ -148,6 +152,7 @@ const Downloads = () => {
             onPause={(record) => pause(record, true)}
             onResume={resume}
             onRetry={retry}
+            onWatch={canWatch(item.record, online) ? () => watch(item.record) : null}
             onDelete={(one) => ask([one])}
         />
     );

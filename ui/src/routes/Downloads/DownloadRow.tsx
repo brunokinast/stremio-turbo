@@ -32,10 +32,12 @@ type Props = {
     onPause: (record: Download) => void,
     onResume: (record: Download) => void,
     onRetry: (record: Download) => void,
+    // Plays the file (null when it can't be watched yet).
+    onWatch: (() => void) | null,
     onDelete: (item: Item) => void,
 };
 
-const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPause, onResume, onRetry, onDelete }: Props) => {
+const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPause, onResume, onRetry, onWatch, onDelete }: Props) => {
     const { t } = useTranslation();
     const { record } = item;
     const stalled = isStalled(record, downloads);
@@ -107,6 +109,15 @@ const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPa
         const playing = record.streaming === true;
         return (
             <div className={styles['actions']} onClick={(event) => event.stopPropagation()}>
+                {
+                    onWatch !== null ?
+                        <Button className={styles['watch']} title={t('SMART_PLAY_WATCH')} onClick={onWatch}>
+                            <Icon className={styles['watch-icon']} name={'play'} />
+                            <span>{t('SMART_PLAY_WATCH')}</span>
+                        </Button>
+                        :
+                        null
+                }
                 {
                     canPause ?
                         <Button className={styles['action']} title={t('SMART_PLAY_DOWNLOADS_PAUSE')} onClick={() => onPause(record)}>

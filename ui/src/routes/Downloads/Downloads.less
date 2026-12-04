@@ -571,6 +571,30 @@
         gap: 0.25rem;
     }
 
+    .watch {
+        height: 2.25rem;
+        padding: 0 0.9rem 0 0.7rem;
+        border-radius: 1.125rem;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        flex: none;
+        font-weight: 600;
+        color: var(--primary-foreground-color);
+        background-color: var(--primary-accent-color);
+
+        .watch-icon {
+            width: 0.95rem;
+            height: 0.95rem;
+            color: var(--primary-foreground-color);
+        }
+
+        &:hover,
+        &:focus-visible {
+            filter: brightness(1.15);
+        }
+    }
+
     .action {
         width: 2.25rem;
         height: 2.25rem;
