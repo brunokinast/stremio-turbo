@@ -71,3 +71,9 @@ Types generated and checked in CI; knip and deadcode in the checks; the lint cei
 ## Claims dropped in verification
 - "The 90% watched mark only happens when download ahead is on": wrong, it is a separate effect (`next.ts:176-183`).
 - "Android never swaps": `shell.active` is true on Android (`useShell.ts:155`), so the swap's `loadfile` reaches Android's `PlayerProps` parser; how well it works there is unmeasured.
+
+## Decisions (owner, 2026-12-04)
+- **Logic split by data:** decisions on engine facts move into the engine; the UI forwards core's inputs and presents; the apps report player facts.
+- **The playback start's state machine lives in the engine.**
+- **Cleanup first, casting after:** the full cleanup comes before casting and torrent speed; casting is built on the new player target (before the trip only if time allows). The trip keeps today's Android app and downloads.
+- **Preferences follow the user through the Stremio account if core allows extra profile settings; otherwise the engine owns them per device.**
