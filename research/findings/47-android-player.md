@@ -104,6 +104,12 @@
 
 - **Licence:** the libmpv build is GPL-3 (FFmpeg with GPL parts), so a distributed APK is GPL-3. That's fine for personal installs; it matters before publishing the Android app.
 
+## Checked against others' work (2026-12-04)
+- **Fushi**, the other app that fixed profile 5 on Android, also forces software decoding, because `hevc_mediacodec` never attaches the RPU.
+- **Yonto Player** decodes profile 5 in hardware instead: it parses the RPU (NAL type 62) from each access unit and applies it in a GL shader through a 3D LUT. That would avoid the 6× battery cost, but it needs `GL_EXT_YUV_target` and a Main 10 decoder, outputs SDR only, and is closed source. **A later option, not trip work.**
+- **Subtitles:** upstream mpv won't add a subtitle API for one VO (mpv #14176, closed "not planned"). Stremio's prototype drew subtitles, PGS included, on a second translucent SurfaceView through `android-osd-wid` in FongMi's mpv fork. **A later option for PGS.**
+- **Green output with `mediacodec_embed`** is reported on some cheap Android TV boxes (mpv-android #853, #1088), not on phones; the fallback covers it.
+
 ## Lessons
 - **Cut test clips with ffmpeg, not mpv's `stream-record`.** The first clip, recorded by mpv, kept 1 of every 4 frames, and played green, smeared and slow. ffmpeg 9.1 (`-c copy`) kept every frame and the Dolby Vision record. The ffmpeg 4.4 bundled with the repo can't read DOVI in MKV.
 - **Samsung caps the screen timeout at 10 minutes.** Unattended runs need `setShowWhenLocked`, `setTurnScreenOn` and `FLAG_KEEP_SCREEN_ON` in the lab, plus `svc power stayon` while charging.
