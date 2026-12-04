@@ -5,6 +5,8 @@ usage: mpvplay.py <infoHash> <fileIdx> <label> [key=value ...]
   server=http://127.0.0.1:11470  secs=120  start=0 (seconds; resume with start=+N)
   remove=1 (remove the torrent and its cache after capturing, so the next play is cold)
   mpvconf=1 (apply %APPDATA%/Stremio/mpv.conf after the shell's options, as the shell does)
+  fileopts=k=v,k=v (mpv per-file options on the loadfile, e.g. the start hold
+  cache-pause-initial=yes,cache-pause-wait=4)  mpvdir=<dir with libmpv-2.dll> (default: Stremio Turbo's install)
   hwdec=auto-copy  out=<dir> (default: research/data/play-<time>-<label>)
   trackers=<file> (one announce URL per line; default ../bench/trackers.txt)
   seek=AT:PCT (one seek, AT seconds into the run and after the first frame, to PCT % of the file;
@@ -38,7 +40,7 @@ if len(sys.argv) < 4:
     sys.exit(__doc__)
 IH, IDX, LABEL = sys.argv[1].lower(), int(sys.argv[2]), sys.argv[3]
 cfg = dict(server='http://127.0.0.1:11470', secs='120', start='0', remove='1', hwdec='auto-copy', out='', trackers='', seek='',
-           race='', switch='', tier='4k DV | HDR', limit='3', preload='0', dur='0', resumeprime='1', startbuf='0', ratememory='', mpvconf='0')
+           race='', switch='', tier='4k DV | HDR', limit='3', preload='0', dur='0', resumeprime='1', startbuf='0', ratememory='', mpvconf='0', fileopts='', mpvdir='', log='warn')
 for a in sys.argv[4:]:
     k, v = a.split('=', 1)
     cfg[k] = v
@@ -46,7 +48,7 @@ SERVER = cfg['server'].rstrip('/')
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = cfg['out'] or os.path.join(HERE, '..', '..', 'data', time.strftime('play-%Y%m%d-%H%M%S-') + LABEL)
 os.makedirs(OUT, exist_ok=True)
-STREMIO = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Stremio')
+STREMIO = cfg['mpvdir'] or os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'Stremio Turbo')
 # The shell's options (stremio-shell-ng player.rs); no cache options, so mpv's defaults apply.
 LAVF = 'reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15'
 
@@ -101,7 +103,7 @@ if cfg['mpvconf'] == '1':
             if m.mpv_set_option_string(h, k.encode(), v.encode()) < 0:
                 sys.exit(f'mpv.conf option failed: {k}={v}')
 m.mpv_initialize(h)
-m.mpv_request_log_messages(h, b'warn')
+m.mpv_request_log_messages(h, cfg['log'].encode())
 
 
 def prop(name):
@@ -171,7 +173,8 @@ if cfg['race']:
         hold_from = 0.0
     ev('start-buffer', hold=hold_from is not None, rate=w_rate, needed=w_need)
 url = SERVER + stream_path
-args = [b'loadfile', url.encode()] + ([b'replace', b'-1', f'start=+{start}'.encode()] if start else [])
+fileopts = ','.join(o for o in ([f'start=+{start}'] if start else []) + ([cfg['fileopts']] if cfg['fileopts'] else []))
+args = [b'loadfile', url.encode()] + ([b'replace', b'-1', fileopts.encode()] if fileopts else [])
 arr = (ctypes.c_char_p * (len(args) + 1))(*args, None)
 
 
