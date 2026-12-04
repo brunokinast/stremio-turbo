@@ -11214,6 +11214,76 @@
           }
         }
       }
+    },
+    "/state": {
+      "get": {
+        "operationId": "getState",
+        "summary": "The engine's state document",
+        "description": "Downloads (records and unkept files, keyed infoHash:fileIdx or u:infoHash:path), the disk and incoming peers, at a revision. Types: ui/src/engine/generated.ts (from internal/types/state.go).",
+        "tags": [
+          "Downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "{bootId, rev, state}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "bootId",
+                    "rev",
+                    "state"
+                  ],
+                  "properties": {
+                    "bootId": {
+                      "type": "string"
+                    },
+                    "rev": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/state/stream": {
+      "get": {
+        "operationId": "streamState",
+        "summary": "The state document, pushed (Server-Sent Events)",
+        "description": "A snapshot event ({bootId, rev, state}), then a patch event ({bootId, rev, ops}: RFC 6902) per change, at most every second while anything downloads or plays and every 5 s otherwise; a comment ping every 15 s. Event ids are bootId:rev: reconnecting with Last-Event-ID (or ?lastEventId=) resumes with the missed patches, or a new snapshot when they are gone or the engine restarted.",
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "lastEventId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

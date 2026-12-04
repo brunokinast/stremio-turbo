@@ -104,6 +104,7 @@ type server struct {
 	// (nil without an app path).
 	shows     *shows.Store
 	showWants atomic.Pointer[[]shows.Want] // the latest list syncShows read
+	feed      *stateFeed                   // GET /state, /state/stream (state.go)
 }
 
 // New returns the HTTP handler for the streaming server.
@@ -147,6 +148,7 @@ func New(em types.EngineManager, ss types.SettingsStore, prober types.MediaProbe
 		blobClient:  bc,
 		shows:       newShows(cfg),
 	}
+	s.feed = newStateFeed(s.buildState)
 	s.syncShows()
 	if m, err := newDVR(cfg); err != nil {
 		s.dvrInitErr = err.Error()
@@ -771,8 +773,14 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleList(w, r)
 	case "downloads":
 		s.handleDownloads(w, r)
+		if r.Method != http.MethodGet {
+			s.feed.kick()
+		}
 	case "lifecycle":
 		s.handleLifecycle(w, r)
+		s.feed.kick()
+	case "state":
+		s.handleState(w, r)
 	case "generate_url":
 		s.sp.HandleGenerateURL(w, r)
 	case "get-https":
