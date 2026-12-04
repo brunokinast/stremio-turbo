@@ -194,10 +194,16 @@ class Player(context: Context, private val events: Events) {
      * The hardware decoder refused the file (e.g. 10-bit H.264): mpv then deselects the video
      * track itself (vid=no, no current video track), seen at the next VIDEO_RECONFIG, before any
      * frame. Opening the decoder needs no data, so a slow torrent never looks like a failure.
+     * Measured on the S25: a refused decoder leaves vid=no with the tracks listed; stop leaves
+     * vid=auto with no tracks.
      */
     private fun checkDecoder() {
         if (output != Output.EMBED || deciding || path == null || videoId == null || videoOffByUi) return
-        if (mpv.getPropertyString("current-tracks/video/id") == null) fallBack("the hardware decoder refused the video")
+        // vid=no that the UI didn't ask for: mpv deselected the track. Stopping or unloading a file
+        // also drops the current track, but leaves vid as it was (auto), so it doesn't count.
+        if (mpv.getPropertyString("vid") == "no" && mpv.getPropertyString("current-tracks/video/id") == null) {
+            fallBack("the hardware decoder refused the video")
+        }
     }
 
     /**
