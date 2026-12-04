@@ -97,10 +97,16 @@ type downloadEntry struct {
 	PieceBegin int    `json:"pieceBegin,omitempty"`
 	PieceEnd   int    `json:"pieceEnd,omitempty"`
 
-	// Last progress sample, for the reported rate (not persisted).
-	sampleAt    time.Time
-	sampleBytes int64
-	rate        float64
+	// The sampler's readings (downloads_sample.go; not persisted): recent
+	// progress samples and the rate over them, when the file last gained
+	// bytes (kept files still to fetch), the last sample, and the space on
+	// disk with when it was measured.
+	samples        []progressSample
+	rate           float64
+	lastProgressAt time.Time
+	sampledAt      time.Time
+	onDisk         int64
+	onDiskAt       time.Time
 
 	// A temporary file's lease (not persisted: a temporary file found at
 	// startup has lapsed).
@@ -132,6 +138,8 @@ type downloads struct {
 
 	// persist writes the registry in the background (downloads_persist.go).
 	persist persister
+	// lastSample is when the sampler last read every record.
+	lastSample time.Time
 }
 
 func newDownloads(appPath string) *downloads {
@@ -278,6 +286,7 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 	} else {
 		e.PrimeFile(idx, req.StartFraction)
 	}
+	m.sampleOne(key, time.Now()) // its name, size and layout, from the metadata it has
 	return m.downloadView(key), nil
 }
 
@@ -304,6 +313,7 @@ func (m *manager) notePlayed(ih string, idx int) {
 	en.LastPlayed = &now
 	m.dl.touchLocked()
 	m.dl.mu.Unlock()
+	m.sampleOne(key, now)
 	if !ok || promoted {
 		logging.For("engine").Info("keeping played file", "info_hash", ih, "file_idx", idx, "promoted", promoted)
 	}
@@ -460,88 +470,96 @@ func (m *manager) Downloads() []types.Download {
 	return out
 }
 
-// downloadView refreshes an entry from its loaded torrent (if any) and
-// returns its public form.
+// downloadView returns a record's public form: the loaded torrent's live
+// progress with the sampler's readings (downloads_sample.go). It changes
+// nothing.
 func (m *manager) downloadView(k downloadKey) types.Download {
-	m.mu.RLock()
-	e, loaded := m.engines[k.ih]
-	m.mu.RUnlock()
-	var done, size int64
-	var name string
-	known, streaming, peers, first := false, false, 0, false
-	if loaded && e.hasInfo() {
-		if files := e.t.Files(); k.idx >= 0 && k.idx < len(files) {
-			f := files[k.idx]
-			done, size, name, known = f.BytesCompleted(), f.Length(), f.DisplayPath(), true
-		}
+	p, e := m.progressOf(k)
+	streaming, peers, first, waiting := false, 0, false, false
+	if p.known {
 		streaming, peers = e.isReading(k.idx), e.t.Stats().ActivePeers
-		first = e.isFirst(k.idx)
+		first, waiting = e.isFirst(k.idx), e.waitingBehind(k.idx)
 	}
 	m.dl.mu.Lock()
-	defer m.dl.mu.Unlock()
 	en, ok := m.dl.entries[k]
 	if !ok {
+		m.dl.mu.Unlock()
 		return types.Download{InfoHash: k.ih, FileIdx: k.idx}
 	}
 	if en.kind() == downloadLeftover {
+		m.dl.mu.Unlock()
 		return types.Download{InfoHash: k.ih, FileIdx: k.idx, Kind: downloadLeftover}
 	}
 	now := time.Now()
-	if known {
-		if en.Name != name || en.Size != size || en.Path == "" {
-			en.Name, en.Size = name, size
-			en.Path, en.PieceBegin, en.PieceEnd = e.fileLayout(k.idx)
-			m.dl.touchLocked()
-		}
-		if !en.sampleAt.IsZero() && now.Sub(en.sampleAt) >= time.Second {
-			en.rate = float64(done-en.sampleBytes) / now.Sub(en.sampleAt).Seconds()
-			if en.rate < 0 {
-				en.rate = 0
-			}
-		}
-		if en.sampleAt.IsZero() || now.Sub(en.sampleAt) >= time.Second {
-			en.sampleAt, en.sampleBytes = now, done
-		}
-		if !en.Complete && size > 0 && done >= size {
-			en.Complete = true
-			m.dl.touchLocked()
-		}
+	done, size := p.done, en.Size
+	if p.known {
+		size = p.size
 	}
-	if en.Complete {
-		done = en.Size
+	phase := phaseOf(en, p, waiting && en.kind() == types.DownloadKept, now)
+	complete := phase == types.DownloadPhaseComplete
+	if complete && size > 0 {
+		done = size
 	}
 	state := types.DownloadQueued
 	switch {
-	case en.Complete:
+	case complete:
 		state = types.DownloadComplete
 	case en.Paused:
 		state = types.DownloadPaused
 	case en.kind() == types.DownloadTemporary:
 		state = types.DownloadIdle
-		if loaded && en.rate > 0 {
+		if p.loaded && en.rate > 0 {
 			state = types.DownloadDownloading
 		}
-	case loaded && known:
+	case p.loaded && p.known:
 		state = types.DownloadDownloading
 	}
 	rate := en.rate
 	if state != types.DownloadDownloading {
 		rate = 0
 	}
+	name := en.Name
+	if p.known {
+		name = p.name
+	}
 	d := types.Download{
 		InfoHash: en.InfoHash, FileIdx: en.FileIdx, Kind: en.kind(), Origins: append([]string(nil), en.Origins...),
-		Name: en.Name, Size: en.Size, BytesCompleted: done, BytesOnDisk: m.fileOnDisk(en),
-		Rate: rate, State: state, Watched: en.Watched, AddedAt: en.AddedAt, LastPlayed: en.LastPlayed,
-		Streaming: streaming, Order: en.Order, First: first && !en.Complete && !en.Paused,
+		Name: name, Size: size, BytesCompleted: done, BytesOnDisk: en.onDisk,
+		Rate: rate, State: state, Phase: phase, Watched: en.Watched, AddedAt: en.AddedAt, LastPlayed: en.LastPlayed,
+		Streaming: streaming, Order: en.Order, First: first && !complete && !en.Paused,
 	}
-	if loaded {
+	if size > 0 {
+		d.Progress = float64(done) / float64(size)
+	}
+	if !en.lastProgressAt.IsZero() {
+		at := en.lastProgressAt
+		d.LastProgressAt = &at
+		if phase == types.DownloadPhaseStalled {
+			d.StalledSince = &at
+		}
+	}
+	if p.loaded {
 		d.Peers = peers
 	}
 	if en.Meta != nil {
 		meta := *en.Meta
 		d.Meta = &meta
 	}
+	path, measured := en.Path, !en.onDiskAt.IsZero()
+	m.dl.mu.Unlock()
+	if !measured && path != "" {
+		// Not sampled yet (just recorded): measured once here.
+		d.BytesOnDisk = m.onDiskSize(k.ih, path)
+	}
 	return d
+}
+
+// waitingBehind reports whether another file of the torrent downloads first
+// while file idx waits for the peers it shares with it.
+func (e *engine) waitingBehind(idx int) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.firstSet && e.first != idx
 }
 
 // isReading reports whether a reader has file idx open.
@@ -549,21 +567,6 @@ func (e *engine) isReading(idx int) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.reading[idx] > 0
-}
-
-// fileOnDisk returns the allocated bytes of a recorded file (its final name
-// or its .part), 0 while its path is unknown.
-func (m *manager) fileOnDisk(en *downloadEntry) int64 {
-	if en.Path == "" || m.cfg.CacheRoot == "" {
-		return 0
-	}
-	p := filepath.Join(m.cfg.CacheRoot, en.InfoHash, filepath.FromSlash(en.Path))
-	for _, f := range []string{p, p + ".part"} {
-		if info, err := os.Stat(f); err == nil {
-			return allocatedSize(f, info)
-		}
-	}
-	return 0
 }
 
 // UpdateDownload pauses/resumes a download or marks it watched.
@@ -687,11 +690,23 @@ func (m *manager) Disk() types.DiskInfo {
 		used += d.BytesOnDisk
 	}
 	free, total := diskSpace(m.cfg.CacheRoot)
-	info := types.DiskInfo{Free: free, Total: total, Used: used}
+	info := types.DiskInfo{Free: free, Total: total, Used: used, Low: lowDisk(free, total), Spare: diskSpare}
 	if err := m.dl.saveError(); err != nil {
 		info.SaveError = err.Error()
 	}
 	return info
+}
+
+// Free space under lowDiskShare of the disk or lowDiskBytes is low; a new
+// download must leave diskSpare free.
+const (
+	lowDiskShare = 0.1
+	lowDiskBytes = 20e9
+	diskSpare    = 10e9
+)
+
+func lowDisk(free, total int64) bool {
+	return total > 0 && (float64(free) < lowDiskShare*float64(total) || free < lowDiskBytes)
 }
 
 // scanLeftovers records every torrent cache folder that has no record and no
@@ -759,6 +774,7 @@ func (m *manager) scanLeftovers() {
 // incomplete; boundary pieces shared with a neighbouring file stay). A torrent
 // that is being read keeps its data. Reports false for an unknown download.
 func (m *manager) deleteDownload(k downloadKey) bool {
+	m.sampleOne(k, time.Now()) // its layout, if the sampler hasn't learnt it yet
 	m.dl.mu.Lock()
 	en, ok := m.dl.entries[k]
 	if !ok {
@@ -805,7 +821,7 @@ func (m *manager) deleteDownload(k downloadKey) bool {
 	}
 	m.deleteFileData(gone)
 	if loaded {
-		go m.tickDownloads() // reload the torrent for its other downloads
+		m.kick(jobDownloads) // reload the torrent for its other downloads
 	}
 	return true
 }
@@ -957,9 +973,9 @@ func (m *manager) tickDownloads() {
 				}
 				e.setFirst(firstFile(rs))
 			}
-			// Refresh completion so finished files are noticed.
+			// Sample now so finished files are noticed.
 			for _, idx := range st.incomplete {
-				m.downloadView(downloadKey{ih, idx})
+				m.sampleOne(downloadKey{ih, idx}, time.Now())
 			}
 			continue
 		}
@@ -1108,7 +1124,7 @@ func (m *manager) SetExitWhenDone(on bool) {
 	m.dl.exitWhenDone = on
 	m.dl.mu.Unlock()
 	if on {
-		go m.tickDownloads()
+		m.kick(jobDownloads)
 	}
 }
 

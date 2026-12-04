@@ -172,6 +172,17 @@ func (m *manager) unkeptViews() []types.Download {
 			} else if files == nil {
 				v.Info = m.metaFetch.info(ih)
 			}
+			switch {
+			case v.Info == "" && v.Size > 0 && v.BytesCompleted >= v.Size:
+				v.Phase, v.Progress = types.DownloadPhaseComplete, 1
+			case v.Info == "" && v.FileIdx >= 0:
+				v.Phase = types.DownloadPhasePartial
+				if v.Size > 0 {
+					v.Progress = float64(v.BytesCompleted) / float64(v.Size)
+				}
+			default:
+				v.Phase = types.DownloadPhaseUnknown
+			}
 			if f.meta != nil {
 				meta := *f.meta
 				v.Meta = &meta
@@ -264,7 +275,7 @@ func (m *manager) RemoveUnkept(infoHash, path string) error {
 		return nil
 	}
 	if loaded && m.hasRecords(ih) {
-		go m.tickDownloads() // reload the torrent for its records
+		m.kick(jobDownloads) // reload the torrent for its records
 	}
 	return nil
 }

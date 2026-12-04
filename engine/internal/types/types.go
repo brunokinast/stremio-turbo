@@ -843,6 +843,12 @@ type DiskInfo struct {
 	Free  int64 `json:"free"`
 	Total int64 `json:"total"`
 	Used  int64 `json:"used"`
+	// Low: free space is under 10% of the disk or 20 GB (the one rule every
+	// client warns by).
+	Low bool `json:"low"`
+	// Spare is the free space a new download must leave (a season download
+	// that wouldn't is refused).
+	Spare int64 `json:"spare"`
 	// SaveError is the last failed write of the downloads registry, empty
 	// while writes succeed.
 	SaveError string `json:"saveError,omitempty"`
@@ -895,11 +901,20 @@ type Download struct {
 	// BytesOnDisk is the space the file's data occupies (allocated, so the
 	// holes of a sparse file don't count).
 	BytesOnDisk int64         `json:"bytesOnDisk"`
-	Rate        float64       `json:"rate"` // bytes per second
+	Rate        float64       `json:"rate"` // bytes per second, over the last 5 s
 	State       DownloadState `json:"state"`
-	Watched     bool          `json:"watched"`
-	AddedAt     time.Time     `json:"addedAt"`
-	LastPlayed  *time.Time    `json:"lastPlayed,omitempty"`
+	// Phase is the one reading of the record's state every client shows.
+	Phase DownloadPhase `json:"phase"`
+	// Progress is BytesCompleted / Size (0 while the size is unknown).
+	Progress float64 `json:"progress"`
+	// LastProgressAt is when a kept file still to fetch last gained bytes (as
+	// far as this engine run has watched it); StalledSince is set while its
+	// phase is stalled.
+	LastProgressAt *time.Time `json:"lastProgressAt,omitempty"`
+	StalledSince   *time.Time `json:"stalledSince,omitempty"`
+	Watched        bool       `json:"watched"`
+	AddedAt        time.Time  `json:"addedAt"`
+	LastPlayed     *time.Time `json:"lastPlayed,omitempty"`
 	// Path is an unkept file's path relative to its torrent's folder.
 	Path string `json:"path,omitempty"`
 	// Info is set on an unkept file whose torrent's file list isn't known:
@@ -914,6 +929,30 @@ type Download struct {
 	Order int  `json:"order,omitempty"`
 	First bool `json:"first,omitempty"`
 }
+
+// DownloadPhase is a record's state as clients show it.
+type DownloadPhase string
+
+const (
+	// DownloadPhaseQueued: to fetch, its torrent not loaded or its file list not known yet.
+	DownloadPhaseQueued DownloadPhase = "queued"
+	// DownloadPhaseFetching: downloading.
+	DownloadPhaseFetching DownloadPhase = "fetching"
+	// DownloadPhaseWaiting: another file of its torrent downloads first (the earliest episode).
+	DownloadPhaseWaiting DownloadPhase = "waiting"
+	// DownloadPhaseStalled: no byte gained for 10 minutes.
+	DownloadPhaseStalled DownloadPhase = "stalled"
+	// DownloadPhasePaused: paused by the user.
+	DownloadPhasePaused DownloadPhase = "paused"
+	// DownloadPhaseComplete: all of the file is on disk (kept or unkept).
+	DownloadPhaseComplete DownloadPhase = "complete"
+	// DownloadPhaseTesting: a temporary file (smart play measuring a source).
+	DownloadPhaseTesting DownloadPhase = "testing"
+	// DownloadPhasePartial: an unkept file with part of its data on disk.
+	DownloadPhasePartial DownloadPhase = "partial"
+	// DownloadPhaseUnknown: an unkept file whose torrent's file list isn't known.
+	DownloadPhaseUnknown DownloadPhase = "unknown"
+)
 
 // DownloadPatch changes a download (PATCH /downloads/:infoHash/:fileIdx); nil fields are kept.
 type DownloadPatch struct {

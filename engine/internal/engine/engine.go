@@ -261,13 +261,14 @@ type manager struct {
 
 	// The app process the server lives for (SetOwner); ownerGen tells a
 	// replaced owner's watcher to do nothing.
-	ownerMu   sync.Mutex
-	ownerGen  uint64
-	limitOnce sync.Once // ensures SetLimitFn goroutine is started at most once
+	ownerMu  sync.Mutex
+	ownerGen uint64
+
+	// sched runs the periodic work (sched.go).
+	sched *scheduler
 
 	// limitMu guards limitFn and softLimitFn below, read once per tick by the
-	// shared background goroutine started by SetLimitFn/SetSoftLimitFn (see
-	// limitOnce/startLimitLoop).
+	// limits job started by SetLimitFn/SetSoftLimitFn (startLimitLoop).
 	limitMu     sync.Mutex
 	limitFn     func() (downBytesPerSec, upBytesPerSec int64)
 	softLimitFn func() (softLimitBytesPerSec int64, minPeersForStable int)
@@ -558,6 +559,7 @@ func New(cfg types.Config) (types.EngineManager, error) {
 		maxEngines:                 maxEnginesFromEnv(),
 		dl:                         newDownloads(cfg.AppPath),
 		completion:                 pieceCompletion,
+		sched:                      newScheduler(done),
 	}
 	// Wire the evicted-piece re-download hook now that the manager (and its
 	// engine map) exists. No torrents are added until EnsureEngine, so this is
@@ -566,8 +568,10 @@ func New(cfg types.Config) (types.EngineManager, error) {
 		memStore.refetch = m.refetchPiece
 	}
 	m.keepDHTNodes(cfg.DHTNodesFile)
-	m.scanLeftovers()    // cache folders with no record (earlier runs) get a marker
-	go m.tickDownloads() // resume downloads left incomplete by the last run; drop lapsed temporaries
+	m.scanLeftovers() // cache folders with no record (earlier runs) get a marker
+	m.sched.add(jobDownloads, janitorTick, m.tickDownloads)
+	m.sched.add(jobSampler, time.Second, m.sampleDownloads)
+	m.kick(jobDownloads) // resume downloads left incomplete by the last run; drop lapsed temporaries
 	// Data without a saved file list gets one from the swarm (metainfo_fetch.go).
 	todo := m.metainfoTodo()
 	m.goWrite(func() { m.fetchMetainfo(todo) })
@@ -911,22 +915,15 @@ func (m *manager) goWrite(f func()) {
 // drops idle torrents, and enforces the configured maximum seed ratio.
 // The goroutine stops when Close() is called (which closes m.done).
 func (m *manager) StartJanitor(cacheSizeFn func() int64) {
-	go func() {
-		ticker := time.NewTicker(janitorTick)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				m.evictTick(cacheSizeFn())
-				m.evictIdle(m.cfg.IdleTimeout)
-				m.tickDownloads()
-				m.enforceSeedRatio(m.cfg.MaxSeedRatio)
-			case <-m.done:
-				return
-			}
-		}
-	}()
+	m.sched.add(jobJanitor, janitorTick, func() {
+		m.evictTick(cacheSizeFn())
+		m.evictIdle(m.cfg.IdleTimeout)
+		m.enforceSeedRatio(m.cfg.MaxSeedRatio)
+	})
 }
+
+// kick runs a scheduled job soon (sched.go).
+func (m *manager) kick(job string) { m.sched.kick(job) }
 
 // applyRateLimit sets limiter's rate/burst from n bytes/sec (0 or negative
 // means unlimited). Burst must be at least as large as the biggest single
@@ -952,8 +949,7 @@ func applyRateLimit(limiter *rate.Limiter, n int64, isUpload bool) {
 // fn returns (downBytesPerSec, upBytesPerSec); 0 = unlimited, positive = cap in bytes/sec.
 // For upload, callers should return 1 to indicate "effectively disabled" when seeding
 // is turned off — this keeps the burst valid while making actual seeding negligible.
-// Applied on the same 5 s background goroutine as SetSoftLimitFn (started at
-// most once by whichever setter runs first — see startLimitLoop/limitOnce).
+// Applied by the 5 s limits job, as SetSoftLimitFn (startLimitLoop).
 func (m *manager) SetLimitFn(fn func() (downBytesPerSec, upBytesPerSec int64)) {
 	m.limitMu.Lock()
 	m.limitFn = fn
@@ -1030,25 +1026,11 @@ func (m *manager) statsOptsSource() types.Options {
 	return opts
 }
 
-// startLimitLoop launches the shared 5 s background goroutine (stopped on
-// Close) that applies both the bandwidth rate limits (SetLimitFn) and the
-// peer-discovery soft limit (SetSoftLimitFn), whichever are set. Idempotent:
-// only the first call, from whichever setter runs first, starts it.
+// startLimitLoop starts the 5 s limits job (sched.go), which applies both the
+// bandwidth rate limits (SetLimitFn) and the peer-discovery soft limit
+// (SetSoftLimitFn), whichever are set. Idempotent.
 func (m *manager) startLimitLoop() {
-	m.limitOnce.Do(func() {
-		go func() {
-			ticker := time.NewTicker(5 * time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ticker.C:
-					m.applyLimits()
-				case <-m.done:
-					return
-				}
-			}
-		}()
-	})
+	m.sched.add(jobLimits, 5*time.Second, m.applyLimits)
 }
 
 // applyLimits runs one tick of both live-settings passes: global bandwidth
