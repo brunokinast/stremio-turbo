@@ -29,7 +29,8 @@ jobs:
       ui: ${{ steps.areas.outputs.ui }}
       go: ${{ steps.areas.outputs.go }}
       windows: ${{ steps.areas.outputs.windows }}
-      any: ${{ steps.areas.outputs.any }}
+      android: ${{ steps.areas.outputs.android }}
+      any: ${{ steps.areas.outputs.any }} # what the Windows installer contains
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The PowerShell scripts parse
@@ -63,13 +64,16 @@ jobs:
           if (& $has '^(engine|deps)/') { $go += 'engine' }
           if (& $has '^deps/') { $go += 'torrent' }
           if (& $has '^deps/go-utp/') { $go += 'utp' }
-          $ui = & $has '^ui/'
-          $windows = & $has '^apps/windows/'
+          # apps/contract is the bridge every app and the UI keep.
+          $ui = & $has '^(ui|apps/contract)/'
+          $windows = & $has '^apps/(windows|contract)/'
+          $android = & $has '^apps/(android|contract)/'
           "ui=$($ui.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "go=$(ConvertTo-Json -Compress @($go))" >> $env:GITHUB_OUTPUT
           "windows=$($windows.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "android=$($android.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "any=$(($ui -or $windows -or $go.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "changed: $($files.Count) files; ui=$ui go=$($go -join ',') windows=$windows"
+          Write-Host "changed: $($files.Count) files; ui=$ui go=$($go -join ',') windows=$windows android=$android"
 
   ui:
     needs: changes
@@ -120,8 +124,32 @@ jobs:
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: ${{ env.MISE_VERSION }}
-          install_args: rust node # the engine-process tests run node scripts
+          install_args: rust node # the engine-process tests and the conformance runner run node
       - run: pwsh -NoProfile -File scripts/test.ps1 windows
+      - name: Bridge conformance (apps/contract)
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc --manifest-path apps/windows/Cargo.toml
+          node scripts/contract.mjs windows --vo=null
+
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: ${{ env.MISE_VERSION }}
+          install_args: java
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - run: pwsh -NoProfile -File scripts/test.ps1 android
 
   # The whole app, as the Release workflow builds it but unsigned and with the dev version: runs
   # beside the checks (its own caches), so a packaging break shows on the push that caused it.
@@ -154,7 +182,7 @@ jobs:
   # One result per commit: green when every needed job passed (skipped ones didn't need to run).
   ci:
     if: always()
-    needs: [changes, ui, go, windows, package]
+    needs: [changes, ui, go, windows, android, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,0 +1,10 @@
+{
+  "$comment": "The environment every app starts the engine (engine/) with, before its own platform values (data paths, owner process, web UI folder). Read by apps/windows (stremio_server/server.rs) and apps/android (EngineService).",
+  "env": [
+    { "name": "BIND_ADDRESS", "value": "127.0.0.1", "why": "the API is unauthenticated: loopback only" },
+    { "name": "HTTP_PORT", "value": "11470", "why": "the port Stremio's UI and core expect" },
+    { "name": "HTTPS_PORT", "value": "0", "why": "no HTTPS listener" },
+    { "name": "BT_LISTEN_PORT", "value": "49881", "why": "a fixed peer port, so it can be forwarded on the router" },
+    { "name": "RIVULET_SPEED_LIMITS", "value": "0", "why": "no download throttles: the official speed cap and soft limit stopped 4K streams at 11-17 peers (research/findings/42)" }
+  ]
+}

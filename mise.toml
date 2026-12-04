@@ -8,6 +8,7 @@ pnpm = "11.8.0"     # ui/package.json's packageManager
 go = "1.27.4"       # engine/go.mod's go line
 # Pinned here over apps/windows/rust-toolchain.toml (upstream's file, "stable"): mise sets RUSTUP_TOOLCHAIN.
 rust = { version = "1.100.0", profile = "minimal", targets = "x86_64-pc-windows-msvc" }
+java = "temurin-21.0.13+9.0.LTS"  # Gradle for apps/android; the Android SDK comes from ANDROID_HOME (mise.local.toml on a PC)
 
 [env]
 GOWORK = "off"      # each Go module builds on its own, with the replace directives in its go.mod
@@ -24,6 +25,14 @@ run = "pwsh -NoProfile -File scripts/test.ps1 go"
 description = "apps/windows: cargo tests (fetches the pinned media binaries first)"
 run = "pwsh -NoProfile -File scripts/test.ps1 windows"
 
+[tasks."test:android"]
+description = "apps/android: unit tests and a debug APK"
+run = "pwsh -NoProfile -File scripts/test.ps1 android"
+
+[tasks."test:contract"]
+description = "bridge conformance in an app: test:contract windows|android (build the app first; Stremio Turbo closed)"
+run = "node scripts/contract.mjs"
+
 [tasks.test]
 description = "every folder's checks"
 run = "pwsh -NoProfile -File scripts/test.ps1"
@@ -31,6 +40,11 @@ run = "pwsh -NoProfile -File scripts/test.ps1"
 [tasks.build]
 description = "installer and update files in out/ (scripts/build.ps1; pass -NoSign, -Version x.y.z, -Skip*)"
 run = "pwsh -NoProfile -File scripts/build.ps1"
+
+[tasks."build:android"]
+description = "apps/android: debug APK in apps/android/app/build/outputs/apk/debug"
+dir = "apps/android"
+run = "pwsh -NoProfile -Command \"if ($IsWindows) { ./gradlew.bat assembleDebug } else { ./gradlew assembleDebug }\""
 
 [tasks.sync]
 description = "merge every original project's latest code, then test"

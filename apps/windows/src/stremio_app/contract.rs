@@ -1,0 +1,152 @@
+//! Stremio Turbo's shared contract (apps/contract): the engine environment and the mpv options
+//! every app uses, and the tests that keep this app in step with the bridge schema.
+
+use serde::Deserialize;
+
+const ENGINE_DEFAULTS: &str = include_str!("../../../contract/engine-defaults.json");
+const PLAYER_DEFAULTS: &str = include_str!("../../../contract/player-defaults.json");
+
+#[derive(Deserialize)]
+struct Setting {
+    name: String,
+    value: String,
+}
+
+#[derive(Deserialize)]
+struct EngineDefaults {
+    env: Vec<Setting>,
+}
+
+#[derive(Deserialize)]
+struct PlayerDefaults {
+    init: Vec<Setting>,
+    enforced: Vec<Setting>,
+}
+
+fn pairs(settings: Vec<Setting>) -> Vec<(String, String)> {
+    settings.into_iter().map(|s| (s.name, s.value)).collect()
+}
+
+fn player_defaults() -> PlayerDefaults {
+    serde_json::from_str(PLAYER_DEFAULTS).expect("apps/contract/player-defaults.json is invalid")
+}
+
+/// The environment every app starts the engine with, before its own platform values.
+pub fn engine_env() -> Vec<(String, String)> {
+    let defaults: EngineDefaults =
+        serde_json::from_str(ENGINE_DEFAULTS).expect("apps/contract/engine-defaults.json is invalid");
+    pairs(defaults.env)
+}
+
+/// mpv options applied before the user's mpv.conf.
+pub fn player_init() -> Vec<(String, String)> {
+    pairs(player_defaults().init)
+}
+
+/// mpv options applied after the user's mpv.conf: the bridge depends on them.
+pub fn player_enforced() -> Vec<(String, String)> {
+    pairs(player_defaults().enforced)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stremio_app::stremio_player::communication::MpvCmd;
+    use crate::stremio_app::stremio_player::PropKey;
+    use crate::stremio_app::RPCResponse;
+    use serde_json::{json, Value};
+
+    const SCHEMA: &str = include_str!("../../../contract/bridge.schema.json");
+
+    fn owned(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()
+    }
+
+    // The values this app used before they moved to apps/contract: moving them changed nothing.
+    #[test]
+    fn engine_env_is_unchanged() {
+        assert_eq!(
+            engine_env(),
+            owned(&[
+                ("BIND_ADDRESS", "127.0.0.1"),
+                ("HTTP_PORT", "11470"),
+                ("HTTPS_PORT", "0"),
+                ("BT_LISTEN_PORT", "49881"),
+                ("RIVULET_SPEED_LIMITS", "0"),
+            ])
+        );
+    }
+
+    #[test]
+    fn player_defaults_are_unchanged() {
+        assert_eq!(
+            player_init(),
+            owned(&[
+                ("audio-fallback-to-null", "yes"),
+                ("hwdec", "auto"),
+                (
+                    "stream-lavf-o",
+                    "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15"
+                ),
+            ])
+        );
+        assert_eq!(player_enforced(), owned(&[("keep-open", "no"), ("loop-file", "no")]));
+    }
+
+    // Every mpv property the schema requires is one this app accepts, with the schema's type.
+    #[test]
+    fn mpv_properties_match_the_schema() {
+        let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+        for (name, prop) in schema["mpv"]["properties"].as_object().unwrap() {
+            if prop["required"] != json!(true) {
+                continue;
+            }
+            let key: PropKey = serde_json::from_value(json!(name))
+                .unwrap_or_else(|_| panic!("the schema requires mpv property {}, which this app rejects", name));
+            let kind = match key {
+                PropKey::Bool(_) => "bool",
+                PropKey::Int(_) => "int",
+                PropKey::Fp(_) => "double",
+                PropKey::Str(_) => "string",
+            };
+            let expected = match prop["type"].as_str().unwrap() {
+                "json" => "string", // parsed from mpv's JSON string
+                other => other,
+            };
+            assert_eq!(kind, expected, "mpv property {}", name);
+        }
+    }
+
+    #[test]
+    fn mpv_commands_match_the_schema() {
+        let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+        for (name, command) in schema["mpv"]["commands"].as_object().unwrap() {
+            if command["required"] == json!(true) {
+                assert!(name.parse::<MpvCmd>().is_ok(), "the schema requires mpv command {}", name);
+            }
+        }
+    }
+
+    // The handshake carries every required property and only properties the schema knows.
+    #[test]
+    fn handshake_matches_the_schema() {
+        let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+        let known = schema["initProperties"].as_object().unwrap();
+        let handshake: Value =
+            serde_json::from_str(&RPCResponse::get_handshake(Some("http://127.0.0.1:11470/"), Some(""))).unwrap();
+        let sent: Vec<String> = handshake["data"]["transport"]["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row.get(1).and_then(Value::as_str).map(str::to_string))
+            .collect();
+        for name in &sent {
+            assert!(known.contains_key(name), "the handshake sends {}, which the schema lacks", name);
+        }
+        for (name, property) in known {
+            if property["required"] == json!(true) {
+                assert!(sent.contains(name), "the handshake lacks required property {}", name);
+            }
+        }
+    }
+}

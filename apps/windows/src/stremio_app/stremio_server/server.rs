@@ -8,10 +8,6 @@ use std::{
 use winapi::um::winbase::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW};
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
-/// The port the web UI and the server's own clients expect (as server.js).
-const HTTP_PORT: &str = "11470";
-/// A fixed peer port, so it can be forwarded on the router.
-const BT_LISTEN_PORT: &str = "49881";
 
 /// The streaming server is the bundled Rivulet Engine. It lives for this app
 /// (RIVULET_OWNER_PID): when the app exits, it exits too, after finishing
@@ -91,17 +87,12 @@ fn server_command() -> Result<Command, String> {
     }
     let mut command = Command::new(dir.join("rivulet-engine.exe"));
     command
-        .env("BIND_ADDRESS", "127.0.0.1") // the API is unauthenticated: loopback only
-        .env("HTTP_PORT", HTTP_PORT)
-        .env("HTTPS_PORT", "0")
-        .env("BT_LISTEN_PORT", BT_LISTEN_PORT)
+        // Loopback only, the ports, no speed limits: shared by every app (apps/contract).
+        .envs(crate::stremio_app::contract::engine_env())
         .env("APP_PATH", &data)
         .env("RIVULET_WEBUI_DIR", dir.join("web"))
         .env("RIVULET_OWNER_PID", std::process::id().to_string())
         .env("RIVULET_LOG_FILE", data.join("rivulet.log"))
-        // No download throttles: the official speed cap and soft limit stopped
-        // 4K streams at 11-17 peers (research/findings/42).
-        .env("RIVULET_SPEED_LIMITS", "0")
         // The development web UI (`--development --webui-url=...`).
         .env("RIVULET_ALLOWED_ORIGINS", "http://127.0.0.1:8080")
         .env("PATH", path)

@@ -41,8 +41,8 @@ deps/         torrent, go-utp
 ```
 
 ## Steps
-0. **Rename by role** (Thu 3): `shell/` → `apps/windows/`, `web/` → `ui/`, `server/` → `engine/`; every reference, CI and docs updated.
-1. **Android toolchain and the contract** (Thu 3 – Fri 4):
+0. ✅ **Rename by role** (Thu 3, done 4456e82ef): `shell/` → `apps/windows/`, `web/` → `ui/`, `server/` → `engine/`; every reference, CI and docs updated.
+1. ✅ **Android toolchain and the contract** (Thu 3 – Fri 4, done; Windows passes the conformance suite 15/15):
    - **Toolchain:** Java through mise, the SDK and NDK through the user's `ANDROID_HOME`, a Gradle wrapper; the S25 on USB.
    - **The contract:**
      - write `apps/contract/bridge.md` and the schema from the UI and Windows sources, with a UI test that checks it against `shell.d.ts`;
@@ -68,6 +68,13 @@ deps/         torrent, go-utp
 7. **Real-world check and handover** (Wed 9 – Thu 10):
    - **On the S25, with a real 4K HDR episode:** click to first frame, the race and swap, resume, a season download and offline playback, 30 minutes of playback watching heat and battery.
    - **Handover:** the final build installed Thursday evening; docs and memory updated.
+
+8. **After the trip: sync the original projects.** A trial merge on 2026-12-03 found:
+   - stremio-web: 749 commits, 12 conflicting files. Stremio added its own Downloads screen, built on the closed server and paid (`profile.features.downloads`, a Supporter gate). Keep Turbo's Downloads; leave Stremio's other paid gates (themes) as upstream has them.
+   - torrent: 65 commits, 10 conflicting files in the hot paths of our speed fixes (`peerconn.go`, `requesting.go`, `torrent.go`, storage). Re-run the benchmark after merging.
+   - engine: `go.mod` / `go.sum` only. go-utp and the Windows app: clean.
+   - Until then the release gate refuses Windows releases.
+9. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
 
 **Fallback if late:** an mpv-only build (HDR tone-mapped), installed Thursday.
 

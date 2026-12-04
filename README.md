@@ -91,11 +91,12 @@ Every layer of Stremio, forked, improved and bundled into one installer.
 
 ## Build it
 
-Needs [mise](https://mise.jdx.dev) (it installs the pinned Node, pnpm, Go and Rust from `mise.toml`), the MSVC build tools and Inno Setup 6.
+Needs [mise](https://mise.jdx.dev) (it installs the pinned Node, pnpm, Go, Rust and Java from `mise.toml`), the MSVC build tools and Inno Setup 6; the Android app also needs the Android SDK and NDK (`ANDROID_HOME`).
 
 ```
 mise install         # the pinned toolchains
-mise run test        # every folder's checks (test:ui, test:go, test:windows)
+mise run test        # every folder's checks (test:ui, test:go, test:windows, test:android)
+mise run test:contract windows  # the bridge, run inside an app (apps/contract)
 mise run build       # installer in out/ (-Version x.y.z, -NoSign)
 mise run dev         # the app against the web dev server
 mise run sync        # merge every original project's latest code

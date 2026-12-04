@@ -421,19 +421,18 @@ fn create_mpv(window_handle: HWND) -> Mpv {
         set_property!("title", "Stremio");
         set_property!("audio-client-name", "Stremio");
         set_property!("media-controls", "yes");
-        set_property!("audio-fallback-to-null", "yes");
         set_property!("terminal", "yes");
         #[cfg(debug_assertions)]
         set_property!("msg-level", "all=no,cplayer=debug");
         #[cfg(not(debug_assertions))]
         set_property!("msg-level", "all=no");
         set_property!("quiet", "yes");
-        set_property!("hwdec", "auto");
-        // `%23%` escapes the 23-byte HTTP status list as one mpv option value.
-        set_property!(
-            "stream-lavf-o",
-            "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15"
-        );
+        // hwdec, reconnects: shared by every app (apps/contract/player-defaults.json).
+        for (name, value) in crate::stremio_app::contract::player_init() {
+            initializer
+                .set_property(&name, value.as_str())
+                .unwrap_or_else(|_| panic!("failed to set {}", name));
+        }
         // gpu-next: libplacebo VO with modern HDR tone-mapping; gpu, is the fallback.
         set_property!("vo", "gpu-next,gpu,");
         let mut options = vec![
@@ -464,8 +463,12 @@ fn create_mpv(window_handle: HWND) -> Mpv {
                 eprintln!("mpv: cannot load {path}: {error:?}");
             }
         }
-        set_property!("keep-open", "no");
-        set_property!("loop-file", "no");
+        // After the user's mpv.conf: the bridge depends on them (apps/contract).
+        for (name, value) in crate::stremio_app::contract::player_enforced() {
+            initializer
+                .set_property(&name, value.as_str())
+                .unwrap_or_else(|_| panic!("failed to set {}", name));
+        }
         Ok(())
     });
     mpv.expect("cannot build MPV")

@@ -3,6 +3,11 @@
 node_modules/
 /research/data/
 /apps/windows/libmpv-2_x64.zip
+/mise.local.toml
+.gradle/
+/apps/android/**/build/
+/apps/android/local.properties
+/apps/android/.kotlin/
 /research/lab/bench/.pylib/
 __pycache__/
 

@@ -1,0 +1,12 @@
+{
+  "$comment": "mpv options every app applies, whatever its display. 'init' goes before the user's mpv.conf (the user may override it); 'enforced' goes after it, because the bridge depends on it (the UI expects mpv-event-ended at the end of a file). Display and HDR output settings stay in each app. Read by apps/windows (stremio_player/player.rs) and apps/android.",
+  "init": [
+    { "name": "audio-fallback-to-null", "value": "yes", "why": "play without an audio device instead of failing" },
+    { "name": "hwdec", "value": "auto", "why": "hardware decoding where the device has it (4K HEVC needs it)" },
+    { "name": "stream-lavf-o", "value": "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15", "why": "reconnect to the engine on network and HTTP errors; %23% escapes the 23-byte status list as one mpv option value" }
+  ],
+  "enforced": [
+    { "name": "keep-open", "value": "no", "why": "the end of a file ends playback (mpv-event-ended)" },
+    { "name": "loop-file", "value": "no", "why": "same" }
+  ]
+}
