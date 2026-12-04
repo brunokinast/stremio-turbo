@@ -229,3 +229,24 @@ func TestDownloadsAPIUnsupported(t *testing.T) {
 		t.Fatalf("GET = %d; want 501", rec.Code)
 	}
 }
+
+// TestLifecycleAPI: POST /lifecycle sets the owner and/or exit-when-done.
+func TestLifecycleAPI(t *testing.T) {
+	em := &fakeDownloadsEM{fakeEM: newFakeEM(), entries: map[string]types.Download{}}
+	h := New(em, &fakeSS{}, &fakeProber{}, types.Config{HTTPPort: 11470, AppPath: t.TempDir()})
+	if rec := doDL(t, h, http.MethodPost, "/lifecycle", `{"pid":1234,"exitWhenDone":true}`, true); rec.Code != http.StatusOK ||
+		em.owner == nil || *em.owner != 1234 || em.exitWhenDone == nil || !*em.exitWhenDone {
+		t.Fatalf("both = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doDL(t, h, http.MethodPost, "/lifecycle", `{"exitWhenDone":false}`, true); rec.Code != http.StatusOK || *em.exitWhenDone {
+		t.Fatalf("exit only = %d %s", rec.Code, rec.Body)
+	}
+	for _, body := range []string{`{}`, `{"pid":-1}`, `{"pid":999999}`} {
+		if rec := doDL(t, h, http.MethodPost, "/lifecycle", body, true); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d; want 400", body, rec.Code)
+		}
+	}
+	if rec := doDL(t, h, http.MethodPost, "/lifecycle", `{"pid":1}`, false); rec.Code != http.StatusForbidden {
+		t.Fatalf("remote = %d; want 403", rec.Code)
+	}
+}

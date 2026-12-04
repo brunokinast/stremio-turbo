@@ -154,30 +154,65 @@ func (s *server) addDownload(w http.ResponseWriter, r *http.Request, dl types.Do
 	writeJSON(w, http.StatusOK, d)
 }
 
-// exitWhenDone serves POST /downloads/exit-when-done {"on": bool}.
-func (s *server) exitWhenDone(w http.ResponseWriter, r *http.Request, dl types.Downloader) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
-		return
-	}
-	if !s.requireWrite(w, r) {
-		return
-	}
-	var body struct {
-		On *bool `json:"on"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&body); err != nil || body.On == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"on": true|false}`})
-		return
-	}
-	dl.SetExitWhenDone(*body.On)
-	writeJSON(w, http.StatusOK, map[string]any{"on": *body.On})
+// lifecycleBody is POST /lifecycle: the app process the server lives for
+// (pid, 0 clears it; see types.Downloader.SetOwner) and/or exit-when-done.
+type lifecycleBody struct {
+	PID          *int  `json:"pid,omitempty"`
+	ExitWhenDone *bool `json:"exitWhenDone,omitempty"`
 }
 
-// setOwner serves POST /downloads/owner {"pid": n}: the app process the server
-// lives for (see types.Downloader.SetOwner).
-func (s *server) setOwner(w http.ResponseWriter, r *http.Request, dl types.Downloader) {
+// handleLifecycle serves POST /lifecycle {"pid": n, "exitWhenDone": bool}
+// (either or both): how long the server lives.
+func (s *server) handleLifecycle(w http.ResponseWriter, r *http.Request) {
+	dl, ok := s.em.(types.Downloader)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "lifecycle is not supported by this engine", "code": "unsupported"})
+		return
+	}
+	var body lifecycleBody
+	if !s.readLifecycle(w, r, &body) {
+		return
+	}
+	s.applyLifecycle(w, dl, body)
+}
+
+// readLifecycle checks the method, the write permission and the body.
+func (s *server) readLifecycle(w http.ResponseWriter, r *http.Request, body *lifecycleBody) bool {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return false
+	}
+	if !s.requireWrite(w, r) {
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(body); err != nil ||
+		(body.PID == nil && body.ExitWhenDone == nil) || (body.PID != nil && *body.PID < 0) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"pid": n} and/or {"exitWhenDone": true|false}`, "code": "bad_body"})
+		return false
+	}
+	return true
+}
+
+func (s *server) applyLifecycle(w http.ResponseWriter, dl types.Downloader, body lifecycleBody) {
+	if body.PID != nil {
+		if err := dl.SetOwner(*body.PID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no such process: " + err.Error(), "code": "no_process"})
+			return
+		}
+	}
+	if body.ExitWhenDone != nil {
+		dl.SetExitWhenDone(*body.ExitWhenDone)
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// exitWhenDone serves the old POST /downloads/exit-when-done {"on": bool}
+// (an alias of /lifecycle's exitWhenDone).
+func (s *server) exitWhenDone(w http.ResponseWriter, r *http.Request, dl types.Downloader) {
+	var old struct {
+		On *bool `json:"on"`
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
@@ -186,18 +221,27 @@ func (s *server) setOwner(w http.ResponseWriter, r *http.Request, dl types.Downl
 	if !s.requireWrite(w, r) {
 		return
 	}
-	var body struct {
-		PID *int `json:"pid"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&body); err != nil || body.PID == nil || *body.PID < 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"pid": n}`})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&old); err != nil || old.On == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"on": true|false}`, "code": "bad_body"})
 		return
 	}
-	if err := dl.SetOwner(*body.PID); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "no such process: " + err.Error()})
+	dl.SetExitWhenDone(*old.On)
+	writeJSON(w, http.StatusOK, map[string]any{"on": *old.On})
+}
+
+// setOwner serves the old POST /downloads/owner {"pid": n} (an alias of
+// /lifecycle's pid; the Windows app moves in cleanup plan Part 6).
+func (s *server) setOwner(w http.ResponseWriter, r *http.Request, dl types.Downloader) {
+	var body lifecycleBody
+	if !s.readLifecycle(w, r, &body) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pid": *body.PID})
+	if body.PID == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `body must be {"pid": n}`, "code": "bad_body"})
+		return
+	}
+	body.ExitWhenDone = nil
+	s.applyLifecycle(w, dl, body)
 }
 
 // requireWrite answers 403 unless the request may change downloads.

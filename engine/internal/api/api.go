@@ -771,6 +771,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleList(w, r)
 	case "downloads":
 		s.handleDownloads(w, r)
+	case "lifecycle":
+		s.handleLifecycle(w, r)
 	case "generate_url":
 		s.sp.HandleGenerateURL(w, r)
 	case "get-https":
