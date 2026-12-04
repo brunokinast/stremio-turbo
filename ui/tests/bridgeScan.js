@@ -1,6 +1,6 @@
 // Lists what the UI uses of the bridge to its host app (apps/contract/bridge.schema.json):
 // the methods it sends, the signals it listens to, and the mpv properties and commands
-// ShellVideo uses. tests/bridgeContract.test.js compares this with the schema.
+// ShellVideo (and the phone player) use. tests/bridgeContract.test.js compares this with the schema.
 const fs = require('fs');
 const path = require('path');
 
@@ -42,6 +42,9 @@ const scan = () => {
             add(methods, all(text, new RegExp(`(?:^|[^.\\w])send\\(\\s*${NAME}`, 'gm')));
             add(signals, all(text, new RegExp(`(?:^|[^.\\w])on\\(\\s*${NAME}`, 'gm')));
         }
+
+        // The phone player sets a few mpv properties itself (phonePlayer/, with fullscreenPlayer).
+        if (!isShellVideo) add(mpvSet, all(text, new RegExp(`\\.send\\(\\s*'mpv-set-prop',\\s*\\[\\s*${NAME}`, 'g')));
 
         if (isShellVideo) {
             add(mpvObserved, all(text, new RegExp(`ipc\\.send\\('mpv-observe-prop',\\s*${NAME}`, 'g')));

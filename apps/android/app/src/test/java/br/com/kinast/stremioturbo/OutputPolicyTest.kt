@@ -24,7 +24,7 @@ class OutputPolicyTest {
     @Test fun dolbyVision5NeedsSoftwareDecoding() {
         val d = OutputPolicy.decide(Track("hevc", "Main 10", 5, 3840, 2160, 23.976), s25)
         assertEquals(Output.SOFTWARE, d.output)
-        assertEquals("Dolby Vision profile 5", d.reason)
+        assertEquals("dolby-vision-5", d.reason)
     }
 
     @Test fun h264High10NeedsSoftwareDecoding() =

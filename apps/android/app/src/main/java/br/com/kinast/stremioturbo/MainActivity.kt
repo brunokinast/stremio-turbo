@@ -31,7 +31,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import br.com.kinast.stremioturbo.engine.Engine
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -60,6 +59,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     private var videoSize = 0 to 0
     private var keepAspect = true
     private var panscan = 0.0
+    private var margins = VideoLayout.Margins()
     private var fullscreen = false
 
     override val version: String get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
@@ -69,6 +69,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         super.onCreate(savedInstanceState)
         devUrl = intent.getStringExtra("webui-url")
         registerBack()
+        edgeToEdge()
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
 
         video = SurfaceView(this)
@@ -120,6 +121,26 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         if (dev != null) web.loadUrl(dev) else startEngine()
     }
 
+    /**
+     * Draws behind the system bars and into the camera cutout, as Android 15+ does by itself, so
+     * the UI's safe-area insets mean the same on every version (the UI keeps its content clear).
+     */
+    @Suppress("DEPRECATION")
+    private fun edgeToEdge() {
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(false)
+            else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+    }
+
     /** Extracts the UI, starts the engine and loads the UI once the engine answers. */
     private fun startEngine() = Thread({
         val webDir = runCatching { WebAssets.extract(this) }.onFailure { Log.e("App", "UI extract failed", it) }.getOrNull()
@@ -169,8 +190,12 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
                 systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             } else show(WindowInsets.Type.systemBars())
         }
-        requestedOrientation = if (fullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        orient()
         bridge.signal("win-visibility-changed", JSONObject().put("visible", true).put("visibility", 1).put("isFullscreen", fullscreen))
+    }
+
+    private fun orient() {
+        requestedOrientation = VideoLayout.orientation(fullscreen, videoSize.first, videoSize.second)
     }
 
     override fun quit() = finishAndRemoveTask()
@@ -183,13 +208,15 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     override fun signal(name: String, arg: Any?) = bridge.signal(name, arg)
     override fun subtitle(ass: String) { main.post { subtitles.setText(ass) } }
     override fun subtitleStyle(name: String, value: Any) { main.post { subtitles.setStyle(name, value) } }
-    override fun videoSize(width: Int, height: Int) { main.post { videoSize = width to height; fit() } }
+    override fun videoSize(width: Int, height: Int) { main.post { videoSize = width to height; fit(); orient() } }
     override fun fill(keepAspect: Boolean, panscan: Double) { main.post { this.keepAspect = keepAspect; this.panscan = panscan; fit() } }
+    override fun margins(margins: VideoLayout.Margins) { main.post { this.margins = margins; fit() } }
 
     override fun output(software: Boolean) { main.post { subtitles.visibility = if (software) View.GONE else View.VISIBLE } }
 
-    override fun softwareDecoding(reason: String) {
-        main.post { Toast.makeText(this, getString(R.string.software_decoding, reason), Toast.LENGTH_LONG).show() }
+    /** The UI shows the notice (its toast, its text). */
+    override fun softwareDecoding(reason: String, detail: String?) {
+        bridge.signal("player-software-decoding", JSONObject().put("reason", reason).apply { if (detail != null) put("detail", detail) })
     }
 
     override fun playing(playing: Boolean) {
@@ -203,25 +230,18 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         }
     }
 
-    /**
-     * Sizes the video (and the subtitle layer over it) to the picture: mediacodec_embed fills its
-     * surface, so the view itself keeps the aspect ratio. keepaspect=no stretches; panscan=1 crops
-     * to fill (the UI's zoom modes).
-     */
+    /** Sizes and places the video (and the subtitle layer over it): see [VideoLayout]. */
     private fun fit() {
         val (w, h) = videoSize
-        val pw = root.width
-        val ph = root.height
-        if (w <= 0 || h <= 0 || pw <= 0 || ph <= 0) return
-        val (vw, vh) = if (!keepAspect) pw to ph else {
-            val contain = minOf(pw / w.toFloat(), ph / h.toFloat())
-            val cover = maxOf(pw / w.toFloat(), ph / h.toFloat())
-            val s = contain + (cover - contain) * panscan.toFloat().coerceIn(0f, 1f)
-            (w * s).toInt() to (h * s).toInt()
-        }
+        val box = VideoLayout.box(w, h, root.width, root.height, keepAspect, panscan, margins) ?: return
         for (v in listOf(video, subtitles)) {
             val lp = v.layoutParams as FrameLayout.LayoutParams
-            if (lp.width != vw || lp.height != vh) v.layoutParams = FrameLayout.LayoutParams(vw, vh, Gravity.CENTER)
+            if (lp.width != box.width || lp.height != box.height || lp.leftMargin != box.left || lp.topMargin != box.top) {
+                v.layoutParams = FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.START).apply {
+                    leftMargin = box.left
+                    topMargin = box.top
+                }
+            }
         }
     }
 
@@ -261,11 +281,14 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
 
     // -- Back, and links opened with the app --
 
-    /** Back: leaves fullscreen, then walks the UI's routes (history entries), then backgrounds. */
+    /**
+     * Back: walks the UI's routes (history entries), then backgrounds. The UI owns fullscreen
+     * (fullscreenPlayer): leaving the player leaves it, so one press leaves the player.
+     */
     private fun back() {
         when {
-            fullscreen -> setFullscreen(false) // the UI follows win-visibility-changed
             web.canGoBack() -> web.goBack()
+            fullscreen -> setFullscreen(false)
             else -> moveTaskToBack(true)
         }
     }

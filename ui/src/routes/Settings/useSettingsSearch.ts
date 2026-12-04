@@ -88,6 +88,7 @@ const useSettingsSearch = (query: string, groups: SettingsGroup[], profile: Prof
                 ...(shell.active ? [row(PAGES.DEVICE, 'hwdec', t('SETTINGS_HWDEC'), 'gpu hwdec')] : []),
                 ...(shell.active && shell.capabilities.gpuVideoProcessing ? [row(PAGES.DEVICE, 'gpu', t('SETTINGS_GPU_VIDEO_PROCESSING'), 'rtx vsr hdr')] : []),
                 ...(shell.active && platform.name === 'windows' ? [row(PAGES.DEVICE, 'videoMode', t('SETTINGS_VIDEO_MODE'), 'renderer')] : []),
+                ...(shell.capabilities.fullscreenPlayer ? [row(PAGES.DEVICE, 'cameraArea', t('PHONE_PLAYER_CAMERA_AREA'), 'camera notch cutout fullscreen screen')] : []),
                 ...(shell.active ? [row(PAGES.DEVICE, 'pause', t('SETTINGS_PAUSE_MINIMIZED'), 'background')] : []),
                 ...(shell.capabilities.mpvConfig ? [row(PAGES.DEVICE, 'mpvConfig', t('SETTINGS_MPV_CONFIG'), 'mpv config')] : []),
                 ...(shell.active ? [

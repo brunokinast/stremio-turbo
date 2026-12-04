@@ -149,5 +149,11 @@
     "SMART_PLAY_DOWNLOADS_WAITING_HINT": "The same torrent's earlier episode downloads first; this one gets what its peers can spare",
     "SMART_PLAY_DOWNLOADS_EARLIER": "an earlier episode",
     "SMART_PLAY_DOWNLOADS_RETRYING": "Testing other sources…",
-    "SMART_PLAY_DOWNLOADS_TRY_ANOTHER": "Try another source"
+    "SMART_PLAY_DOWNLOADS_TRY_ANOTHER": "Try another source",
+    "PHONE_PLAYER_SOFTWARE_DECODING": "Software decoding",
+    "PHONE_PLAYER_SOFTWARE_DV5": "This phone can't decode Dolby Vision profile 5 in hardware, so it plays with software decoding: more battery and heat. Releases marked DV with HDR play in hardware.",
+    "PHONE_PLAYER_SOFTWARE_NO_DECODER": "No hardware decoder on this phone takes this video ({{detail}}), so it plays with software decoding: more battery and heat.",
+    "PHONE_PLAYER_SOFTWARE_REFUSED": "The hardware decoder refused this video ({{detail}}), so it plays with software decoding: more battery and heat.",
+    "PHONE_PLAYER_CAMERA_AREA": "Use the area around the camera",
+    "PHONE_PLAYER_CAMERA_AREA_DESCRIPTION": "Wide films (wider than about 2:1) use the whole screen, behind the camera. Off, they stop short of it. Pinch the picture to fill the screen at any time."
 }

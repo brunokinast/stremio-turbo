@@ -1,0 +1,100 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+.center-controls {
+    display: none;
+    pointer-events: none;
+    align-items: center;
+    justify-content: center;
+
+    .buttons {
+        display: flex;
+        align-items: center;
+        gap: 4rem;
+        transition: opacity 200ms;
+
+        &.hidden {
+            opacity: 0;
+
+            button {
+                pointer-events: none;
+            }
+        }
+
+        button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            border-radius: 50%;
+            background-color: rgba(0, 0, 0, 0.35);
+            color: var(--primary-foreground-color);
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        .play {
+            width: 7rem;
+            height: 7rem;
+
+            .icon {
+                width: 3.5rem;
+                height: 3.5rem;
+            }
+        }
+
+        .seek {
+            position: relative;
+            width: 5rem;
+            height: 5rem;
+
+            .icon {
+                width: 2.5rem;
+                height: 2.5rem;
+            }
+
+            .seconds {
+                position: absolute;
+                bottom: 0.4rem;
+                font-size: 0.9rem;
+                font-weight: 600;
+            }
+        }
+    }
+
+    .ripple {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        padding: 0.8rem 1.4rem;
+        border-radius: 2rem;
+        background-color: rgba(0, 0, 0, 0.45);
+        color: var(--primary-foreground-color);
+        font-size: 1.4rem;
+        font-weight: 600;
+        animation: ripple 700ms ease-out forwards;
+
+        &.left {
+            left: calc(15% + var(--safe-area-inset-left));
+        }
+
+        &.right {
+            right: calc(15% + var(--safe-area-inset-right));
+        }
+    }
+}
+
+@keyframes ripple {
+    0% { opacity: 0; }
+    15% { opacity: 1; }
+    80% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+// Touch screens only: a mouse keeps the control bar's play button.
+@media (hover: none) and (pointer: coarse) {
+    .center-controls {
+        display: flex;
+    }
+}

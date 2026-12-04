@@ -31,10 +31,12 @@ class Player(context: Context, private val events: Events) {
         fun subtitleStyle(name: String, value: Any)
         /** keepaspect / panscan changed: how the video fills the screen. */
         fun fill(keepAspect: Boolean, panscan: Double)
+        /** The area the UI leaves the video (video-margin-ratio-*): the app lays the view out in it. */
+        fun margins(margins: VideoLayout.Margins)
         /** Something is playing (a file loaded and not paused). */
         fun playing(playing: Boolean)
-        /** Software decoding was chosen for this file, and why. */
-        fun softwareDecoding(reason: String)
+        /** Software decoding chosen: the bridge's player-software-decoding reason code and detail. */
+        fun softwareDecoding(reason: String, detail: String?)
         /** The output in use: on the software path mpv draws subtitles itself (full ASS and PGS). */
         fun output(software: Boolean)
     }
@@ -49,12 +51,14 @@ class Player(context: Context, private val events: Events) {
     private var surface: Surface? = null
     private var output = Output.EMBED
     private var videoId: Int? = null               // the video track the output was chosen for
+    private var videoTrack: OutputPolicy.Track? = null
     private var videoOffByUi = false               // the UI itself set vid=no
     private var deciding = false                    // between loadfile and the output decision
     private var path: String? = null
     private var paused = false
     private var keepAspect = true
     private var panscan = 0.0
+    private var margins = VideoLayout.Margins()
     private val ready = VideoReady()
 
     init {
@@ -112,10 +116,25 @@ class Player(context: Context, private val events: Events) {
     fun setFromUi(name: String, value: Any?) { handler.post {
         if (PlayerProps.formats[name] == null && name != "audio-spdif") { Log.w("Player", "set refused: $name"); return@post }
         if (name in PlayerProps.appOwned) return@post // the app owns the output path
+        if (name in PlayerProps.margins) return@post margin(name, (value as? Number)?.toDouble() ?: 0.0)
         val v = PlayerProps.mpvValue(value) ?: return@post
         if (name == "vid") videoOffByUi = v == "no"
         mpv.setPropertyString(name, v)
     } }
+
+    /**
+     * The view is laid out inside the margins (both outputs), so mpv itself never gets them: on
+     * gpu-next it would shrink the picture a second time inside an already fitted surface.
+     */
+    private fun margin(name: String, value: Double) {
+        margins = when (name) {
+            "video-margin-ratio-left" -> margins.copy(left = value)
+            "video-margin-ratio-right" -> margins.copy(right = value)
+            "video-margin-ratio-top" -> margins.copy(top = value)
+            else -> margins.copy(bottom = value)
+        }
+        events.margins(margins)
+    }
 
     fun commandFromUi(args: List<String>) { handler.post {
         when (val c = PlayerProps.parseCommand(args) ?: run { Log.w("Player", "command refused: $args"); return@post }) {
@@ -179,13 +198,14 @@ class Player(context: Context, private val events: Events) {
         if (BuildConfig.DEBUG) Log.d("Player", "track-list: $tracks")
         val track = OutputPolicy.videoTrack(tracks)
         videoId = track?.id
+        videoTrack = track
         val decision = OutputPolicy.decide(track, decoders)
-        Log.i("Player", "output ${decision.output} for $track ${decision.reason ?: ""}")
+        Log.i("Player", "output ${decision.output} for $track ${decision.reason ?: ""} ${decision.detail ?: ""}")
         output = decision.output
         applyOutput()
         deciding = false
         mpv.setPropertyString("vid", "auto")
-        if (decision.output == Output.SOFTWARE) events.softwareDecoding(decision.reason ?: "")
+        if (decision.output == Output.SOFTWARE) events.softwareDecoding(decision.reason ?: "no-hardware-decoder", decision.detail)
     }
 
     private val decoders by lazy { OutputPolicy.DeviceDecoders() }
@@ -219,7 +239,7 @@ class Player(context: Context, private val events: Events) {
         // vid stays "auto" after mpv dropped the track, so only an explicit id selects it again.
         mpv.setPropertyString("vid", videoId?.toString() ?: "auto")
         deciding = false
-        events.softwareDecoding("hardware decoder failed")
+        events.softwareDecoding("decoder-refused", videoTrack?.let { listOfNotNull(it.codec, it.profile).joinToString(" ") })
     }
 
     private fun applyOutput() {

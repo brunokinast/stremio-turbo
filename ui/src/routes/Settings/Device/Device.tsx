@@ -4,6 +4,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDiscord, usePlatform } from 'stremio/common';
 import { MultiselectMenu, Toggle } from 'stremio/components';
+import { useCameraAreaToggle } from 'stremio/phonePlayer';
 import { Group, Row } from '../components';
 import useDeviceOptions from './useDeviceOptions';
 import styles from './Device.less';
@@ -30,6 +31,7 @@ const Device = ({ profile }: Props) => {
         discordRpcToggle,
         mpvConfigSelect,
     } = useDeviceOptions(profile);
+    const cameraAreaToggle = useCameraAreaToggle();
 
     return (
         <React.Fragment>
@@ -59,6 +61,12 @@ const Device = ({ profile }: Props) => {
                     shell.active && platform.name === 'windows' &&
                         <Row rowId={'videoMode'} label={t('SETTINGS_VIDEO_MODE')} control={'wide'}>
                             <MultiselectMenu className={'multiselect'} portal={true} {...videoModeSelect} />
+                        </Row>
+                }
+                {
+                    shell.capabilities.fullscreenPlayer &&
+                        <Row rowId={'cameraArea'} label={t('PHONE_PLAYER_CAMERA_AREA')} description={t('PHONE_PLAYER_CAMERA_AREA_DESCRIPTION')}>
+                            <Toggle aria-label={t('PHONE_PLAYER_CAMERA_AREA')} {...cameraAreaToggle} />
                         </Row>
                 }
                 {

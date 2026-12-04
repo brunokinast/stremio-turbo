@@ -8,6 +8,7 @@ const debounce = require('lodash.debounce');
 const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
+const { CenterControls, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -95,6 +96,8 @@ const Player = () => {
     const setImmersedDebounced = React.useCallback(debounce(setImmersed, 3000), []);
     const barPressed = React.useRef(false);
     const [fullscreen, , , toggleFullscreen, , setVideoElement] = useFullscreen();
+    const fullscreenPlayer = useFullscreenPlayer();
+    useSoftwareDecodingNotice();
 
     React.useEffect(() => {
         const el = video.containerRef.current?.querySelector('video');
@@ -350,6 +353,40 @@ const Player = () => {
         return keyboardSeekTime === null && immersed && !casting && video.state.paused !== null && !video.state.paused && !menusOpen && !controlBarMenuOpen;
     }, [keyboardSeekTime, immersed, casting, video.state.paused, menusOpen, controlBarMenuOpen]);
 
+    // Touch (phonePlayer): a tap toggles the controls, double taps seek, a pinch fits or fills.
+    const overlayHiddenRef = React.useRef(overlayHidden);
+    overlayHiddenRef.current = overlayHidden;
+    const onShowControls = React.useCallback(() => {
+        setImmersed(false);
+        setImmersedDebounced(true);
+    }, []);
+    const onToggleControls = React.useCallback(() => {
+        if (overlayHiddenRef.current) {
+            onShowControls();
+        } else {
+            setImmersedDebounced.cancel();
+            setImmersed(true);
+        }
+    }, [onShowControls]);
+    // A double tap is a key press and release in one: seekBy moves the preview, release commits
+    // it (after 300 ms, so taps in a row add up).
+    const onTouchSeek = React.useCallback((side) => {
+        onKeyboardSeekRequested(side * settings.seekTimeDuration);
+        releaseKeyboardSeek();
+    }, [onKeyboardSeekRequested, releaseKeyboardSeek, settings.seekTimeDuration]);
+    const onPinch = React.useCallback((fill) => {
+        const scale = fill ? 'cover' : 'contain';
+        video.setVideoScale(scale);
+        streamStateChanged({ videoScale: scale });
+    }, [video.setVideoScale, streamStateChanged]);
+    const pinch = usePinch(onPinch);
+    const touchTaps = useTouchTaps({ onToggleControls, onSeek: onTouchSeek, pinching: pinch.pinching });
+    const videoRect = useVideoRect(video.state.videoScale);
+
+    // Subtitles stay above the controls while they show: the control bar's overlap with the
+    // picture (the video container is the picture's rectangle, phonePlayer/useVideoRect), as a
+    // share of its height. withHTMLSubtitles applies it to add-on subtitles and, through
+    // subtitlesOffset (mpv's sub-pos), to embedded ones.
     React.useEffect(() => {
         if (!video.state.manifest?.props.includes('subtitlesOffsetMinimum')) {
             return;
@@ -362,10 +399,9 @@ const Player = () => {
         }
 
         const updateSubtitlesOffsetMinimum = () => {
-            const videoHeight = videoContainerElement.getBoundingClientRect().height;
-            const controlBarHeight = overlayHidden ? 0 : controlBarElement.getBoundingClientRect().height;
-            const offsetMinimum = videoHeight > 0 ? Math.ceil(controlBarHeight / videoHeight * 100) : 0;
-            video.setSubtitlesOffsetMinimum(offsetMinimum);
+            const videoRect = videoContainerElement.getBoundingClientRect();
+            const overlap = overlayHidden ? 0 : Math.max(0, videoRect.bottom - controlBarElement.getBoundingClientRect().top);
+            video.setSubtitlesOffsetMinimum(videoRect.height > 0 ? Math.ceil(overlap / videoRect.height * 100) : 0);
         };
 
         updateSubtitlesOffsetMinimum();
@@ -412,7 +448,8 @@ const Player = () => {
         }
     }, [player.nextVideo, isEpg, handleNextVideoNavigation, profile.settings, cancelKeyboardSeek, nextVideo]);
 
-    const onVideoClick = React.useCallback(() => {
+    const onVideoClick = React.useCallback((event) => {
+        if (touchTaps.onTap(event)) return;
         if (video.state.paused !== null && !consumePlaybackSpeedHoldClick()) {
             if (video.state.paused) {
                 onPlayRequestedDebounced();
@@ -420,13 +457,14 @@ const Player = () => {
                 onPauseRequestedDebounced();
             }
         }
-    }, [video.state.paused, consumePlaybackSpeedHoldClick, onPlayRequestedDebounced, onPauseRequestedDebounced]);
+    }, [video.state.paused, consumePlaybackSpeedHoldClick, onPlayRequestedDebounced, onPauseRequestedDebounced, touchTaps.onTap]);
 
     const onVideoDoubleClick = React.useCallback(() => {
+        if (fullscreenPlayer || touchTaps.isTouch()) return; // always fullscreen, or double taps seek
         onPlayRequestedDebounced.cancel();
         onPauseRequestedDebounced.cancel();
         toggleFullscreen();
-    }, [toggleFullscreen]);
+    }, [toggleFullscreen, fullscreenPlayer]);
 
     const onContainerMouseDown = React.useCallback((event) => {
         if (!event.nativeEvent.optionsMenuClosePrevented) {
@@ -452,6 +490,7 @@ const Player = () => {
     }, []);
 
     const onContainerMouseMove = React.useCallback(() => {
+        if (touchTaps.isTouch()) return; // a tap's emulated mouse events: taps toggle the controls
         setImmersed(false);
         if (!barPressed.current) {
             setImmersedDebounced(true);
@@ -984,10 +1023,15 @@ const Player = () => {
             onMouseDown={onContainerMouseDown}
             onMouseMove={onContainerMouseMove}
             onMouseOver={onContainerMouseMove}
-            onMouseLeave={onContainerMouseLeave}>
+            onMouseLeave={onContainerMouseLeave}
+            onPointerDown={(event) => { touchTaps.onPointerDown(event); pinch.onPointerDown(event); }}
+            onPointerMove={pinch.onPointerMove}
+            onPointerUp={pinch.onPointerUp}
+            onPointerCancel={pinch.onPointerCancel}>
             <Video
                 ref={video.containerRef}
                 className={styles['layer']}
+                rect={videoRect}
                 onClick={onVideoClick}
                 onDoubleClick={onVideoDoubleClick}
             />
@@ -1103,7 +1147,16 @@ const Player = () => {
                 onToggleSideDrawer={toggleSideDrawer}
                 onButtonsMenuOpenChanged={setControlBarMenuOpen}
                 onMouseDown={onBarMouseDown}
-                onTouchEnd={onContainerMouseLeave}
+                onTouchEnd={onShowControls}
+            />
+            <CenterControls
+                className={classnames(styles['layer'], styles['center-controls-layer'])}
+                paused={video.state.paused}
+                hidden={overlayHidden}
+                seconds={Math.round(settings.seekTimeDuration / 1000)}
+                ripple={touchTaps.ripple}
+                onPlayPause={() => { onShowControls(); video.state.paused ? onPlayRequested() : onPauseRequested(); }}
+                onSeek={(side) => { onShowControls(); onTouchSeek(side); }}
             />
             <Indicator
                 className={classnames(styles['layer'], styles['indicator-layer'])}

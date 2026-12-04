@@ -7,6 +7,7 @@
 import { useNextSlot } from './next';
 import { useNowWatch } from './nowWatch';
 import useNamePlaying from './namePlaying';
+import useDolbyVision5Preference from './useDolbyVision5Preference';
 
 type Options = {
     // Core's player model (Player.js `player`).
@@ -22,6 +23,7 @@ type Options = {
 };
 
 const usePlayerSmartPlay = ({ player, baseUrl, addons, video, shell }: Options) => {
+    useDolbyVision5Preference();
     const meta = player.metaItem !== null && player.metaItem.type === 'Ready' ? player.metaItem.content as Parameters<typeof useNextSlot>[0]['meta'] : null;
     const videoId = player.selected?.streamRequest?.path?.id ?? null;
     const stream = player.selected?.stream;

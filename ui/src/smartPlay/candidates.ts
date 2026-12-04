@@ -5,6 +5,7 @@
 // (all its labels). Each step holds its top sources by live seeders.
 
 import { resolutionOf } from './groupByQuality';
+import { dolbyVision5Last } from './dolbyVision';
 import type { RankedSource, RankedTier } from './groupByQuality';
 
 // How many sources a step tests.
@@ -29,7 +30,7 @@ const bySeeders = (a: RankedSource, b: RankedSource) => {
 };
 
 const stepOf = (tiers: RankedTier[], match: Match): Step => {
-    const sources = tiers.flatMap((tier) => tier.sources).sort(bySeeders);
+    const sources = dolbyVision5Last(tiers.flatMap((tier) => tier.sources).sort(bySeeders));
     // A copy on disk is always among the tested sources: it wins at once.
     const onDisk = sources.filter((source) => source.onDisk !== null);
     const top = [...onDisk, ...sources.filter((source) => source.onDisk === null)].slice(0, Math.max(STEP_SOURCES, onDisk.length));

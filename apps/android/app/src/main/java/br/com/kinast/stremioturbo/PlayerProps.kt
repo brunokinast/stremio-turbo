@@ -8,6 +8,9 @@ import java.math.BigDecimal
  * format it's observed in, and the commands accepted. Anything else is refused.
  */
 object PlayerProps {
+    /** mpv's video margins, which the app applies to the view's layout (VideoLayout). */
+    val margins = setOf("video-margin-ratio-left", "video-margin-ratio-right", "video-margin-ratio-top", "video-margin-ratio-bottom")
+
     enum class Format(val mpv: Int) { STRING(1), FLAG(3), INT64(4), DOUBLE(5) }
 
     val formats: Map<String, Format> = buildMap {
@@ -21,6 +24,7 @@ object PlayerProps {
             "sub-color", "track-list", "vf", "video-params", "vo").forEach { put(it, Format.STRING) }
         // Optional in the schema: sent only with a capability (audio-spdif) or harmless to accept.
         put("sub-ass-force-margins", Format.FLAG)
+        margins.forEach { put(it, Format.DOUBLE) } // with fullscreenPlayer: the camera area
     }
 
     /** Properties whose string value is JSON (mpv's node properties): sent to the UI parsed. */

@@ -64,6 +64,8 @@ const useShell = (): Shell => {
         nativeInterfaceScale: false,
         mpvConfig: false,
         audioPassthrough: false,
+        fullscreenPlayer: false,
+        softwareDolbyVision5: false,
     });
 
     useEffect(() => {
@@ -125,6 +127,8 @@ const useShell = (): Shell => {
                         nativeInterfaceScale: shellProperties.nativeInterfaceScale === 'true',
                         mpvConfig: shellProperties.mpvConfig !== undefined,
                         audioPassthrough: shellProperties.audioPassthrough === 'true',
+                        fullscreenPlayer: shellProperties.fullscreenPlayer === 'true',
+                        softwareDolbyVision5: shellProperties.softwareDolbyVision5 === 'true',
                     });
                 }
 

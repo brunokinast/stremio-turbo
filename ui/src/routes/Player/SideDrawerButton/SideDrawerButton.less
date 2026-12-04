@@ -4,7 +4,7 @@
 
 .side-drawer-button {
     height: 12.5rem;
-    width: 7.5rem;
+    width: calc(7.5rem + 2 * var(--safe-area-inset-right));
     display: flex;
     align-items: center;
     justify-content: start;
@@ -37,7 +37,7 @@
 @media screen and (max-width: @xsmall) {
     .side-drawer-button {
         height: 8rem;
-        width: 4.5rem;
+        width: calc(4.5rem + 2 * var(--safe-area-inset-right));
 
         .icon {
             width: 2rem;

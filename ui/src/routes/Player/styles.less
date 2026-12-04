@@ -60,11 +60,12 @@ html:not(.active-slider-within) {
             bottom: initial;
             overflow: visible;
 
+            // The gradient runs to the screen's edges; only the buttons keep to the safe area.
             &::before {
                 position: absolute;
-                right: 0;
+                right: calc(-1 * var(--safe-area-inset-right));
                 top: 0;
-                left: 0;
+                left: calc(-1 * var(--safe-area-inset-left));
                 height: 8rem;
                 z-index: -1;
                 content: "";
@@ -86,7 +87,9 @@ html:not(.active-slider-within) {
         &.side-drawer-button-layer {
             position: fixed;
             top: 50%;
-            right: calc(var(--safe-area-inset-right) - 4rem);
+            // Half off the screen: a half-ellipse at the edge whatever the inset (the button is
+            // widened by twice the inset, so its visible half clears the camera).
+            right: calc(-3.75rem - var(--safe-area-inset-right));
             left: initial;
             transform: translateY(-50%);
 
@@ -105,9 +108,9 @@ html:not(.active-slider-within) {
 
             &::before {
                 position: absolute;
-                right: 0;
+                right: calc(-1 * var(--safe-area-inset-right));
                 bottom: 0;
-                left: 0;
+                left: calc(-1 * var(--safe-area-inset-left));
                 height: 10rem;
                 z-index: -1;
                 content: "";
@@ -151,7 +154,7 @@ html:not(.active-slider-within) {
     .player-container {
         .layer {
             &.side-drawer-button-layer {
-                right: calc(var(--safe-area-inset-right) - 2rem);
+                right: calc(-2.25rem - var(--safe-area-inset-right));
             }
         }
     }

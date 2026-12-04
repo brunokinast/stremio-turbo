@@ -28,6 +28,8 @@ type ShellCapabilities = {
     nativeInterfaceScale: boolean;
     mpvConfig: boolean;
     audioPassthrough: boolean;
+    fullscreenPlayer: boolean;
+    softwareDolbyVision5: boolean;
 };
 
 type ShellState = {

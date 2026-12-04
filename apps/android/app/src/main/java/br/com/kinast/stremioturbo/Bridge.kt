@@ -84,12 +84,14 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         private const val INIT = 3
         private const val INVOKE = 6
 
-        /** The INIT answer (ipc.rs get_handshake); capabilities this app has none of yet are absent. */
+        /** The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent. */
         fun handshake(version: String, streamingServerUrl: String): String {
             fun prop(name: String, value: String) = JSONArray().put("").put(name).put("").put(value)
             val properties = JSONArray().put(JSONArray())
                 .put(prop("shellVersion", version))
                 .put(prop("streamingServerUrl", streamingServerUrl))
+                .put(prop("fullscreenPlayer", "true"))
+                .put(prop("softwareDolbyVision5", "true")) // OutputPolicy: mpv has no hardware path for it
             val transport = JSONObject().put("properties", properties).put("signals", JSONArray())
                 .put("methods", JSONArray().put(JSONArray().put("onEvent").put("")))
             return JSONObject().put("id", 0).put("object", "transport").put("type", 3)

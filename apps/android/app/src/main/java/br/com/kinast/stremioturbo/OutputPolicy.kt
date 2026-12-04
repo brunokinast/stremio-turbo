@@ -17,7 +17,8 @@ import org.json.JSONArray
 object OutputPolicy {
     enum class Output { EMBED, SOFTWARE }
 
-    data class Decision(val output: Output, val reason: String? = null)
+    /** [reason] is the bridge's player-software-decoding code; [detail] the codec and profile. */
+    data class Decision(val output: Output, val reason: String? = null, val detail: String? = null)
 
     /** The video track as mpv's track-list describes it. */
     data class Track(val codec: String, val profile: String?, val dvProfile: Int?, val width: Int, val height: Int, val fps: Double?, val id: Int? = null)
@@ -30,12 +31,12 @@ object OutputPolicy {
     fun decide(track: Track?, decoders: Decoders): Decision {
         if (track == null) return Decision(Output.EMBED) // audio only: nothing to decide
         if (track.dvProfile == 5) {
-            return Decision(Output.SOFTWARE, "Dolby Vision profile 5")
+            return Decision(Output.SOFTWARE, "dolby-vision-5")
         }
-        val mime = mime(track.codec) ?: return Decision(Output.SOFTWARE, "codec ${track.codec}")
+        val mime = mime(track.codec) ?: return Decision(Output.SOFTWARE, "no-hardware-decoder", track.codec)
         val profile = profile(track.codec, track.profile)
         if (!decoders.supports(mime, profile, track.width, track.height, track.fps)) {
-            return Decision(Output.SOFTWARE, listOfNotNull(track.codec, track.profile).joinToString(" "))
+            return Decision(Output.SOFTWARE, "no-hardware-decoder", listOfNotNull(track.codec, track.profile).joinToString(" "))
         }
         return Decision(Output.EMBED)
     }

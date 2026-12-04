@@ -16,7 +16,9 @@
     "nativeInterfaceScale": { "type": "boolean", "required": false, "description": "capability: win-set-interface-scale works" },
     "nativeAssSubtitles": { "type": "boolean", "required": false, "description": "capability: the player renders ASS styling itself" },
     "mpvConfig": { "type": "string", "required": false, "description": "capability (present = supported): the user's mpv.conf path; pick-mpv-config and reset-mpv-config work" },
-    "audioPassthrough": { "type": "boolean", "required": false, "description": "capability: audio-spdif passthrough works" }
+    "audioPassthrough": { "type": "boolean", "required": false, "description": "capability: audio-spdif passthrough works" },
+    "softwareDolbyVision5": { "type": "boolean", "required": false, "description": "capability: Dolby Vision profile 5 plays only with software decoding here (battery, heat), so smart play prefers releases with an HDR10 base layer" },
+    "fullscreenPlayer": { "type": "boolean", "required": false, "description": "capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle" }
   },
   "methods": {
     "app-ready": { "args": "none", "required": true, "description": "the UI is up; the app may now send queued open-media / open-torrent" },
@@ -50,7 +52,8 @@
     "cache-directory-selected": { "arg": "{requestId, path, error}", "required": false },
     "mpv-config-selected": { "arg": "{requestId, path, error}", "required": false },
     "discord-status": { "arg": "{connected}", "required": false },
-    "autoupdater-show-notif": { "arg": "none", "required": false }
+    "autoupdater-show-notif": { "arg": "none", "required": false },
+    "player-software-decoding": { "arg": "{reason: 'dolby-vision-5' | 'no-hardware-decoder' | 'decoder-refused', detail?: codec and profile}", "required": false, "description": "the app plays this video with software decoding (more battery, more heat); the UI tells the user" }
   },
   "mpv": {
     "properties": {
@@ -90,7 +93,11 @@
       "sub-color": { "type": "string", "set": true, "required": true },
       "vo": { "type": "string", "set": true, "required": true, "description": "the conformance test sets 'null' on machines without a GPU" },
       "audio-spdif": { "type": "string", "set": true, "required": false, "description": "sent only when audioPassthrough is declared" },
-      "sub-ass-force-margins": { "type": "bool", "set": true, "required": false, "description": "the Windows app ignores it today (upstream gap)" }
+      "sub-ass-force-margins": { "type": "bool", "set": true, "required": false, "description": "the Windows app ignores it today (upstream gap)" },
+      "video-margin-ratio-left": { "type": "double", "set": true, "required": false, "description": "sent only with fullscreenPlayer: the share of the screen kept clear on the left (the camera area); Android lays the video view out inside the margins" },
+      "video-margin-ratio-right": { "type": "double", "set": true, "required": false, "description": "as video-margin-ratio-left" },
+      "video-margin-ratio-top": { "type": "double", "set": true, "required": false, "description": "as video-margin-ratio-left" },
+      "video-margin-ratio-bottom": { "type": "double", "set": true, "required": false, "description": "as video-margin-ratio-left" }
     },
     "commands": {
       "loadfile": { "args": "[url] | [url, 'replace', 'start=+<seconds>'] | [url, 'replace', '-1', 'start=+<seconds>']", "required": true },

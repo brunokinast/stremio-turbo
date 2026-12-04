@@ -33,6 +33,7 @@ import { remember } from './rateMemory';
 import type { RankedSource } from './groupByQuality';
 import { gb, times } from './format';
 import debugTrace from './debugTrace';
+import useDolbyVision5Preference from './useDolbyVision5Preference';
 
 type Options = {
     groups: StreamGroup[],
@@ -76,6 +77,7 @@ const DISK_POLL = 5000;
 const RENEW = 30000;
 
 const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, runtime, enabled }: Options) => {
+    useDolbyVision5Preference();
     const core = useCore();
     const navigate = useNavigate();
     // The URL the player streams from locally (baseUrl is the LAN address used for casting).

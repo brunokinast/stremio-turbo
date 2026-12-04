@@ -33,7 +33,10 @@ const FullscreenProvider = ({ children }: Props) => {
         setHasVideoElement(el !== null);
     }, []);
 
-    const supported = shell.active || document.fullscreenEnabled === true || (hasVideoElement && hasWebkitFullscreen);
+    // With fullscreenPlayer (a phone) the player is always fullscreen: no toggle anywhere
+    // (phonePlayer/useFullscreenPlayer enters and leaves it with the player).
+    const supported = !shell.capabilities.fullscreenPlayer &&
+        (shell.active || document.fullscreenEnabled === true || (hasVideoElement && hasWebkitFullscreen));
 
     const requestFullscreen = useCallback(async () => {
         if (shell.active) {
