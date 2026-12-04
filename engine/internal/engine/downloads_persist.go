@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"os"
 	"sort"
 	"sync"
@@ -105,7 +106,7 @@ func (d *downloads) write() {
 	sort.Slice(list, func(i, j int) bool { return list[i].AddedAt.Before(list[j].AddedAt) })
 	raw, err := json.MarshalIndent(list, "", "  ")
 	if err == nil {
-		err = writeFileAtomic(d.path, func(tmp string) error { return os.WriteFile(tmp, raw, 0o600) })
+		err = fsutil.WriteFileAtomic(d.path, func(tmp string) error { return os.WriteFile(tmp, raw, 0o600) })
 	}
 	d.mu.Lock()
 	if err != nil {

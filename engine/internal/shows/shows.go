@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"io"
 	"net/http"
 	"os"
@@ -249,7 +250,7 @@ func (s *Store) fetchMeta(ctx context.Context, w Want) (*meta, error) {
 	if err := json.Unmarshal(resp.Meta, &m); err != nil {
 		return nil, err
 	}
-	if err := writeAtomic(s.metaPath(w.ID), resp.Meta); err != nil {
+	if err := fsutil.WriteFile(s.metaPath(w.ID), resp.Meta, 0o644); err != nil {
 		return nil, err
 	}
 	return &m, nil
@@ -260,7 +261,7 @@ func (s *Store) fetchImage(ctx context.Context, url string) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.imagePath(url), body)
+	return fsutil.WriteFile(s.imagePath(url), body, 0o644)
 }
 
 func (s *Store) get(ctx context.Context, url string, limit int64) ([]byte, error) {
@@ -333,16 +334,4 @@ func (s *Store) metaPath(id string) string { return filepath.Join(s.dir, id+".js
 func (s *Store) imagePath(url string) string {
 	sum := sha1.Sum([]byte(url))
 	return filepath.Join(s.dir, "images", hex.EncodeToString(sum[:]))
-}
-
-func writeAtomic(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
 }

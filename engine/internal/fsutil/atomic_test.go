@@ -1,4 +1,4 @@
-package engine
+package fsutil
 
 import (
 	"errors"
@@ -10,11 +10,11 @@ import (
 func TestWriteFileAtomic(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.json")
-	if err := writeFileAtomic(path, func(tmp string) error { return os.WriteFile(tmp, []byte("one"), 0o600) }); err != nil {
+	if err := WriteFileAtomic(path, func(tmp string) error { return os.WriteFile(tmp, []byte("one"), 0o600) }); err != nil {
 		t.Fatal(err)
 	}
 	failed := errors.New("write failed")
-	if err := writeFileAtomic(path, func(tmp string) error {
+	if err := WriteFileAtomic(path, func(tmp string) error {
 		_ = os.WriteFile(tmp, []byte("half"), 0o600)
 		return failed
 	}); !errors.Is(err, failed) {

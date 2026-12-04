@@ -5,6 +5,7 @@
 package engine
 
 import (
+	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"net"
 	"os"
 	"time"
@@ -125,7 +126,7 @@ func saveDHTNodes(servers []*dht.Server, path string) (int, error) {
 		}
 	}
 	nodes = nodes[:min(len(nodes), dhtNodesMax)]
-	if err := writeFileAtomic(path, func(tmp string) error { return dht.WriteNodesToFile(nodes, tmp) }); err != nil {
+	if err := fsutil.WriteFileAtomic(path, func(tmp string) error { return dht.WriteNodesToFile(nodes, tmp) }); err != nil {
 		return 0, err
 	}
 	return len(nodes), nil

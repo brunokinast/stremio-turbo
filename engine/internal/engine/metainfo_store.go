@@ -6,6 +6,7 @@ package engine
 
 import (
 	"bytes"
+	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,7 @@ func (m *manager) saveMetainfo(ih string, t *torrent.Torrent) {
 		return
 	}
 	mi := t.Metainfo()
-	err := writeFileAtomic(p, func(tmp string) error {
+	err := fsutil.WriteFileAtomic(p, func(tmp string) error {
 		f, err := os.Create(tmp)
 		if err != nil {
 			return err
