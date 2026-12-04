@@ -77,8 +77,7 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 			return
 		}
-		if !s.settingsWriteAllowed(r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+		if !s.requireWrite(w, r) {
 			return
 		}
 		remove := func() error { return dl.RemoveTorrentData(strings.ToLower(seg[0])) }
@@ -104,8 +103,7 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 	ih := strings.ToLower(seg[0])
 	switch r.Method {
 	case http.MethodPatch:
-		if !s.settingsWriteAllowed(r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+		if !s.requireWrite(w, r) {
 			return
 		}
 		var patch types.DownloadPatch
@@ -120,8 +118,7 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, d)
 	case http.MethodDelete:
-		if !s.settingsWriteAllowed(r) {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+		if !s.requireWrite(w, r) {
 			return
 		}
 		if err := dl.RemoveDownload(ih, idx); err != nil {
@@ -136,8 +133,7 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) addDownload(w http.ResponseWriter, r *http.Request, dl types.Downloader) {
-	if !s.settingsWriteAllowed(r) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+	if !s.requireWrite(w, r) {
 		return
 	}
 	var body addDownloadBody
@@ -165,8 +161,7 @@ func (s *server) exitWhenDone(w http.ResponseWriter, r *http.Request, dl types.D
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	if !s.settingsWriteAllowed(r) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+	if !s.requireWrite(w, r) {
 		return
 	}
 	var body struct {
@@ -188,8 +183,7 @@ func (s *server) setOwner(w http.ResponseWriter, r *http.Request, dl types.Downl
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	if !s.settingsWriteAllowed(r) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password"})
+	if !s.requireWrite(w, r) {
 		return
 	}
 	var body struct {
@@ -206,17 +200,38 @@ func (s *server) setOwner(w http.ResponseWriter, r *http.Request, dl types.Downl
 	writeJSON(w, http.StatusOK, map[string]any{"pid": *body.PID})
 }
 
-func writeDownloadErr(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, types.ErrNoDownload):
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-	case errors.Is(err, types.ErrDownloadKind), errors.Is(err, types.ErrDownloadPath):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-	case errors.Is(err, types.ErrDownloadsNeedDisk), errors.Is(err, types.ErrDownloadBusy):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
-	case errors.Is(err, types.ErrTooManyEngines), errors.Is(err, types.ErrDownloadNoMetadata):
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
-	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+// requireWrite answers 403 unless the request may change downloads.
+func (s *server) requireWrite(w http.ResponseWriter, r *http.Request) bool {
+	if s.settingsWriteAllowed(r) {
+		return true
 	}
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": "downloads write requires a browser origin, a loopback peer, or api_password", "code": "forbidden"})
+	return false
+}
+
+// downloadErrs maps the downloads API's errors to a status and a code
+// clients can tell apart (the message is for people).
+var downloadErrs = []struct {
+	err    error
+	status int
+	code   string
+}{
+	{types.ErrNoDownload, http.StatusNotFound, "not_found"},
+	{types.ErrDownloadKind, http.StatusBadRequest, "bad_kind"},
+	{types.ErrDownloadPath, http.StatusBadRequest, "bad_path"},
+	{types.ErrDownloadsNeedDisk, http.StatusConflict, "needs_disk"},
+	{types.ErrDownloadBusy, http.StatusConflict, "busy"},
+	{types.ErrDiskFull, http.StatusInsufficientStorage, "disk_full"},
+	{types.ErrTooManyEngines, http.StatusServiceUnavailable, "too_many_torrents"},
+	{types.ErrDownloadNoMetadata, http.StatusServiceUnavailable, "no_metadata"},
+}
+
+func writeDownloadErr(w http.ResponseWriter, err error) {
+	for _, e := range downloadErrs {
+		if errors.Is(err, e.err) {
+			writeJSON(w, e.status, map[string]any{"error": err.Error(), "code": e.code})
+			return
+		}
+	}
+	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error(), "code": "internal"})
 }

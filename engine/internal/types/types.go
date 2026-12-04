@@ -876,6 +876,10 @@ var ErrDownloadPath = errors.New("path is not an unrecorded file in the torrent'
 // (needed for the file's size) did not arrive in time; retry later.
 var ErrDownloadNoMetadata = errors.New("torrent metadata not available yet")
 
+// ErrDiskFull is returned when a kept file wouldn't fit: what it still
+// needs plus DiskInfo.Spare is more than the free space.
+var ErrDiskFull = errors.New("not enough free disk space for this file")
+
 // DownloadState is a download's progress state.
 type DownloadState string
 

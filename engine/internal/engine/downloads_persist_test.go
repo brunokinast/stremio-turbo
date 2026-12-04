@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 func reloadHas(t *testing.T, dir string, idx int) bool {
@@ -79,5 +82,27 @@ func TestRegistrySaveError(t *testing.T) {
 	d.flush()
 	if err := d.saveError(); err != nil {
 		t.Fatalf("save error after a good write: %v", err)
+	}
+}
+
+// TestAddDownloadDiskFull: a kept file that wouldn't leave diskSpare free is
+// refused (and not recorded); a temporary one isn't checked.
+func TestAddDownloadDiskFull(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	e1 := fileIndex(t, e, "Show.S01E01.mkv")
+	old := freeSpace
+	freeSpace = func(string) (int64, int64) { return diskSpare / 2, 1 << 40 }
+	t.Cleanup(func() { freeSpace = old })
+	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{}); !errors.Is(err, types.ErrDiskFull) {
+		t.Fatalf("err = %v; want ErrDiskFull", err)
+	}
+	if _, ok := recordOf(t, m, e.infoHash, e1); ok {
+		t.Fatal("a refused file was recorded")
+	}
+	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{Kind: types.DownloadTemporary}); err != nil {
+		t.Fatalf("temporary refused: %v", err)
+	}
+	if disk := m.Disk(); !disk.Low || disk.Spare != diskSpare {
+		t.Fatalf("disk = %+v; want low with spare", disk)
 	}
 }

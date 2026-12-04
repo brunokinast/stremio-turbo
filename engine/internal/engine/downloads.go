@@ -241,11 +241,16 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 	e := eng.(*engine)
 	key := downloadKey{ih, idx}
 	m.dl.mu.Lock()
-	_, exists := m.dl.entries[key]
+	existing, exists := m.dl.entries[key]
+	becomesKept := kind == types.DownloadKept && (!exists || existing.kind() != types.DownloadKept)
 	m.dl.mu.Unlock()
-	if !exists && kind == types.DownloadKept {
-		if _, err := m.waitFileSize(e, idx); err != nil {
+	if becomesKept {
+		size, err := m.waitFileSize(e, idx)
+		if err != nil && !exists {
 			return types.Download{}, err
+		}
+		if err == nil && !m.fits(e, idx, size) {
+			return types.Download{}, types.ErrDiskFull
 		}
 	}
 	trackers := append(append([]string{}, opts.Trackers...), trackersFromSources(opts.Sources)...)
@@ -713,7 +718,7 @@ func (m *manager) Disk() types.DiskInfo {
 	for _, d := range m.Downloads() {
 		used += d.BytesOnDisk
 	}
-	free, total := diskSpace(m.cfg.CacheRoot)
+	free, total := freeSpace(m.cfg.CacheRoot)
 	info := types.DiskInfo{Free: free, Total: total, Used: used, Low: lowDisk(free, total), Spare: diskSpare}
 	if err := m.dl.saveError(); err != nil {
 		info.SaveError = err.Error()
@@ -728,6 +733,20 @@ const (
 	lowDiskBytes = 20e9
 	diskSpare    = 10e9
 )
+
+// freeSpace is diskSpace (replaced in tests).
+var freeSpace = diskSpace
+
+// fits reports whether file idx (size bytes) can be fetched whole and still
+// leave diskSpare free.
+func (m *manager) fits(e *engine, idx int, size int64) bool {
+	var done int64
+	if files := e.t.Files(); idx < len(files) {
+		done = files[idx].BytesCompleted()
+	}
+	free, total := freeSpace(m.cfg.CacheRoot)
+	return total <= 0 || size-done+diskSpare <= free
+}
 
 func lowDisk(free, total int64) bool {
 	return total > 0 && (float64(free) < lowDiskShare*float64(total) || free < lowDiskBytes)
