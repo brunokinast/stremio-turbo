@@ -11,8 +11,8 @@ Goal: Turbo's features (the source race, the mid-episode swap, instant resume, d
   - They talk over a ~30-message bridge: `chrome.webview` postMessage, INIT / INVOKE_METHOD / SIGNAL.
   - Of its ~6,000 lines, ~2,100 are Windows-only plumbing and ~690 start the engine. The ~1,850 lines of bridge and player setup are the only place platforms could drift.
 - **Hardware and platform facts:**
-  - The S25 does HDR10, HDR10+ and HLG, and has no Dolby Vision. DV profile 8 plays its HDR10 layer; DV profile 5 needs mpv's libplacebo.
-  - mpv on Android shows true HDR only via gpu-next with Vulkan (experimental). Media3 does native HDR.
+  - The S25 does HDR10, HDR10+ and HLG, and has no Dolby Vision decoder. DV profile 8 plays its HDR10 layer; DV profile 5 is correct only with software decoding and gpu-next (finding 47).
+  - mpv's `vo=mediacodec_embed` gives native HDR through the platform path, as Media3 does (finding 47).
   - Android 15+ caps background `dataSync` services at 6 h per 24 h. User-initiated data transfer jobs avoid the cap.
   - Brazil enforces developer verification since 2026-09-30; ADB installs are exempt.
 
@@ -20,7 +20,7 @@ Goal: Turbo's features (the source race, the mid-episode swap, instant resume, d
 - **Two thin apps and a shared contract.** Features exist once, in `ui/` and `engine/`. Each native app only starts the engine, shows the UI, plays video and does OS chores. Platform differences are capability flags in INIT, never `if android` in the UI. The bridge vocabulary stays mpv's.
 - **A single Tauri 2 wrapper** for every OS: deferred, revisit after the trip.
 - **Install by USB only**; no Android self-update for now (the user has a Google developer account, to revisit).
-- **Player:** test mpv against Media3 on the S25, then decide; real HDR on the phone screen is wanted.
+- **Player (finding 47):** mpv with `vo=mediacodec_embed` (native HDR, mpv's audio and tracks); fallback mpv `vo=gpu-next` with software decoding when the hardware can't decode the file or for DV profile 5 without a Dolby Vision decoder. No Media3.
 - **Casting to the TV:** its own large plan after the trip (many casting types, for the widest TV support).
 - **Offline downloads:** wanted.
 - **Testing:** emulator for most of the iteration; the S25 on USB for HDR, speed, heat and battery.
@@ -48,17 +48,24 @@ deps/         torrent, go-utp
      - write `apps/contract/bridge.md` and the schema from the UI and Windows sources, with a UI test that checks it against `shell.d.ts`;
      - move the engine environment (from `process.rs`) and app-neutral mpv properties (from `player.rs`) into the shared JSON files, which the Windows app reads with `include_str!` (no behaviour change);
      - add a conformance suite that drives an app through INIT, play, observe, seek, pause, tracks and stop.
-2. **Player decision on the S25** (Fri 4):
-   - **Test:** a minimal app (engine `.so` + WebView) plays HDR10, DV profile 8 and DV profile 5 through mpv (gpu-next, Vulkan) and Media3. Check the HDR state, colours, dropped frames and temperature.
-   - **Decide:** mpv alone if it shows real HDR, otherwise the hybrid (Media3 for HDR10, HDR10+, HLG and DV profile 8; mpv for the rest).
-   - **Record:** finding 47.
+2. ✅ **Player decision on the S25** (Fri 4, done; [finding 47](../../research/findings/47-android-player.md)):
+   - **Built:** the engine as `librivulet-engine.so` (`mise run build:engine-android`), the shared `apps/android/engine` module (JNI shim, `Engine.kt`), and the player lab (`apps/android/playerlab`, runner `research/lab/android/playerlab.mjs`).
+   - **Measured:** mpv in four setups and Media3 on dv8, dv5, audio formats and 10-bit H.264, on the S25 and the emulator, plus the owner's visual check.
+   - **Decided:** mpv `mediacodec_embed`, with gpu-next on software decoding as the fallback.
 3. **The Android app** (Sat 5 – Mon 7):
    - **Engine:** `EngineService` (foreground) runs the engine `.so` through a JNI shim, with `engine-defaults.json`, app storage dirs and the bundled UI; it binds to 127.0.0.1.
    - **UI:** `MainActivity` puts a transparent WebView over the player surface; a document-start shim defines `window.chrome.webview`.
-   - **Bridge and player:** a `Bridge` dispatcher implements the contract; `PlayerBackend` speaks mpv vocabulary (mpv, plus Media3 if hybrid).
+   - **Bridge and player:** a `Bridge` dispatcher implements the contract; one mpv (`io.github.makd:libmpv`) behind it.
+     - **Choose the output before the first frame:** probe the tracks, then `vo=mediacodec_embed` + `hwdec=mediacodec`, or `vo=gpu-next` + `hwdec=no` for DV profile 5 without a Dolby Vision decoder or a codec the hardware lacks. Also switch to gpu-next if the hardware decoder fails mid-play.
+     - **Size the SurfaceView to the video's aspect ratio** (`mediacodec_embed` fills the surface).
+     - **Embedded text subtitles:** relay mpv's `sub-text` to the UI's HTML subtitles. PGS only on the gpu-next path.
+     - **INIT capabilities:** `dolbyVisionProfile5` (from `MediaCodecList`).
+     - **A visible notice when the gpu-next fallback is used:** it costs about 27% battery an hour against about 5% (finding 47).
+   - **Known gap:** UPnP can't list interfaces on Android (netlink is blocked), so there's no port mapping on the phone.
    - **OS chores:** fullscreen and landscape, the back button, keeping the screen on, audio focus, intents and MediaSession.
    - **Check:** conformance passes on the emulator and the S25.
 4. **The UI on a phone** (Tue 8): every Turbo screen at S25 size, portrait and landscape; layout and touch fixes in `ui/`, keyed off capabilities only.
+   - **Ranking:** when `dolbyVisionProfile5` is false, the race and the source list prefer DV profile 8 or HDR10 releases over profile 5. Profile 5 still plays through the software fallback, at more heat.
 5. **Downloads and offline** (Tue 8): app-specific storage; user-initiated data transfer jobs with a progress notification; offline playback and resume in airplane mode.
 6. **Build and CI** (Wed 9):
    - **mise tasks:** `build:android` and `test:android`.
@@ -76,6 +83,6 @@ deps/         torrent, go-utp
    - Until then the release gate refuses Windows releases.
 9. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
 
-**Fallback if late:** an mpv-only build (HDR tone-mapped), installed Thursday.
+**Fallback if late:** the app with mpv `mediacodec_embed` only (no gpu-next switch), installed Thursday.
 
 **Out of scope:** casting, Android self-update, a Tauri wrapper, Linux and Mac.

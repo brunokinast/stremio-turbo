@@ -41,6 +41,10 @@ run = "pwsh -NoProfile -File scripts/test.ps1"
 description = "installer and update files in out/ (scripts/build.ps1; pass -NoSign, -Version x.y.z, -Skip*)"
 run = "pwsh -NoProfile -File scripts/build.ps1"
 
+[tasks."build:engine-android"]
+description = "engine/ as librivulet-engine.so for apps/android (arm64-v8a, x86_64)"
+run = "pwsh -NoProfile -File scripts/engine-android.ps1"
+
 [tasks."build:android"]
 description = "apps/android: debug APK in apps/android/app/build/outputs/apk/debug"
 dir = "apps/android"

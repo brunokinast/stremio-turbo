@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "stremio-turbo"
-include(":app")
+include(":app", ":engine", ":playerlab")
