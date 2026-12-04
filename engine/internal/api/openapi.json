@@ -11147,6 +11147,73 @@
           }
         }
       }
+    },
+    "/lifecycle": {
+      "post": {
+        "operationId": "setLifecycle",
+        "summary": "Set how long the server lives",
+        "description": "The owner process and exit-when-done, either or both. /downloads/owner and /downloads/exit-when-done are older aliases.",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The app process the server's lifetime is tied to (0 clears it). When it exits, exitWhenDone turns on; a new owner turns it off."
+                  },
+                  "exitWhenDone": {
+                    "type": "boolean",
+                    "description": "Exit when nothing is downloading or playing, or once downloads finish."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pid": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The app process the server's lifetime is tied to (0 clears it). When it exits, exitWhenDone turns on; a new owner turns it off."
+                    },
+                    "exitWhenDone": {
+                      "type": "boolean",
+                      "description": "Exit when nothing is downloading or playing, or once downloads finish."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad body (code bad_body), or no such process (code no_process)"
+          },
+          "403": {
+            "description": "Write not allowed from this caller"
+          },
+          "405": {
+            "description": "Not POST"
+          },
+          "501": {
+            "description": "This engine has no downloads (code unsupported)"
+          }
+        }
+      }
     }
   },
   "components": {
