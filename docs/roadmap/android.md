@@ -1,6 +1,6 @@
 # Stremio Turbo for Android: roadmap
 
-Goal: Turbo's features (the source race, the mid-episode swap, instant resume, downloads) on a Samsung S25 by Friday 2026-12-11. Each step below gets its own plan before it's built.
+Goal: Turbo's features (the source race, the mid-episode swap, instant resume, downloads), fast torrents and casting to a TV on a Samsung S25 by Friday 2026-12-11. Each step below gets its own plan before it's built.
 
 ## Findings behind it
 - **The official Stremio Android app is closed source**, so it can't be forked. Pointing it at our engine ("custom server") is out: stable builds reportedly lack the setting, and Turbo's behaviour lives in our UI, not the engine.
@@ -21,7 +21,7 @@ Goal: Turbo's features (the source race, the mid-episode swap, instant resume, d
 - **A single Tauri 2 wrapper** for every OS: deferred, revisit after the trip.
 - **Install by USB only**; no Android self-update for now (the user has a Google developer account, to revisit).
 - **Player (finding 47):** mpv with `vo=mediacodec_embed` (native HDR, mpv's audio and tracks); fallback mpv `vo=gpu-next` with software decoding when the hardware can't decode the file or for DV profile 5 without a Dolby Vision decoder. No Media3.
-- **Casting to the TV:** its own large plan after the trip (many casting types, for the widest TV support).
+- **Casting to the TV:** before the trip (decided 2026-12-04), researched broadly for the widest TV support (step 7).
 - **Offline downloads:** wanted.
 - **Testing:** emulator for most of the iteration; the S25 on USB for HDR, speed, heat and battery.
 
@@ -77,43 +77,56 @@ deps/         torrent, go-utp
    - **Checked on the S25** (2026-12-04): bars hidden and landscape on opening; back and the ‹ arrow each leave in one press and restore portrait and both bars; no fullscreen button on any screen; a 2.39:1 clip inset 37 px both sides with the setting off, full width with it on; a pinch fills and fits, also while the controls show; a tap shows the controls without pausing and they hide after 3 s; the centre button pauses and resumes; double taps seek ±10 s and add up (four taps, +30 s); embedded subtitles at the picture's bottom, just above the seek bar while the controls show; a portrait clip plays in portrait; the DV5 toast; Peaky Blinders S06E01 4K HDR on the hardware path, gradients to the edges, the side button a half-circle tab at the edge. Windows unchanged: a click pauses, fullscreen buttons present, conformance 15/15 on both apps. Not checked yet: the camera on the right (needs the phone turned by hand), and the owner's own check.
    - **Found and fixed on the way:** the UI's stamp hashed only `index.html`, so a rebuild of the same commit didn't re-extract; after an install, One UI's `PackageUpdateActivity` starts the activity twice and two extractions sharing `web.tmp` left the UI without `main.js` (extraction is now synchronized); the build compiles spread without iterator support, so `[...map.values()]` broke the pinch.
    - **Parked (layout, the owner is fine with it today):** from the step 3 screenshots, the bottom navigation's labels cut ("Downlo…", "Add…"); the subtitles menu's variants column off the right edge in portrait; the floating library/watched pill over stream rows; download sizes cut ("21.8 G"); the sources panel cramped on the landscape episode page.
-5. **Downloads and offline** (Tue 8): app-specific storage; user-initiated data transfer jobs with a progress notification; offline playback and resume in airplane mode.
-6. **Build and CI** (Wed 9):
+5. **Downloads and offline** (Fri 4 – Sat 5):
+   - **Measured on the emulator, airplane mode, before building** (2026-12-04): a finished download played from the engine's saved `.torrent`, progress saved, and the Continue Watching card's play icon played the last stream. Broken: no poster; the show page said "No metadata" and "No streams"; Home listed "Env: Failed to fetch" under every catalog; `navigator.onLine` stayed true (Android's WebView changes it only through `setNetworkAvailable`); a downloaded episode could only start from Continue Watching.
+   - **Built and checked on the emulator (113a2a641, 880798575, 4193adeed):**
+     - **Turbo Downloads add-on** (engine, `/turbo-addon/`): keeps each show with a kept download (Cinemeta meta, poster, background, logo, the downloaded episodes' thumbnails, under `<AppPath>/shows`). Serves a Downloaded catalog, the saved meta, a Downloaded stream per kept file, and the saved pictures. Core's own Local Files add-on couldn't do it: core swaps official add-ons' manifests for its bundled copies, and that one only asks for streams.
+     - **Required add-ons** (UI): Turbo installs the ones it needs when missing, with a notice, after backing the add-on list up in the app (`turbo.addonsBackup`). Today: Turbo Downloads.
+     - **Offline:** Home shows a notice, Continue Watching and the Downloaded row only; the show page loads from the saved copy, lists the Downloaded source and dims episodes that aren't downloaded; pictures that fail load from the saved copies; Downloads rows have a **Watch** button. The Android app keeps `navigator.onLine` in step with the system.
+   - **Left (Part 4, on the S25):** measure downloads in the background (app left, phone locked), then a user-initiated data transfer job that keeps the process alive while kept downloads run, a progress notification, and the notification permission. Then the offline check with a real 4K episode.
+6. **Torrent speed on the phone** (Sat 5 – Tue 8; moved before the trip on 2026-12-04: the owner will choose shows on the go and cast them, so 4K must start within seconds from the phone's own download). Profile it like the PC's (findings 42–45). First measurement (2026-12-04, same Wi-Fi, same 4K HDR torrent with ~240 seeders, 60 s each, one after the other): PC 100 peers and 8–11 MB/s; S25 26 peers and 2–3.5 MB/s. Weak swarms (1–9 seeders, Peaky S06E01 4K) got 0 peers on the phone. Same method as on the PC: the bench rounds (6+ per row, finding 45), first-minute stalls, and the phone's engine log, then trace where the gap comes from. Suspects to measure, not assume:
+    - **Dial and connection limits:** the phone grew to 26 peers where the PC reached 100 in the same time; Android's per-app socket limits, the dial rate, and connections lost when Wi-Fi power saving kicks in.
+    - **Battery and background limits:** CPU frequency, Doze and Wi-Fi sleep while the screen is off; the download job in step 5 (Part 4) may matter here.
+    - **UPnP:** on Android `net.Interfaces` is blocked (netlink, Android 11+), so anacrolix/upnp's discovery stops before sending anything. Fixable (fall back to the default multicast interface, or list interfaces through `RTM_GETADDR` as `wlynxg/anet` does), but on the owner's network it gains nothing yet: the PC's own engine finds no UPnP router either (only a device at the PC's own address, which refuses mappings), and 4K plays fine there. Worth it once the router's UPnP is on, or on other networks.
+    - **Test harness:** reading the stream over adb Wi-Fi forwarding may slow what's read; measure the engine's own download rate, or read on the phone itself.
+7. **Casting to a TV** (research Fri 4 – Sat 5, build Sun 6 – Tue 8; moved before the trip on 2026-12-04: the owner will watch on whatever TV the Airbnb has, phone and TV on the same router, and playback must start within seconds). The goal is the widest range of TVs with nothing to set up on the TV, so it starts as an in-depth research topic in `research/`:
+   - **Protocols and coverage:** Google Cast (Chromecast, Google TV, many Sony, TCL and Philips TVs); DLNA/UPnP (most Samsung, LG and Sony smart TVs); AirPlay 2 (recent Samsung, LG and Roku TVs); Roku, Fire TV, Samsung Tizen and LG webOS (DIAL, their own apps); Miracast (mirroring, likely poor for 4K HDR). Which TV brands are common in Brazil.
+   - **Per protocol:** containers and codecs that play (MKV, HEVC, HDR10, Dolby Vision), subtitles, seeking, and whether the phone must remux or transcode.
+   - **Android libraries:** Google's Cast SDK; Connect SDK (open source; Cast, DLNA, webOS, Roku and Fire TV in one); DLNA libraries such as jUPnP. The UI already has a Chromecast service, but it only works in desktop Chrome; on Android casting is an app chore behind a bridge capability.
+   - **Prior art:** the official Stremio app, VLC, Web Video Caster, Plex.
+   - **The flow:** the phone downloads the torrent and serves the TV at once: a 4K stream needs ~40–80 Mbps from the swarm and the same again over Wi-Fi to the TV (step 6 matters twice).
+   - **Then:** discuss the findings with the owner, plan, build the protocols the research ranks first, and check on any TV or cast device available before the trip. **If late:** the protocols that reach the most TVs first; an HDMI cable from the S25 (USB-C video out) as a backup that needs no network.
+8. **Build and CI** (Wed 9):
    - **mise tasks:** `build:android` and `test:android`.
    - **Signing:** a local keystore at `~/.stremio-turbo/android-release.jks`, never printed or committed.
    - **CI:** an `android` job; contract changes run both apps.
    - **Release:** attaches the APK once an `ANDROID_KEYSTORE` secret exists.
-7. **Real-world check and handover** (Wed 9 – Thu 10):
-   - **On the S25, with a real 4K HDR episode:** click to first frame, the race and swap, resume, a season download and offline playback, 30 minutes of playback watching heat and battery.
+9. **Real-world check and handover** (Wed 9 – Thu 10):
+   - **On the S25, with a real 4K HDR episode:** choose it on the phone and cast it to a TV; click to first frame, the race and swap, resume, a season download and offline playback, 30 minutes of playback watching heat and battery.
    - **Handover:** the final build installed Thursday evening; docs and memory updated.
 
-8. **After the trip: sync the original projects.** A trial merge on 2026-12-03 found:
+**Fallback if late:** the app with mpv `mediacodec_embed` only (no gpu-next switch), installed Thursday.
+
+10. **After the trip: sync the original projects.** A trial merge on 2026-12-03 found:
    - stremio-web: 749 commits, 12 conflicting files. Stremio added its own Downloads screen, built on the closed server and paid (`profile.features.downloads`, a Supporter gate). Keep Turbo's Downloads; leave Stremio's other paid gates (themes) as upstream has them.
    - torrent: 65 commits, 10 conflicting files in the hot paths of our speed fixes (`peerconn.go`, `requesting.go`, `torrent.go`, storage). Re-run the benchmark after merging.
    - engine: `go.mod` / `go.sum` only. go-utp and the Windows app: clean.
    - Until then the release gate refuses Windows releases.
-9. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
+11. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
 
-15. **After the trip: video-only files don't play on Android.** The app loads every file with `vid=no` so no decoder opens before the output is chosen; a file with no audio track then has nothing selected and mpv ends it ("No video or audio streams selected"). Real releases carry audio; silent clips don't. The proper fix is mpv's `on_preloaded` hook (tracks known, nothing decoding yet), which the libmpv binding (`io.github.makd:libmpv`) doesn't expose: its event callback drops the hook id that `hook-ack` needs. Options: a small JNI addition or a binding patch.
+12. **After the trip: styled ASS and PGS subtitles on the `mediacodec_embed` path** (finding 47). ASS: mpv exposes the track's style header (`sub-ass-extradata`) and each full event (`sub-text/ass-full`), so libass can draw them faithfully on a transparent layer over the video. PGS (Blu-ray remuxes): images that upstream mpv doesn't export; either FongMi's mpv build (`android-osd-wid`, mpv draws every subtitle type on a second surface; test it in the lab first) or switch to the gpu-next renderer while a PGS track is on. Until then a styled ASS track shows as plain text, and a PGS track shows nothing.
 
-**Fallback if late:** the app with mpv `mediacodec_embed` only (no gpu-next switch), installed Thursday.
+13. **After the trip: magnet links that play.** Opening a magnet (Windows or Android) creates the torrent but lands on a detail page with "No metadata": upstream's server describes `bt:` torrents through its local add-on, and the engine's `/local-addon` is off by default (`localAddonEnabled`) and only lists local files.
 
-10. **After the trip: styled ASS and PGS subtitles on the `mediacodec_embed` path** (finding 47). ASS: mpv exposes the track's style header (`sub-ass-extradata`) and each full event (`sub-text/ass-full`), so libass can draw them faithfully on a transparent layer over the video. PGS (Blu-ray remuxes): images that upstream mpv doesn't export; either FongMi's mpv build (`android-osd-wid`, mpv draws every subtitle type on a second surface; test it in the lab first) or switch to the gpu-next renderer while a PGS track is on. Until then a styled ASS track shows as plain text, and a PGS track shows nothing.
+14. **After the trip: Cinemeta and Torrentio as required add-ons (`ui/`, both platforms).** Without a torrent stream add-on Turbo is plain Stremio: a new account gets Cinemeta, YouTube, WatchHub and Public Domain Movies, so an episode shows only WatchHub's links and "Install addons", with no quality groups, smart play or downloads (seen on the S25's fresh install, 2026-12-04).
+    - **Decided 2026-12-04:** Turbo needs them, so they join the required add-ons list step 5 built (`ui/src/smartPlay/turboAddons.ts`): installed when missing, with a notice, after the in-app backup. This replaces the earlier one-tap offer.
+    - **Check for any torrent add-on, not Torrentio by name:** Comet, MediaFusion and others count; Torrentio is only the default.
+    - **Publishing:** Stremio keeps scrapers out of its defaults so it doesn't distribute one; revisit if the installers are ever public.
 
-11. **After the trip: magnet links that play.** Opening a magnet (Windows or Android) creates the torrent but lands on a detail page with "No metadata": upstream's server describes `bt:` torrents through its local add-on, and the engine's `/local-addon` is off by default (`localAddonEnabled`) and only lists local files.
+15. **After the trip: more phone player gestures and media integration** (decided 2026-12-04, step 4's discussion): long press for 2× speed while held (YouTube); MediaSession with the media notification and lock-screen controls, Picture-in-Picture when leaving the app mid-episode, audio continuing in the background (Android's media playback guidance). Brightness and volume swipes (VLC, MX Player) were considered and dropped: YouTube doesn't have them and they collide with the system's edge gestures.
 
-12. **After the trip: offer a torrent add-on when there's none (`ui/`, both platforms).** Without a torrent stream add-on Turbo is plain Stremio: a new account gets Cinemeta, YouTube, WatchHub and Public Domain Movies, so an episode shows only WatchHub's links and "Install addons", with no quality groups, smart play or downloads (seen on the S25's fresh install, 2026-12-04). Discussed:
-    - **Chosen direction: a one-tap offer.** When no installed add-on gives torrent streams, show "Install Torrentio" (the default public manifest) in a first-run notice and in place of the episode page's "Install addons". The user's tap installs it, so a logged-in account is never changed without asking.
-    - **Check for any torrent add-on, not Torrentio by name:** Comet, MediaFusion and others count. Torrentio is only the suggestion.
-    - **Rejected:** silent auto-install (would change logged-in accounts unasked, and would need the offer anyway for them); a core default add-on (the list lives in stremio-core, which we don't fork).
-    - **Publishing:** Stremio keeps scrapers out of its defaults so it doesn't distribute one; an offer the user taps is easier to defend than auto-install if the installers are ever public.
+16. **After the trip: video-only files don't play on Android.** The app loads every file with `vid=no` so no decoder opens before the output is chosen; a file with no audio track then has nothing selected and mpv ends it ("No video or audio streams selected"). Real releases carry audio; silent clips don't. The proper fix is mpv's `on_preloaded` hook (tracks known, nothing decoding yet), which the libmpv binding (`io.github.makd:libmpv`) doesn't expose: its event callback drops the hook id that `hook-ack` needs. Options: a small JNI addition or a binding patch.
 
-13. **After the trip: torrent speed on the phone, profiled like the PC's (findings 42–45).** First measurement (2026-12-04, same Wi-Fi, same 4K HDR torrent with ~240 seeders, 60 s each, one after the other): PC 100 peers and 8–11 MB/s; S25 26 peers and 2–3.5 MB/s. Weak swarms (1–9 seeders, Peaky S06E01 4K) got 0 peers on the phone. Do it with the same method as on the PC: the bench rounds (6+ per row, finding 45), first-minute stalls, and the phone's engine log, then trace where the gap comes from. Suspects to measure, not assume:
-    - **Dial and connection limits:** the phone grew to 26 peers where the PC reached 100 in the same time; Android's per-app socket limits, the dial rate, and connections lost when Wi-Fi power saving kicks in.
-    - **Battery and background limits:** CPU frequency, Doze and Wi-Fi sleep while the screen is off; the foreground service in step 5 may matter here.
-    - **UPnP:** on Android `net.Interfaces` is blocked (netlink, Android 11+), so anacrolix/upnp's discovery stops before sending anything. Fixable (fall back to the default multicast interface, or list interfaces through `RTM_GETADDR` as `wlynxg/anet` does), but on the owner's network it gains nothing yet: the PC's own engine finds no UPnP router either (only a device at the PC's own address, which refuses mappings), and 4K plays fine there. Worth it once the router's UPnP is on, or on other networks.
-    - **Test harness:** reading the stream over adb Wi-Fi forwarding may slow what's read; measure the engine's own download rate, or read on the phone itself.
+17. **After the trip: torrents on the emulator.** The emulator's app found 4 peers and downloaded nothing in 7 minutes with 70 seeders (2026-12-04), so emulator tests use hand-made torrents from clips. Likely the emulator's NAT; not seen on the S25.
 
-14. **After the trip: more phone player gestures and media integration** (decided 2026-12-04, step 4's discussion): long press for 2× speed while held (YouTube); MediaSession with the media notification and lock-screen controls, Picture-in-Picture when leaving the app mid-episode, audio continuing in the background (Android's media playback guidance). Brightness and volume swipes (VLC, MX Player) were considered and dropped: YouTube doesn't have them and they collide with the system's edge gestures.
-
-**Out of scope:** casting, Android self-update, a Tauri wrapper, Linux and Mac.
+**Out of scope:** Android self-update, a Tauri wrapper, Linux and Mac.
