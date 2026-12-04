@@ -94,7 +94,9 @@
 ## What this means for the app (roadmap steps 3 and 4)
 - **Check before the first frame.** Probe the file's tracks before choosing the video output, so profile 5 or an unsupported codec goes straight to gpu-next. The lab's 4-second check showed green frames first.
 - **Size the SurfaceView to the video's aspect ratio.** `mediacodec_embed` fills the whole surface, and on the S25 it stretched 16:9 to 19.5:9 until the lab resized the view.
-- **Subtitles:** relay `sub-text` over the bridge for embedded text tracks; the engine already converts external subtitle files for the UI. PGS needs the fallback renderer or goes unsupported.
+- **Subtitles:** with `mediacodec_embed` mpv can't draw them (it never touches the frame), but it still decodes them.
+  - For the trip, embedded **text** subtitles (SRT, what WEB-DLs carry) get on screen from mpv's text (`sub-text`); add-on subtitles are drawn by the UI as before.
+  - **Styled ASS and PGS wait until after the trip** (roadmap item 10). mpv exposes everything libass needs for faithful ASS, verified on the formats clip: `sub-ass-extradata` (the style header) and `sub-text/ass-full` (each full event). PGS images aren't exported by upstream mpv.
 - **Capabilities in INIT:** `dolbyVisionProfile5` (false on the S25), so the race and the UI's ranking prefer profile 8 or HDR10 releases.
 - **Software decoding is the safety net, not the plan:** about 27% battery an hour, heat close to throttling, and weaker phones may not keep up.
 - **Tell the user when the fallback is used,** with a visible notice ("Dolby Vision 5: software decoding, uses more battery"), as with the app's other automatic choices.

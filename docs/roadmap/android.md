@@ -58,7 +58,7 @@ deps/         torrent, go-utp
    - **Bridge and player:** a `Bridge` dispatcher implements the contract; one mpv (`io.github.makd:libmpv`) behind it.
      - **Choose the output before the first frame:** probe the tracks, then `vo=mediacodec_embed` + `hwdec=mediacodec`, or `vo=gpu-next` + `hwdec=no` for DV profile 5 without a Dolby Vision decoder or a codec the hardware lacks. Also switch to gpu-next if the hardware decoder fails mid-play.
      - **Size the SurfaceView to the video's aspect ratio** (`mediacodec_embed` fills the surface).
-     - **Embedded text subtitles:** relay mpv's `sub-text` to the UI's HTML subtitles. PGS only on the gpu-next path.
+     - **Embedded subtitles, text only for the trip** (SRT and the like, what WEB-DLs carry: the Peaky Blinders S06 release has 37 SRT tracks). mpv decodes them on the `mediacodec_embed` path and the app gets them on screen (how: step 3's plan). Add-on subtitles (OpenSubtitles) are unaffected: the UI draws them. Styled ASS and PGS come after the trip (item 10).
      - **INIT capabilities:** `dolbyVisionProfile5` (from `MediaCodecList`).
      - **A visible notice when the gpu-next fallback is used:** it costs about 27% battery an hour against about 5% (finding 47).
    - **Known gap:** UPnP can't list interfaces on Android (netlink is blocked), so there's no port mapping on the phone.
@@ -84,5 +84,7 @@ deps/         torrent, go-utp
 9. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
 
 **Fallback if late:** the app with mpv `mediacodec_embed` only (no gpu-next switch), installed Thursday.
+
+10. **After the trip: styled ASS and PGS subtitles on the `mediacodec_embed` path** (finding 47). ASS: mpv exposes the track's style header (`sub-ass-extradata`) and each full event (`sub-text/ass-full`), so libass can draw them faithfully on a transparent layer over the video. PGS (Blu-ray remuxes): images that upstream mpv doesn't export; either FongMi's mpv build (`android-osd-wid`, mpv draws every subtitle type on a second surface; test it in the lab first) or switch to the gpu-next renderer while a PGS track is on. Until then a styled ASS track shows as plain text, and a PGS track shows nothing.
 
 **Out of scope:** casting, Android self-update, a Tauri wrapper, Linux and Mac.
