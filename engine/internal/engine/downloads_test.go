@@ -48,6 +48,7 @@ func TestDownloadsRegistryPersists(t *testing.T) {
 	d.entries[downloadKey{scanIhOld, 3}] = &downloadEntry{InfoHash: scanIhOld, FileIdx: 3, Watched: true, Trackers: []string{"udp://t:1"}, AddedAt: time.Now()}
 	d.saveLocked()
 	d.mu.Unlock()
+	d.flush()
 	got := newDownloads(dir)
 	en, ok := got.entries[downloadKey{scanIhOld, 3}]
 	if !ok || !en.Watched || len(en.Trackers) != 1 {

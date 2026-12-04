@@ -129,6 +129,9 @@ type downloads struct {
 	// fetched (systemKeepAwake; replaced in tests). awakeOn is its state.
 	awake   func(bool)
 	awakeOn bool
+
+	// persist writes the registry in the background (downloads_persist.go).
+	persist persister
 }
 
 func newDownloads(appPath string) *downloads {
@@ -137,6 +140,7 @@ func newDownloads(appPath string) *downloads {
 		return d
 	}
 	d.path = filepath.Join(appPath, downloadsFile)
+	d.startPersister()
 	raw, err := os.ReadFile(d.path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -169,25 +173,6 @@ func isHexInfoHash(s string) bool {
 		}
 	}
 	return true
-}
-
-// saveLocked writes the registry atomically (temp file + rename). d.mu held.
-func (d *downloads) saveLocked() {
-	if d.path == "" {
-		return
-	}
-	list := make([]*downloadEntry, 0, len(d.entries))
-	for _, en := range d.entries {
-		list = append(list, en)
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].AddedAt.Before(list[j].AddedAt) })
-	raw, err := json.MarshalIndent(list, "", "  ")
-	if err == nil {
-		err = writeFileAtomic(d.path, func(tmp string) error { return os.WriteFile(tmp, raw, 0o600) })
-	}
-	if err != nil {
-		logging.For("engine").Warn("saving downloads", "path", d.path, "err", err)
-	}
 }
 
 // hasTorrent reports whether any download belongs to infoHash.
@@ -317,7 +302,7 @@ func (m *manager) notePlayed(ih string, idx int) {
 	en.leaseUntil = time.Time{}
 	en.Origins = mergeStrings(en.Origins, []string{"play"})
 	en.LastPlayed = &now
-	m.dl.saveLocked()
+	m.dl.touchLocked()
 	m.dl.mu.Unlock()
 	if !ok || promoted {
 		logging.For("engine").Info("keeping played file", "info_hash", ih, "file_idx", idx, "promoted", promoted)
@@ -506,7 +491,7 @@ func (m *manager) downloadView(k downloadKey) types.Download {
 		if en.Name != name || en.Size != size || en.Path == "" {
 			en.Name, en.Size = name, size
 			en.Path, en.PieceBegin, en.PieceEnd = e.fileLayout(k.idx)
-			m.dl.saveLocked()
+			m.dl.touchLocked()
 		}
 		if !en.sampleAt.IsZero() && now.Sub(en.sampleAt) >= time.Second {
 			en.rate = float64(done-en.sampleBytes) / now.Sub(en.sampleAt).Seconds()
@@ -519,7 +504,7 @@ func (m *manager) downloadView(k downloadKey) types.Download {
 		}
 		if !en.Complete && size > 0 && done >= size {
 			en.Complete = true
-			m.dl.saveLocked()
+			m.dl.touchLocked()
 		}
 	}
 	if en.Complete {
@@ -702,7 +687,11 @@ func (m *manager) Disk() types.DiskInfo {
 		used += d.BytesOnDisk
 	}
 	free, total := diskSpace(m.cfg.CacheRoot)
-	return types.DiskInfo{Free: free, Total: total, Used: used}
+	info := types.DiskInfo{Free: free, Total: total, Used: used}
+	if err := m.dl.saveError(); err != nil {
+		info.SaveError = err.Error()
+	}
+	return info
 }
 
 // scanLeftovers records every torrent cache folder that has no record and no

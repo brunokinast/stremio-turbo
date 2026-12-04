@@ -843,6 +843,9 @@ type DiskInfo struct {
 	Free  int64 `json:"free"`
 	Total int64 `json:"total"`
 	Used  int64 `json:"used"`
+	// SaveError is the last failed write of the downloads registry, empty
+	// while writes succeed.
+	SaveError string `json:"saveError,omitempty"`
 }
 
 // ErrNoDownload is returned for an unknown download.

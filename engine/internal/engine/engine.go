@@ -882,6 +882,7 @@ func (m *manager) Close() error {
 	m.writesClosed = true
 	m.writesMu.Unlock()
 	m.writes.Wait()
+	m.dl.closePersister()
 	if m.storage != nil {
 		if err := m.storage.Close(); err != nil {
 			logging.For("engine").Error("closing piece storage", "err", err)

@@ -180,6 +180,7 @@ func TestTemporaryLapsedAfterRestart(t *testing.T) {
 	d.entries[downloadKey{scanIhOld, 1}] = &downloadEntry{InfoHash: scanIhOld, FileIdx: 1, Kind: types.DownloadTemporary, AddedAt: time.Now()}
 	d.saveLocked()
 	d.mu.Unlock()
+	d.flush()
 	en := newDownloads(dir).entries[downloadKey{scanIhOld, 1}]
 	if en == nil || en.kind() != types.DownloadTemporary || !time.Now().After(en.leaseUntil) {
 		t.Fatalf("reloaded temporary = %+v; want a lapsed lease", en)
