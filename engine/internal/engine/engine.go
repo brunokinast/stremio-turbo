@@ -653,6 +653,13 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
 			continue // purge finished (or another one started) — re-check from the top
 		}
 
+		// The metadata saved when this torrent was loaded before: read before
+		// the write lock, which every engine lookup waits on (metainfo_store.go).
+		var saved []byte
+		if opts.MetaInfo == nil {
+			saved = m.savedMetainfo(ih)
+		}
+
 		// Slow path: acquire write lock, re-check (double-check locking), then add.
 		m.mu.Lock()
 		if e, ok := m.engines[ih]; ok {
@@ -687,10 +694,9 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
 		)
 
 		if opts.MetaInfo == nil {
-			// The metadata saved when this torrent was loaded before: no
-			// wait for the swarm to send it (metainfo_store.go). One that
-			// doesn't parse or match is dropped.
-			if raw := m.savedMetainfo(ih); raw != nil {
+			// The saved metadata (read above): no wait for the swarm to send
+			// it. One that doesn't parse or match is dropped.
+			if raw := saved; raw != nil {
 				if mi, err := metainfo.Load(bytes.NewReader(raw)); err == nil && mi.HashInfoBytes().HexString() == ih {
 					opts.MetaInfo = raw
 				} else {

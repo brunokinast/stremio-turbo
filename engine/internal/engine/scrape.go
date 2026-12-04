@@ -184,8 +184,9 @@ type scrapeSources struct {
 }
 
 // scrapeAgg folds every source's answers into one result per torrent and
-// reports each improvement. All access goes through mu, which also
-// serializes onUpdate.
+// reports each improvement. All access goes through mu; onUpdate only queues
+// the update (scrapeAll's writer delivers it), so a slow client never holds
+// the sources up, and updates keep the order they were folded in.
 type scrapeAgg struct {
 	mu       sync.Mutex
 	pending  map[string]*types.ScrapeResult
@@ -218,7 +219,19 @@ func raise(dst *int, v int) bool {
 // reported through onUpdate as they arrive. It returns one result per request
 // in request order; requests with an invalid info hash get a zero result.
 func scrapeAll(ctx context.Context, reqs []types.ScrapeRequest, src scrapeSources, cache *scrapeCache, now time.Time, onUpdate func(types.ScrapeUpdate)) []types.ScrapeResult {
-	agg := &scrapeAgg{pending: make(map[string]*types.ScrapeResult), onUpdate: onUpdate}
+	agg := &scrapeAgg{pending: make(map[string]*types.ScrapeResult)}
+	if onUpdate != nil {
+		queue := make(chan types.ScrapeUpdate, 256)
+		delivered := make(chan struct{})
+		go func() {
+			defer close(delivered)
+			for u := range queue {
+				onUpdate(u)
+			}
+		}()
+		agg.onUpdate = func(u types.ScrapeUpdate) { queue <- u }
+		defer func() { close(queue); <-delivered }()
+	}
 	byTracker := make(map[string][]string) // tracker URL → ihs
 	var trackerOrder, order, cached, toScrape []string
 
