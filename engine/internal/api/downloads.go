@@ -36,6 +36,10 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "downloads are not supported by this engine"})
 		return
 	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// A change may add or remove a show the Turbo Downloads add-on keeps.
+		defer s.syncShows()
+	}
 	rest := strings.Trim(strings.TrimPrefix(strings.Trim(r.URL.Path, "/"), "downloads"), "/")
 	if rest == "" {
 		switch r.Method {

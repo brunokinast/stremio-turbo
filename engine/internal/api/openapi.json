@@ -4909,6 +4909,351 @@
         }
       }
     },
+    "/turbo-addon/manifest.json": {
+      "get": {
+        "operationId": "turboAddonManifest",
+        "summary": "Turbo Downloads manifest",
+        "description": "Turbo Downloads: a Stremio add-on offering the kept downloads, with each show's info and pictures saved (from Cinemeta, under `<AppPath>/shows`) so a client can show and play them offline. Always on. ",
+        "tags": [
+          "Addons"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "catalogs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sub-route or type: `404 page not found`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method other than GET/HEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          }
+        }
+      }
+    },
+    "/turbo-addon/catalog/{type}/{id}": {
+      "get": {
+        "operationId": "turboAddonCatalog",
+        "summary": "Downloaded shows",
+        "description": "Turbo Downloads: a Stremio add-on offering the kept downloads, with each show's info and pictures saved (from Cinemeta, under `<AppPath>/shows`) so a client can show and play them offline. Always on. Route as served: `/turbo-addon/catalog/{type}/downloaded.json`: shows with kept downloads, newest first; pictures point at /turbo-addon/image.",
+        "tags": [
+          "Addons"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "`movie` or `series` (others answer 404)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Catalog id: `downloaded` (`.json` suffix stripped)",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sub-route or type: `404 page not found`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method other than GET/HEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          }
+        }
+      }
+    },
+    "/turbo-addon/meta/{type}/{id}": {
+      "get": {
+        "operationId": "turboAddonMeta",
+        "summary": "A downloaded show's saved info",
+        "description": "Turbo Downloads: a Stremio add-on offering the kept downloads, with each show's info and pictures saved (from Cinemeta, under `<AppPath>/shows`) so a client can show and play them offline. Always on. Route as served: `/turbo-addon/meta/{type}/{id}.json`. Answers 404 with `{\"meta\": null}` (application/json) for a show with no kept download or no saved info.",
+        "tags": [
+          "Addons"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "`movie` or `series` (others answer 404)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "IMDb id (`tt…`; `.json` suffix stripped)",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Meta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "meta": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sub-route or type: `404 page not found`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method other than GET/HEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          }
+        }
+      }
+    },
+    "/turbo-addon/stream/{type}/{id}": {
+      "get": {
+        "operationId": "turboAddonStream",
+        "summary": "Kept files of a video",
+        "description": "Turbo Downloads: a Stremio add-on offering the kept downloads, with each show's info and pictures saved (from Cinemeta, under `<AppPath>/shows`) so a client can show and play them offline. Always on. Route as served: `/turbo-addon/stream/{type}/{id}.json`: one stream (`infoHash`, `fileIdx`, name `Downloaded`) per kept file of the episode (`tt…:season:episode`) or movie (`tt…`).",
+        "tags": [
+          "Addons"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "description": "`movie` or `series` (others answer 404)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Video id (`.json` suffix stripped)",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Streams",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "streams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sub-route or type: `404 page not found`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method other than GET/HEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          }
+        }
+      }
+    },
+    "/turbo-addon/image": {
+      "get": {
+        "operationId": "turboAddonImage",
+        "summary": "Saved picture",
+        "description": "Turbo Downloads: a Stremio add-on offering the kept downloads, with each show's info and pictures saved (from Cinemeta, under `<AppPath>/shows`) so a client can show and play them offline. Always on. The saved copy of a show's picture by its original URL; 404 when not saved.",
+        "tags": [
+          "Addons"
+        ],
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "description": "The picture's original URL",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sub-route or type: `404 page not found`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method other than GET/HEAD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenOrigin"
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "operationId": "getMetrics",

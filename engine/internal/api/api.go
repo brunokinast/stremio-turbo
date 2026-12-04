@@ -8,7 +8,7 @@
 //
 // Niche routes fully wired: /list, /:ih/peers, /stream alias, /get-https (cert
 // fetch from api.strem.io), /yt (yt-dlp shell-out), /casting (SSDP discovery),
-// /local-addon (local-files Stremio addon), and HLS transcoding (/hlsv2 via the
+// /local-addon (local-files Stremio addon), /turbo-addon (downloads, offline), and HLS transcoding (/hlsv2 via the
 // ffmpeg transcoder in internal/media). thumb.jpg is a cosmetic 404 stub.
 package api
 
@@ -42,6 +42,7 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/dvr"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+	"github.com/rivulet-kodi/rivulet-engine/internal/shows"
 	"github.com/rivulet-kodi/rivulet-engine/internal/streamproxy"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
@@ -99,6 +100,10 @@ type server struct {
 	// unless RIVULET_DVR_ENABLED; dvrInitErr says why when enabled but unusable).
 	dvr        *dvr.Manager
 	dvrInitErr string
+	// shows keeps downloaded shows' info for the Turbo Downloads add-on
+	// (nil without an app path).
+	shows     *shows.Store
+	showWants atomic.Pointer[[]shows.Want] // the latest list syncShows read
 }
 
 // New returns the HTTP handler for the streaming server.
@@ -140,7 +145,9 @@ func New(em types.EngineManager, ss types.SettingsStore, prober types.MediaProbe
 		sp:          streamproxy.New(buildStreamProxyConfig(cfg, pc, privateAllow)),
 		proxyClient: pc,
 		blobClient:  bc,
+		shows:       newShows(cfg),
 	}
+	s.syncShows()
 	if m, err := newDVR(cfg); err != nil {
 		s.dvrInitErr = err.Error()
 		logging.For("dvr").Error("dvr disabled: cannot initialise", "err", err)
@@ -820,6 +827,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.handleYT(w, r, seg[1])
 	case "local-addon":
 		s.handleLocalAddon(w, r, strings.Split(path, "/"))
+	case "turbo-addon":
+		s.handleTurboAddon(w, r, strings.Split(path, "/"))
 	case "bitmagnet":
 		s.handleBitmagnet(w, r, strings.Split(path, "/"))
 	case "torznab":
