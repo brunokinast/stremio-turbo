@@ -1,0 +1,170 @@
+[
+  {
+    "name": "Show.Name.S01E02.2160p.WEB-DL.DV.HDR10.x265-GRP.mkv",
+    "release": {
+      "show": "Show Name",
+      "season": 1,
+      "episode": 2,
+      "quality": {
+        "resolution": "2160p",
+        "hdr": "DV",
+        "source": "WEB-DL",
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": "2160p",
+      "hdr": "DV",
+      "source": "WEB-DL",
+      "encode": null
+    },
+    "rank": 4
+  },
+  {
+    "name": "Show Name S02E10 1080p BluRay x264-GRP",
+    "release": {
+      "show": "Show Name",
+      "season": 2,
+      "episode": 10,
+      "quality": {
+        "resolution": "1080p",
+        "hdr": null,
+        "source": "BluRay",
+        "encode": "x264"
+      }
+    },
+    "quality": {
+      "resolution": "1080p",
+      "hdr": null,
+      "source": "BluRay",
+      "encode": "x264"
+    },
+    "rank": 3
+  },
+  {
+    "name": "Show.Name.2019.S01E01.4K.UHD.BluRay.Remux.HDR10+.mkv",
+    "release": {
+      "show": "Show Name",
+      "season": 1,
+      "episode": 1,
+      "quality": {
+        "resolution": "2160p",
+        "hdr": "HDR10+",
+        "source": "Remux",
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": "2160p",
+      "hdr": "HDR10+",
+      "source": "Remux",
+      "encode": null
+    },
+    "rank": 4
+  },
+  {
+    "name": "Show_Name_s3e7_720p_WEBRip_x265",
+    "release": {
+      "show": "Show Name",
+      "season": 3,
+      "episode": 7,
+      "quality": {
+        "resolution": "720p",
+        "hdr": null,
+        "source": "WEBRip",
+        "encode": "x265"
+      }
+    },
+    "quality": {
+      "resolution": "720p",
+      "hdr": null,
+      "source": "WEBRip",
+      "encode": "x265"
+    },
+    "rank": 2
+  },
+  {
+    "name": "Show Name - 1x05 - Title [480p].avi",
+    "release": {
+      "show": "Show Name - 1x05 - Title",
+      "season": null,
+      "episode": null,
+      "quality": {
+        "resolution": "480p",
+        "hdr": null,
+        "source": null,
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": "480p",
+      "hdr": null,
+      "source": null,
+      "encode": null
+    },
+    "rank": 1
+  },
+  {
+    "name": "Movie.Title.2021.DoVi.2160p.WEB.H265",
+    "release": {
+      "show": "Movie Title",
+      "season": null,
+      "episode": null,
+      "quality": {
+        "resolution": "2160p",
+        "hdr": "DV",
+        "source": "WEB",
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": "2160p",
+      "hdr": "DV",
+      "source": "WEB",
+      "encode": null
+    },
+    "rank": 4
+  },
+  {
+    "name": "Season 1/Show.Name.S01E03.1080i.HDTV.mkv",
+    "release": {
+      "show": "Show Name",
+      "season": 1,
+      "episode": 3,
+      "quality": {
+        "resolution": "1080p",
+        "hdr": null,
+        "source": null,
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": "1080p",
+      "hdr": null,
+      "source": null,
+      "encode": null
+    },
+    "rank": 3
+  },
+  {
+    "name": "random file.mkv",
+    "release": {
+      "show": "random file",
+      "season": null,
+      "episode": null,
+      "quality": {
+        "resolution": null,
+        "hdr": null,
+        "source": null,
+        "encode": null
+      }
+    },
+    "quality": {
+      "resolution": null,
+      "hdr": null,
+      "source": null,
+      "encode": null
+    },
+    "rank": 0
+  }
+]

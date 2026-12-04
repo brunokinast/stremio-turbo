@@ -1,0 +1,270 @@
+{
+  "groups": [
+    {
+      "addon": {
+        "manifest": {
+          "name": "A"
+        }
+      },
+      "streams": [
+        {
+          "name": "A\n4k HDR",
+          "infoHash": "AA",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          },
+          "fileIdx": 1,
+          "description": "👤 12 💾 14.2 GB",
+          "announce": [
+            "udp://t"
+          ]
+        },
+        {
+          "name": "A\n4k HDR",
+          "infoHash": "aa",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          },
+          "fileIdx": 1,
+          "description": "dup"
+        },
+        {
+          "name": "A\n1080p",
+          "infoHash": "bb",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          },
+          "behaviorHints": {
+            "videoSize": 3000000000
+          },
+          "description": "💾 9 GB"
+        },
+        {
+          "name": "A",
+          "infoHash": "cc",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          }
+        },
+        {
+          "name": "A\n720p",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          }
+        },
+        {
+          "name": "A\n720p",
+          "infoHash": "dd",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A2"
+          }
+        }
+      ]
+    },
+    {
+      "addon": {
+        "manifest": {
+          "name": "B"
+        }
+      },
+      "streams": [
+        {
+          "name": "B\n4k hdr",
+          "infoHash": "ee",
+          "deepLinks": {
+            "player": "/player/x/series/tt1/tt1%3A1%3A1"
+          },
+          "description": "👤 3 💾 800 MB"
+        }
+      ]
+    }
+  ],
+  "videoId": "tt1:1:1",
+  "live": [
+    [
+      "aa",
+      {
+        "seeders": 4,
+        "trackers": 1
+      }
+    ],
+    [
+      "ee",
+      {
+        "seeders": 40,
+        "trackers": 0,
+        "dht": true
+      }
+    ],
+    [
+      "bb",
+      {
+        "seeders": 99,
+        "trackers": 0
+      }
+    ]
+  ],
+  "ranked": [
+    {
+      "key": "4k hdr",
+      "label": "4k HDR",
+      "best": 40,
+      "weak": false,
+      "sources": [
+        {
+          "infoHash": "ee",
+          "fileIdx": null,
+          "addonName": "B",
+          "listedSeeders": 3,
+          "size": 800000000,
+          "seeders": 40,
+          "trackers": []
+        },
+        {
+          "infoHash": "aa",
+          "fileIdx": 1,
+          "addonName": "A",
+          "listedSeeders": 12,
+          "size": 14200000000,
+          "seeders": 4,
+          "trackers": [
+            "udp://t"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "1080p",
+      "label": "1080p",
+      "best": null,
+      "weak": false,
+      "sources": [
+        {
+          "infoHash": "bb",
+          "fileIdx": null,
+          "addonName": "A",
+          "listedSeeders": null,
+          "size": 3000000000,
+          "seeders": null,
+          "trackers": []
+        }
+      ]
+    }
+  ],
+  "resolutionOf": [
+    {
+      "key": "8k",
+      "resolution": 4320
+    },
+    {
+      "key": "4k dv | hdr",
+      "resolution": 2160
+    },
+    {
+      "key": "4k",
+      "resolution": 2160
+    },
+    {
+      "key": "2160p",
+      "resolution": 2160
+    },
+    {
+      "key": "1080p",
+      "resolution": 1080
+    },
+    {
+      "key": "720p hdr",
+      "resolution": 720
+    },
+    {
+      "key": "web-dl",
+      "resolution": null
+    },
+    {
+      "key": "",
+      "resolution": null
+    },
+    {
+      "key": "480p",
+      "resolution": 480
+    }
+  ],
+  "fallback": [
+    {
+      "tiers": [
+        [
+          "8k",
+          10
+        ],
+        [
+          "4k dv",
+          3
+        ],
+        [
+          "4k hdr",
+          30
+        ],
+        [
+          "1080p",
+          10
+        ]
+      ],
+      "lastKey": "4k remux",
+      "result": "4k hdr"
+    },
+    {
+      "tiers": [
+        [
+          "8k",
+          10
+        ],
+        [
+          "4k dv",
+          3
+        ],
+        [
+          "4k hdr",
+          30
+        ],
+        [
+          "1080p",
+          10
+        ]
+      ],
+      "lastKey": null,
+      "result": "4k dv"
+    },
+    {
+      "tiers": [
+        [
+          "8k",
+          10
+        ],
+        [
+          "4k dv",
+          3
+        ],
+        [
+          "4k hdr",
+          30
+        ],
+        [
+          "1080p",
+          10
+        ]
+      ],
+      "lastKey": "720p",
+      "result": "4k dv"
+    },
+    {
+      "tiers": [
+        [
+          "8k",
+          null
+        ]
+      ],
+      "lastKey": null,
+      "result": "8k"
+    }
+  ]
+}

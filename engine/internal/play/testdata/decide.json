@@ -1,0 +1,200 @@
+[
+  {
+    "name": "on disk wins at once",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 5000000,
+        "ratio": 5,
+        "live": true
+      },
+      {
+        "id": "d",
+        "need": 0,
+        "rate": null,
+        "ratio": "Infinity",
+        "live": false
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": false,
+    "result": "d"
+  },
+  {
+    "name": "keeps measuring while some not live",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 5000000,
+        "ratio": 5,
+        "live": true
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": null,
+        "ratio": null,
+        "live": false
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": false,
+    "result": null
+  },
+  {
+    "name": "healthy long enough plays early",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 5000000,
+        "ratio": 5,
+        "live": true
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": null,
+        "ratio": null,
+        "live": false
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": true,
+    "result": "a"
+  },
+  {
+    "name": "healthy long enough but none healthy",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 1000000,
+        "ratio": 1,
+        "live": true
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": null,
+        "ratio": null,
+        "live": false
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": true,
+    "result": null
+  },
+  {
+    "name": "all live, best ratio",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 2000000,
+        "ratio": 2,
+        "live": true
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": 3000000,
+        "ratio": 3,
+        "live": true
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": false,
+    "result": "b"
+  },
+  {
+    "name": "all live, none healthy",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 1000000,
+        "ratio": 1,
+        "live": true
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": 1200000,
+        "ratio": 1.2,
+        "live": true
+      }
+    ],
+    "timeUp": false,
+    "healthyLongEnough": false,
+    "result": "none"
+  },
+  {
+    "name": "time up, memory rate ignored",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": 9000000,
+        "ratio": 9,
+        "live": false
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": 2000000,
+        "ratio": 2,
+        "live": true
+      }
+    ],
+    "timeUp": true,
+    "healthyLongEnough": false,
+    "result": "b"
+  },
+  {
+    "name": "time up, nothing measured",
+    "candidates": [
+      {
+        "id": "a",
+        "need": 1000000,
+        "rate": null,
+        "ratio": null,
+        "live": false
+      },
+      {
+        "id": "b",
+        "need": 1000000,
+        "rate": null,
+        "ratio": null,
+        "live": false
+      }
+    ],
+    "timeUp": true,
+    "healthyLongEnough": false,
+    "result": "none"
+  },
+  {
+    "name": "unknown need",
+    "candidates": [
+      {
+        "id": "a",
+        "need": null,
+        "rate": 5000000,
+        "ratio": null,
+        "live": true
+      }
+    ],
+    "timeUp": true,
+    "healthyLongEnough": false,
+    "result": "none"
+  },
+  {
+    "name": "empty",
+    "candidates": [],
+    "timeUp": true,
+    "healthyLongEnough": false,
+    "result": "none"
+  }
+]

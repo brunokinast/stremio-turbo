@@ -1,0 +1,144 @@
+{
+  "winner": [
+    {
+      "name": "fastest per byte",
+      "rates": [
+        [
+          "a",
+          10000000
+        ],
+        [
+          "b",
+          3000000
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "sizes": [
+        [
+          "a",
+          10000000000
+        ],
+        [
+          "b",
+          2000000000
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "winner": "b"
+    },
+    {
+      "name": "null size counts as 1",
+      "rates": [
+        [
+          "a",
+          10000000
+        ],
+        [
+          "c",
+          1
+        ]
+      ],
+      "sizes": [
+        [
+          "a",
+          10000000000
+        ],
+        [
+          "b",
+          2000000000
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "winner": "c"
+    },
+    {
+      "name": "none measured takes first",
+      "rates": [
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          0
+        ]
+      ],
+      "sizes": [
+        [
+          "a",
+          10000000000
+        ],
+        [
+          "b",
+          2000000000
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "winner": "a"
+    },
+    {
+      "name": "no rates",
+      "rates": [],
+      "sizes": [
+        [
+          "a",
+          10000000000
+        ],
+        [
+          "b",
+          2000000000
+        ],
+        [
+          "c",
+          null
+        ]
+      ],
+      "winner": "a"
+    },
+    {
+      "name": "no sources",
+      "rates": [],
+      "sizes": [],
+      "winner": null
+    }
+  ],
+  "hold": [
+    {
+      "rate": 1000000,
+      "needed": 1000000,
+      "hold": true
+    },
+    {
+      "rate": 2000000,
+      "needed": 1000000,
+      "hold": false
+    },
+    {
+      "rate": 1990000,
+      "needed": 1000000,
+      "hold": true
+    },
+    {
+      "rate": 0,
+      "needed": 0,
+      "hold": false
+    },
+    {
+      "rate": 5000000,
+      "needed": 0,
+      "hold": false
+    }
+  ]
+}

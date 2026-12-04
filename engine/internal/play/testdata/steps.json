@@ -1,0 +1,742 @@
+[
+  {
+    "name": "exact then same then lower",
+    "startKey": "4k hdr",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "4k hdr",
+        "label": "4K HDR",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 5,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 5,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "4k",
+        "label": "4K",
+        "sources": [
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 50,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "c",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 3,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 50,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "e",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 30,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 30,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "720p",
+        "label": "720P",
+        "sources": [
+          {
+            "infoHash": "f",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "4k hdr",
+        "label": "4K HDR",
+        "match": "exact",
+        "sources": [
+          "a"
+        ]
+      },
+      {
+        "key": "4k",
+        "label": "4K",
+        "match": "same",
+        "sources": [
+          "b",
+          "c"
+        ]
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "lower",
+        "sources": [
+          "e",
+          "d"
+        ]
+      },
+      {
+        "key": "720p",
+        "label": "720P",
+        "match": "lower",
+        "sources": [
+          "f"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "start key not offered",
+    "startKey": "4k dv",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "4k hdr",
+        "label": "4K HDR",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 5,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 5,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "4k",
+        "label": "4K",
+        "sources": [
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 50,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 50,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "4k hdr",
+        "label": "4K HDR / 4K",
+        "match": "exact",
+        "sources": [
+          "b",
+          "a"
+        ]
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "lower",
+        "sources": [
+          "d"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no resolution key",
+    "startKey": "web-dl",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "8k",
+        "label": "8K",
+        "sources": [
+          {
+            "infoHash": "z",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "web-dl",
+        "label": "WEB-DL",
+        "sources": [
+          {
+            "infoHash": "w",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "4k",
+        "label": "4K",
+        "sources": [
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "web-dl",
+        "label": "WEB-DL",
+        "match": "exact",
+        "sources": [
+          "w"
+        ]
+      },
+      {
+        "key": "4k",
+        "label": "4K",
+        "match": "same",
+        "sources": [
+          "b"
+        ]
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "lower",
+        "sources": [
+          "d"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "top three by seeders, unknown by listed",
+    "startKey": "1080p",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": null,
+            "listedSeeders": 9,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": null,
+            "listedSeeders": 90,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "c",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": null,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": null,
+            "listedSeeders": 40,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": null,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "exact",
+        "sources": [
+          "b",
+          "d",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "on disk always tested",
+    "startKey": "1080p",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 90,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 80,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "c",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 70,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 1,
+            "listedSeeders": null,
+            "onDisk": 5000000000,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "e",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 0,
+            "listedSeeders": null,
+            "onDisk": 4000000000,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 90,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "exact",
+        "sources": [
+          "d",
+          "e",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dv5 last when avoided",
+    "startKey": "4k dv",
+    "avoidDv5": true,
+    "tiers": [
+      {
+        "key": "4k dv",
+        "label": "4K DV",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 90,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k DV",
+              "description": "Show.S01E01.2160p.DV.mkv"
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k DV",
+              "description": "Show.S01E01.2160p.DV.HDR10.mkv"
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 90,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "4k dv",
+        "label": "4K DV",
+        "match": "exact",
+        "sources": [
+          "b",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dv5 kept when avoided but all dv5",
+    "startKey": "4k dv",
+    "avoidDv5": true,
+    "tiers": [
+      {
+        "key": "4k dv",
+        "label": "4K DV",
+        "sources": [
+          {
+            "infoHash": "a",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 9,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k DV",
+              "description": "Show.S01E01.2160p.DV.mkv"
+            },
+            "addonName": "T"
+          },
+          {
+            "infoHash": "b",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 90,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k DV",
+              "description": "Show.S01E01.2160p.DV.mkv"
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 90,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "4k dv",
+        "label": "4K DV",
+        "match": "exact",
+        "sources": [
+          "b",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "empty tiers skipped",
+    "startKey": "4k",
+    "avoidDv5": false,
+    "tiers": [
+      {
+        "key": "4k",
+        "label": "4K",
+        "sources": [],
+        "best": null,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      },
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "sources": [
+          {
+            "infoHash": "d",
+            "fileIdx": 0,
+            "size": 10000000000,
+            "seeders": 10,
+            "listedSeeders": null,
+            "onDisk": null,
+            "trackers": [],
+            "stream": {
+              "name": "T\n4k",
+              "description": ""
+            },
+            "addonName": "T"
+          }
+        ],
+        "best": 10,
+        "weak": false,
+        "progress": null,
+        "disk": null
+      }
+    ],
+    "steps": [
+      {
+        "key": "1080p",
+        "label": "1080P",
+        "match": "lower",
+        "sources": [
+          "d"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,126 @@
+{
+  "need": [
+    {
+      "input": {
+        "size": null,
+        "completed": 0,
+        "runtime": 3000,
+        "startFraction": 0
+      },
+      "need": null
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 10000000000,
+        "runtime": 3000,
+        "startFraction": 0
+      },
+      "need": 0
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 0,
+        "runtime": null,
+        "startFraction": 0
+      },
+      "need": null
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 0,
+        "runtime": 3000,
+        "startFraction": 0
+      },
+      "need": 3333333.3333333335
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 2000000000,
+        "runtime": 3000,
+        "startFraction": 0
+      },
+      "need": 2666666.6666666665
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 2000000000,
+        "runtime": 3000,
+        "startFraction": 0.5
+      },
+      "need": 2666666.6666666665
+    },
+    {
+      "input": {
+        "size": 10000000000,
+        "completed": 12000000000,
+        "runtime": 3000,
+        "startFraction": 0
+      },
+      "need": 0
+    },
+    {
+      "input": {
+        "size": 60000000000,
+        "completed": 0,
+        "runtime": 7200,
+        "startFraction": 0.9
+      },
+      "need": 8333333.333333333
+    }
+  ],
+  "ratio": [
+    {
+      "rate": null,
+      "needed": 1000000,
+      "ratio": null,
+      "healthy": false
+    },
+    {
+      "rate": 1000000,
+      "needed": null,
+      "ratio": null,
+      "healthy": false
+    },
+    {
+      "rate": 1000000,
+      "needed": 0,
+      "ratio": "Infinity",
+      "healthy": true
+    },
+    {
+      "rate": 0,
+      "needed": 1000000,
+      "ratio": 0,
+      "healthy": false
+    },
+    {
+      "rate": 1250000,
+      "needed": 1000000,
+      "ratio": 1.25,
+      "healthy": true
+    },
+    {
+      "rate": 1240000,
+      "needed": 1000000,
+      "ratio": 1.24,
+      "healthy": false
+    },
+    {
+      "rate": 5000000,
+      "needed": 2000000,
+      "ratio": 2.5,
+      "healthy": true
+    },
+    {
+      "rate": 1000000,
+      "needed": 1000000,
+      "ratio": 1,
+      "healthy": false
+    }
+  ]
+}
