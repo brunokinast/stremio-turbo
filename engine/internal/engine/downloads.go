@@ -1216,12 +1216,24 @@ func (m *manager) unloadIfDone(ih string, e *engine) {
 	logging.For("engine").Info("unloaded completed downloads", "info_hash", ih)
 }
 
+// diagBegin starts a torrent's diagnostics (trace and dial log) as it loads;
+// diagForget drops them when it is removed or unloaded. The API's request log
+// is keyed by time instead (reqLog.get), so a reload starts it afresh too.
+func (m *manager) diagBegin(ih string, at time.Time) {
+	m.dials.begin(ih, at)
+	m.trace.begin(ih, at)
+}
+
+func (m *manager) diagForget(ih string) {
+	m.dials.forget(ih)
+	m.trace.forget(ih)
+}
+
 // unloadLocked drops a torrent without deleting its data. m.mu held.
 func (m *manager) unloadLocked(ih string, e *engine) {
 	e.t.Drop()
 	delete(m.engines, ih)
-	m.dials.forget(ih)
-	m.trace.forget(ih)
+	m.diagForget(ih)
 }
 
 // stopUnwanted drops every file no record wants to priority None, unless it

@@ -15,17 +15,6 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
-func TestRingKeepsNewestOldestFirst(t *testing.T) {
-	r := newRing[int](3)
-	for i := 1; i <= 5; i++ {
-		r.add(i)
-	}
-	got := r.items()
-	if len(got) != 3 || got[0] != 3 || got[1] != 4 || got[2] != 5 {
-		t.Fatalf("items = %v, want [3 4 5]", got)
-	}
-}
-
 func TestTracerRecordsRelativeToCreation(t *testing.T) {
 	tr := newTracer()
 	t0 := time.Now()

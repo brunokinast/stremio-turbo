@@ -17,6 +17,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/diag"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -39,8 +40,7 @@ type dialLog struct {
 
 type torrentDials struct {
 	created time.Time
-	records []types.DialRecord // ring: next is the oldest once full
-	next    int
+	records diag.Ring[types.DialRecord]
 }
 
 func newDialLog() *dialLog {
@@ -51,7 +51,7 @@ func newDialLog() *dialLog {
 func (d *dialLog) begin(ih string, now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.torrents[ih] = &torrentDials{created: now}
+	d.torrents[ih] = &torrentDials{created: now, records: diag.NewRing[types.DialRecord](dialLogCap)}
 }
 
 // forget drops a removed torrent's log.
@@ -69,12 +69,7 @@ func (d *dialLog) add(ih string, started time.Time, rec types.DialRecord) {
 		return
 	}
 	rec.StartedMs = started.Sub(td.created).Milliseconds()
-	if len(td.records) < dialLogCap {
-		td.records = append(td.records, rec)
-		return
-	}
-	td.records[td.next] = rec
-	td.next = (td.next + 1) % dialLogCap
+	td.records.Add(rec)
 }
 
 // get returns a torrent's records, oldest first.
@@ -85,10 +80,7 @@ func (d *dialLog) get(ih string) ([]types.DialRecord, bool) {
 	if !ok {
 		return nil, false
 	}
-	out := make([]types.DialRecord, 0, len(td.records))
-	out = append(out, td.records[td.next:]...)
-	out = append(out, td.records[:td.next]...)
-	return out, true
+	return td.records.Items(), true
 }
 
 // onOutgoing is the anacrolix OutgoingConnResult callback. The client lock is

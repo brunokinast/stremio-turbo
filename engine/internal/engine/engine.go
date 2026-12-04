@@ -745,8 +745,7 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
 		}
 		m.engines[ih] = e
 		m.mu.Unlock()
-		m.dials.begin(ih, e.lastAccess)
-		m.trace.begin(ih, e.lastAccess)
+		m.diagBegin(ih, e.lastAccess)
 		if e.trace != nil {
 			go e.sampleSupply(e.lastAccess)
 		}
@@ -796,8 +795,7 @@ func (m *manager) GetEngine(infoHash string) (types.Engine, bool) {
 func (m *manager) beginPurge(ih string, e *engine) func() {
 	e.t.Drop()
 	delete(m.engines, ih)
-	m.dials.forget(ih)
-	m.trace.forget(ih)
+	m.diagForget(ih)
 	done := make(chan struct{})
 	m.purging[ih] = done
 	return func() {

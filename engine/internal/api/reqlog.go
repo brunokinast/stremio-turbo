@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/diag"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -31,8 +32,7 @@ type reqLog struct {
 
 type torrentReqs struct {
 	lastUse time.Time
-	recs    []reqRecord // ring: next is the oldest once full
-	next    int
+	recs    diag.Ring[reqRecord]
 }
 
 // reqRecord is a request with absolute times; the trace converts them to the
@@ -52,16 +52,11 @@ func (l *reqLog) add(ih string, rec reqRecord) {
 		if len(l.torrents) >= reqLogTorrents {
 			l.dropOldestLocked()
 		}
-		tr = &torrentReqs{}
+		tr = &torrentReqs{recs: diag.NewRing[reqRecord](reqLogCap)}
 		l.torrents[ih] = tr
 	}
 	tr.lastUse = rec.start
-	if len(tr.recs) < reqLogCap {
-		tr.recs = append(tr.recs, rec)
-		return
-	}
-	tr.recs[tr.next] = rec
-	tr.next = (tr.next + 1) % reqLogCap
+	tr.recs.Add(rec)
 }
 
 func (l *reqLog) dropOldestLocked() {
@@ -86,7 +81,7 @@ func (l *reqLog) get(ih string, created time.Time) []types.TraceRequest {
 	if tr == nil {
 		return out
 	}
-	for _, r := range append(append([]reqRecord(nil), tr.recs[tr.next:]...), tr.recs[:tr.next]...) {
+	for _, r := range tr.recs.Items() {
 		// A create or stream request starts just before the engine it makes,
 		// so allow a little slack.
 		if r.start.Before(created.Add(-time.Second)) {

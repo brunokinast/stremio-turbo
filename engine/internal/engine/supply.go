@@ -10,6 +10,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/diag"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -31,10 +32,10 @@ const (
 
 // supplyState is a torrent trace's supply record.
 type supplyState struct {
-	samples   ring[types.SupplySample]
-	announces ring[types.TrackerAnnounce]
-	dht       ring[types.DhtBatch]
-	closes    ring[types.ConnClose]
+	samples   diag.Ring[types.SupplySample]
+	announces diag.Ring[types.TrackerAnnounce]
+	dht       diag.Ring[types.DhtBatch]
+	closes    diag.Ring[types.ConnClose]
 	offered   map[string]int // new or changed addresses, by source
 	repeated  map[string]int // addresses already known, by source
 	rejected  map[string]int // banned or unusable, by source
@@ -42,10 +43,10 @@ type supplyState struct {
 
 func newSupplyState() supplyState {
 	return supplyState{
-		samples:   newRing[types.SupplySample](supplySampleCap),
-		announces: newRing[types.TrackerAnnounce](supplyAnnounceCap),
-		dht:       newRing[types.DhtBatch](supplyDhtCap),
-		closes:    newRing[types.ConnClose](supplyCloseCap),
+		samples:   diag.NewRing[types.SupplySample](supplySampleCap),
+		announces: diag.NewRing[types.TrackerAnnounce](supplyAnnounceCap),
+		dht:       diag.NewRing[types.DhtBatch](supplyDhtCap),
+		closes:    diag.NewRing[types.ConnClose](supplyCloseCap),
 		offered:   map[string]int{},
 		repeated:  map[string]int{},
 		rejected:  map[string]int{},
@@ -54,10 +55,10 @@ func newSupplyState() supplyState {
 
 func (s *supplyState) trace() types.SupplyTrace {
 	return types.SupplyTrace{
-		Samples:   s.samples.items(),
-		Announces: s.announces.items(),
-		Dht:       s.dht.items(),
-		Closes:    s.closes.items(),
+		Samples:   s.samples.Items(),
+		Announces: s.announces.Items(),
+		Dht:       s.dht.Items(),
+		Closes:    s.closes.Items(),
 	}
 }
 
@@ -103,14 +104,14 @@ func (tr *tracer) onTrackerAnnounced(ev torrent.TrackerAnnouncedEvent) {
 	}
 	tr.with(ev.Torrent.InfoHash().HexString(), func(tt *torrentTrace) {
 		rec.AtMs = ev.Started.Sub(tt.created).Milliseconds()
-		tt.supply.announces.add(rec)
+		tt.supply.announces.Add(rec)
 	})
 }
 
 func (tr *tracer) onDhtPeersReceived(ev torrent.DhtPeersReceivedEvent) {
 	now := time.Now()
 	tr.with(ev.Torrent.InfoHash().HexString(), func(tt *torrentTrace) {
-		tt.supply.dht.add(types.DhtBatch{AtMs: now.Sub(tt.created).Milliseconds(), Peers: ev.Peers, Added: ev.Added})
+		tt.supply.dht.Add(types.DhtBatch{AtMs: now.Sub(tt.created).Milliseconds(), Peers: ev.Peers, Added: ev.Added})
 	})
 }
 
@@ -137,7 +138,7 @@ func (tr *tracer) onPeerConnClosed(ev torrent.PeerConnClosedEvent) {
 	}
 	tr.with(t.InfoHash().HexString(), func(tt *torrentTrace) {
 		rec.AtMs = now.Sub(tt.created).Milliseconds()
-		tt.supply.closes.add(rec)
+		tt.supply.closes.Add(rec)
 	})
 }
 
@@ -164,7 +165,7 @@ func (tr *tracer) sampleSupply(ih string, t *torrent.Torrent, now time.Time) {
 		if len(tt.supply.rejected) > 0 {
 			s.RejectedBySource = maps.Clone(tt.supply.rejected)
 		}
-		tt.supply.samples.add(s)
+		tt.supply.samples.Add(s)
 	})
 }
 

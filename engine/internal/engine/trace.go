@@ -16,6 +16,7 @@ import (
 	"github.com/anacrolix/torrent"
 	pp "github.com/anacrolix/torrent/peer_protocol"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/diag"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -43,31 +44,6 @@ const (
 	lockHoldThreshold = 50 * time.Millisecond
 )
 
-// ring is a bounded log that keeps the newest entries.
-type ring[T any] struct {
-	buf  []T
-	next int
-	cap  int
-}
-
-func newRing[T any](n int) ring[T] { return ring[T]{cap: n} }
-
-func (r *ring[T]) add(v T) {
-	if len(r.buf) < r.cap {
-		r.buf = append(r.buf, v)
-		return
-	}
-	r.buf[r.next] = v
-	r.next = (r.next + 1) % r.cap
-}
-
-// items returns the entries oldest first.
-func (r *ring[T]) items() []T {
-	out := make([]T, 0, len(r.buf))
-	out = append(out, r.buf[r.next:]...)
-	return append(out, r.buf[:r.next]...)
-}
-
 // tracer records, per torrent, the milestones, read stalls, peer samples and
 // storage timings of a play, plus client-wide lock holds. Everything is
 // in-memory and bounded; anacrolix callbacks only record (some run with the
@@ -75,23 +51,23 @@ func (r *ring[T]) items() []T {
 type tracer struct {
 	mu       sync.Mutex
 	torrents map[string]*torrentTrace
-	locks    ring[types.LockHold]
+	locks    diag.Ring[types.LockHold]
 }
 
 type torrentTrace struct {
 	created    time.Time
 	seen       map[string]bool // milestones already recorded
-	events     ring[types.TraceEvent]
-	stalls     ring[types.ReadStall]
-	samples    ring[types.PeerSample]
-	slowWrites ring[types.SlowWrite]
-	completes  ring[types.PieceTiming]
+	events     diag.Ring[types.TraceEvent]
+	stalls     diag.Ring[types.ReadStall]
+	samples    diag.Ring[types.PeerSample]
+	slowWrites diag.Ring[types.SlowWrite]
+	completes  diag.Ring[types.PieceTiming]
 	writes     int64
 	writeTime  time.Duration
 
-	waits       ring[types.ReaderWait]
-	steals      ring[types.CriticalSteal]
-	blocked     ring[types.BlockedPieceSample]
+	waits       diag.Ring[types.ReaderWait]
+	steals      diag.Ring[types.CriticalSteal]
+	blocked     diag.Ring[types.BlockedPieceSample]
 	fileBegins  []int // first piece of each file, ascending, once known
 	fileBytes   map[int][]int64
 	pendingWait types.PendingWriteWaits
@@ -99,7 +75,7 @@ type torrentTrace struct {
 }
 
 func newTracer() *tracer {
-	return &tracer{torrents: map[string]*torrentTrace{}, locks: newRing[types.LockHold](lockHoldCap)}
+	return &tracer{torrents: map[string]*torrentTrace{}, locks: diag.NewRing[types.LockHold](lockHoldCap)}
 }
 
 // begin starts (or restarts) the trace for a torrent being added.
@@ -109,18 +85,18 @@ func (tr *tracer) begin(ih string, now time.Time) {
 	tt := &torrentTrace{
 		created:    now,
 		seen:       map[string]bool{},
-		events:     newRing[types.TraceEvent](traceEventCap),
-		stalls:     newRing[types.ReadStall](traceStallCap),
-		samples:    newRing[types.PeerSample](traceSampleCap),
-		slowWrites: newRing[types.SlowWrite](traceSlowWriteCap),
-		completes:  newRing[types.PieceTiming](traceCompleteCap),
-		waits:      newRing[types.ReaderWait](traceWaitCap),
-		steals:     newRing[types.CriticalSteal](traceStealCap),
-		blocked:    newRing[types.BlockedPieceSample](traceBlockedCap),
+		events:     diag.NewRing[types.TraceEvent](traceEventCap),
+		stalls:     diag.NewRing[types.ReadStall](traceStallCap),
+		samples:    diag.NewRing[types.PeerSample](traceSampleCap),
+		slowWrites: diag.NewRing[types.SlowWrite](traceSlowWriteCap),
+		completes:  diag.NewRing[types.PieceTiming](traceCompleteCap),
+		waits:      diag.NewRing[types.ReaderWait](traceWaitCap),
+		steals:     diag.NewRing[types.CriticalSteal](traceStealCap),
+		blocked:    diag.NewRing[types.BlockedPieceSample](traceBlockedCap),
 		fileBytes:  map[int][]int64{},
 		supply:     newSupplyState(),
 	}
-	tt.events.add(types.TraceEvent{Name: "created"})
+	tt.events.Add(types.TraceEvent{Name: "created"})
 	tr.torrents[ih] = tt
 }
 
@@ -150,7 +126,7 @@ func (tr *tracer) once(ih, name, detail string, at time.Time) {
 			return
 		}
 		tt.seen[name] = true
-		tt.events.add(types.TraceEvent{AtMs: tt.ms(at), Name: name, Detail: detail})
+		tt.events.Add(types.TraceEvent{AtMs: tt.ms(at), Name: name, Detail: detail})
 	})
 }
 
@@ -159,7 +135,7 @@ func (tr *tracer) stall(ih string, s types.ReadStall, end time.Time, d time.Dura
 	tr.with(ih, func(tt *torrentTrace) {
 		s.AtMs = tt.ms(end.Add(-d))
 		s.DurationMs = d.Milliseconds()
-		tt.stalls.add(s)
+		tt.stalls.Add(s)
 	})
 }
 
@@ -195,7 +171,7 @@ func (tr *tracer) onChunkWritten(ev torrent.ChunkWrittenEvent) {
 		tt.writeTime += ev.Duration
 		if !tt.seen["first-chunk"] {
 			tt.seen["first-chunk"] = true
-			tt.events.add(types.TraceEvent{AtMs: tt.ms(now.Add(-ev.Duration)), Name: "first-chunk"})
+			tt.events.Add(types.TraceEvent{AtMs: tt.ms(now.Add(-ev.Duration)), Name: "first-chunk"})
 		}
 		if ev.Duration < slowWriteThreshold && ev.Err == nil {
 			return
@@ -204,7 +180,7 @@ func (tr *tracer) onChunkWritten(ev torrent.ChunkWrittenEvent) {
 		if ev.Err != nil {
 			sw.Error = ev.Err.Error()
 		}
-		tt.slowWrites.add(sw)
+		tt.slowWrites.Add(sw)
 	})
 }
 
@@ -214,9 +190,9 @@ func (tr *tracer) onPieceMarkedComplete(ev torrent.PieceMarkedCompleteEvent) {
 	tr.with(ev.Torrent.InfoHash().HexString(), func(tt *torrentTrace) {
 		if !tt.seen["first-piece-verified"] {
 			tt.seen["first-piece-verified"] = true
-			tt.events.add(types.TraceEvent{AtMs: tt.ms(now), Name: "first-piece-verified"})
+			tt.events.Add(types.TraceEvent{AtMs: tt.ms(now), Name: "first-piece-verified"})
 		}
-		tt.completes.add(types.PieceTiming{AtMs: tt.ms(now.Add(-ev.Duration)), Piece: ev.Piece, DurationMs: msf(ev.Duration)})
+		tt.completes.Add(types.PieceTiming{AtMs: tt.ms(now.Add(-ev.Duration)), Piece: ev.Piece, DurationMs: msf(ev.Duration)})
 	})
 }
 
@@ -254,7 +230,7 @@ func (tr *tracer) onReaderWaited(ev torrent.ReaderWaitedEvent) {
 	piece := int(ev.Offset / info.PieceLength)
 	w := ev.Wait
 	tr.with(ev.Torrent.InfoHash().HexString(), func(tt *torrentTrace) {
-		tt.waits.add(types.ReaderWait{
+		tt.waits.Add(types.ReaderWait{
 			AtMs: tt.ms(now.Add(-ev.Waited)), File: tt.fileOfPiece(piece), Offset: ev.Offset,
 			WaitedMs: msf(ev.Waited), Requested: w.Requested,
 			Holder: w.Holder, HolderNetwork: w.HolderNetwork, RequestedAgoMs: msf(w.RequestedAgo),
@@ -273,7 +249,7 @@ func (tr *tracer) onCriticalRequestStolen(ev torrent.CriticalRequestStolenEvent)
 		return
 	}
 	tr.with(t.InfoHash().HexString(), func(tt *torrentTrace) {
-		tt.steals.add(types.CriticalSteal{
+		tt.steals.Add(types.CriticalSteal{
 			AtMs: tt.ms(now), From: peerAddr(ev.From), To: peerAddr(ev.To),
 			FromEstimateMs: estimateMs(ev.FromEstimate), ToEstimateMs: estimateMs(ev.ToEstimate),
 			Overdue: ev.Overdue,
@@ -319,7 +295,7 @@ func (tr *tracer) setFiles(ih string, begins []int) {
 func (tr *tracer) blockedPiece(ih string, s types.BlockedPieceSample, now time.Time) {
 	tr.with(ih, func(tt *torrentTrace) {
 		s.AtMs = tt.ms(now)
-		tt.blocked.add(s)
+		tt.blocked.Add(s)
 	})
 }
 
@@ -334,7 +310,7 @@ func (tr *tracer) pendingWrites(ih string, w torrent.PendingWriteWaits) {
 func (tr *tracer) onLockHold(held time.Duration, lockedAt string) {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	tr.locks.add(types.LockHold{At: time.Now().Add(-held), HeldMs: msf(held), LockedAt: lockedAt})
+	tr.locks.Add(types.LockHold{At: time.Now().Add(-held), HeldMs: msf(held), LockedAt: lockedAt})
 }
 
 // samplePeers records one sample of every connection that is useful or could
@@ -383,7 +359,7 @@ func (tr *tracer) samplePeers(ih string, t *torrent.Torrent, now time.Time) {
 		at := tt.ms(now)
 		for _, s := range samples {
 			s.AtMs = at
-			tt.samples.add(s)
+			tt.samples.Add(s)
 		}
 	})
 }
@@ -423,19 +399,19 @@ func (tr *tracer) get(ih string) (types.Trace, bool) {
 	}
 	return types.Trace{
 		Created:     tt.created,
-		Events:      tt.events.items(),
-		Stalls:      tt.stalls.items(),
+		Events:      tt.events.Items(),
+		Stalls:      tt.stalls.Items(),
 		Requests:    []types.TraceRequest{},
-		PeerSamples: tt.samples.items(),
+		PeerSamples: tt.samples.Items(),
 		Storage: types.StorageTrace{
 			ChunkWrites:     tt.writes,
 			ChunkWriteMs:    msf(tt.writeTime),
-			SlowWrites:      tt.slowWrites.items(),
-			MarkCompletions: tt.completes.items(),
+			SlowWrites:      tt.slowWrites.Items(),
+			MarkCompletions: tt.completes.Items(),
 		},
-		ReaderWaits:       tt.waits.items(),
-		CriticalSteals:    tt.steals.items(),
-		BlockedPieces:     tt.blocked.items(),
+		ReaderWaits:       tt.waits.Items(),
+		CriticalSteals:    tt.steals.Items(),
+		BlockedPieces:     tt.blocked.Items(),
 		FileBytes:         tt.fileBytesList(),
 		PendingWriteWaits: tt.pendingWait,
 		Supply:            tt.supply.trace(),
@@ -445,7 +421,7 @@ func (tr *tracer) get(ih string) (types.Trace, bool) {
 func (tr *tracer) lockHolds() []types.LockHold {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	return tr.locks.items()
+	return tr.locks.Items()
 }
 
 func (tt *torrentTrace) fileBytesList() []types.FileBytes {
