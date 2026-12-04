@@ -15,8 +15,11 @@ android {
         applicationId = "br.com.kinast.stremioturbo"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.0"
+        // The build's version (scripts/Build.psm1 passes -PturboVersion, the same one the Windows app
+        // carries); x.y.z gives the code x*10000 + y*100 + z.
+        val turboVersion = (project.findProperty("turboVersion") as String?) ?: "0.0.0"
+        versionName = turboVersion
+        versionCode = turboVersion.split(".").map { it.toInt() }.let { (x, y, z) -> maxOf(1, x * 10000 + y * 100 + z) }
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 

@@ -34,12 +34,11 @@ $repo = 'brunokinast/stremio-turbo'
 
 function Step($name) { Write-Host "`n== $name" -ForegroundColor Cyan }
 
+Import-Module (Join-Path $PSScriptRoot 'Build.psm1') -Force
 $cargoToml = Join-Path $root 'apps/windows/Cargo.toml'
-$version = if ($Version) { $Version } else {
-    (Select-String -Path $cargoToml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-}
-if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+$') { throw "version must be x.y.z: $Version" }
-$commit = (git -C $root rev-parse --short HEAD).Trim()
+$build = Get-BuildVersion $Version
+$version = $build.Version
+$commit = $build.Commit
 Write-Host "Stremio Turbo $version ($commit)"
 
 New-Item -ItemType Directory -Force $out, $cache | Out-Null
@@ -53,14 +52,7 @@ foreach ($bin in Get-MediaBinaries) { Copy-Item $bin (Join-Path $stage ((Split-P
 
 if (-not $SkipWeb) {
     Step 'Web UI'
-    Push-Location (Join-Path $root 'ui')
-    try {
-        pnpm install --frozen-lockfile
-        # The UI is installed with the app: no offline cache, which would keep serving an
-        # earlier version's files after an update.
-        $env:SERVICE_WORKER_DISABLED = 'true'
-        pnpm run build
-    } finally { Pop-Location }
+    Build-Ui
 }
 $webBuild = Join-Path $root 'ui/build'
 if (-not (Test-Path (Join-Path $webBuild 'index.html'))) { throw 'ui/build is missing: build the UI' }
@@ -69,12 +61,7 @@ Copy-Item -Recurse $webBuild (Join-Path $stage 'web')
 $serverExe = Join-Path $out 'rivulet-engine.exe'
 if (-not $SkipServer) {
     Step 'Server'
-    Push-Location (Join-Path $root 'engine')
-    try {
-        $env:CGO_ENABLED = '0'
-        $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        go build -trimpath -ldflags "-s -w -X main.buildVersion=turbo-$version -X main.buildCommit=$commit -X main.buildDate=$date" -o $serverExe ./cmd/rivulet-engine
-    } finally { Pop-Location }
+    Build-Engine -Target windows -Build $build -Out $serverExe
 }
 Copy-Item $serverExe $stage
 

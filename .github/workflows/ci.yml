@@ -67,7 +67,8 @@ jobs:
           # apps/contract is the bridge every app and the UI keep.
           $ui = & $has '^(ui|apps/contract)/'
           $windows = & $has '^apps/(windows|contract)/'
-          $android = & $has '^apps/(android|contract)/'
+          # The Android job builds the whole APK, which packs the UI and the engine.
+          $android = & $has '^(apps/(android|contract)|ui|engine|deps)/'
           "ui=$($ui.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "go=$(ConvertTo-Json -Compress @($go))" >> $env:GITHUB_OUTPUT
           "windows=$($windows.ToString().ToLower())" >> $env:GITHUB_OUTPUT
@@ -131,17 +132,20 @@ jobs:
           cargo build --release --target x86_64-pc-windows-msvc --manifest-path apps/windows/Cargo.toml
           node scripts/contract.mjs windows --vo=null
 
+  # The whole Android app, as a PC builds it (scripts/build-android.ps1 through scripts/Build.psm1):
+  # unit tests, the UI, the engine library from the NDK apps/android pins, and the debug APK,
+  # uploaded so any push gives an installable build.
   android:
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: ${{ env.MISE_VERSION }}
-          install_args: java
+          install_args: java node pnpm go
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -149,7 +153,31 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
-      - run: pwsh -NoProfile -File scripts/test.ps1 android
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.local/share/pnpm/store
+          key: android-build-${{ hashFiles('engine/go.sum', 'ui/pnpm-lock.yaml') }}-${{ github.run_id }}
+          restore-keys: |
+            android-build-${{ hashFiles('engine/go.sum', 'ui/pnpm-lock.yaml') }}-
+            android-build-
+      - name: NDK
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/Build.psm1
+          $ndk = Get-NdkVersion
+          if (-not (Test-Path "$env:ANDROID_HOME/ndk/$ndk")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" | Select-Object -Last 3
+          }
+      - run: pwsh -NoProfile -File scripts/build-android.ps1 -Test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk-${{ github.sha }}
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          compression-level: 0
 
   # The whole app, as the Release workflow builds it but unsigned and with the dev version: runs
   # beside the checks (its own caches), so a packaging break shows on the push that caused it.
