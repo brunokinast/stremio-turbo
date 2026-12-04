@@ -1,0 +1,319 @@
+package br.com.kinast.stremioturbo
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+import android.view.Surface
+import br.com.kinast.stremioturbo.OutputPolicy.Output
+import br.com.kinast.stremioturbo.PlayerProps.Command
+import dev.jdtech.mpv.MPVLib
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * mpv behind the UI, speaking the bridge's mpv vocabulary as the Windows app does
+ * (apps/windows/src/stremio_app/stremio_player/player.rs). What's Android's own: the output path
+ * ([OutputPolicy]: mediacodec_embed, or gpu-next with software decoding), chosen per file before
+ * the first frame; and embedded subtitles handed to the app's overlay as text.
+ *
+ * Every mpv call runs on one thread ("player"); mpv's callbacks only post to it.
+ */
+class Player(context: Context, private val events: Events) {
+    interface Events {
+        /** A bridge signal for the UI: name and argument. */
+        fun signal(name: String, arg: Any?)
+        /** The video's display size (after aspect ratio), for sizing the video view. */
+        fun videoSize(width: Int, height: Int)
+        /** The current subtitle line (mpv's sub-text/ass), empty when none. */
+        fun subtitle(ass: String)
+        /** A subtitle style property the overlay draws with (sub-scale, sub-pos, colours, bold). */
+        fun subtitleStyle(name: String, value: Any)
+        /** keepaspect / panscan changed: how the video fills the screen. */
+        fun fill(keepAspect: Boolean, panscan: Double)
+        /** Something is playing (a file loaded and not paused). */
+        fun playing(playing: Boolean)
+        /** Software decoding was chosen for this file, and why. */
+        fun softwareDecoding(reason: String)
+        /** The output in use: on the software path mpv draws subtitles itself (full ASS and PGS). */
+        fun output(software: Boolean)
+    }
+
+    private val thread = HandlerThread("player").apply { start() }
+    private val handler = Handler(thread.looper)
+    private val mpv = checkNotNull(MPVLib.create(context.applicationContext)) { "libmpv failed to load" }
+
+    private val observed = mutableSetOf<String>()   // observed in mpv (once per name)
+    private val forUi = mutableSetOf<String>()      // asked for by the UI
+    private val last = mutableMapOf<String, Any>()  // last value per observed name
+    private var surface: Surface? = null
+    private var output = Output.EMBED
+    private var videoId: Int? = null               // the video track the output was chosen for
+    private var deciding = false                    // between loadfile and the output decision
+    private var path: String? = null
+    private var paused = false
+    private var keepAspect = true
+    private var panscan = 0.0
+    private val ready = VideoReady()
+
+    init {
+        handler.post { setUp(context) }
+    }
+
+    private fun setUp(context: Context) {
+        val defaults = context.assets.open("player-defaults.json").bufferedReader().use { JSONObject(it.readText()) }
+        fun apply(group: String) {
+            val list = defaults.getJSONArray(group)
+            for (i in 0 until list.length()) list.getJSONObject(i).let { option(it.getString("name"), it.getString("value")) }
+        }
+        apply("init")
+        option("vo", "null") // until a surface exists (mpv-android's pattern)
+        option("force-window", "no")
+        option("hwdec", "mediacodec")
+        option("ao", "audiotrack")
+        option("sub-visibility", "yes")
+        apply("enforced")
+        mpv.addLogObserver(object : MPVLib.LogObserver {
+            override fun logMessage(prefix: String, level: Int, text: String) {
+                if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN) Log.w("mpv", "[$prefix] ${text.trim()}")
+                // mpv's only signal that the decoder refused the file: it then drops the video track.
+                if (prefix == "cplayer" && text.startsWith("Could not initialize video chain")) {
+                    handler.post { fallBack("video chain failed") }
+                }
+            }
+        })
+        mpv.requestLogMessages("warn")
+        mpv.init()
+        mpv.addObserver(object : MPVLib.EventObserver {
+            override fun eventProperty(property: String) { handler.post { changed(property, null) } }
+            override fun eventProperty(property: String, value: Long) { handler.post { changed(property, value) } }
+            override fun eventProperty(property: String, value: Double) { handler.post { changed(property, value) } }
+            override fun eventProperty(property: String, value: Boolean) { handler.post { changed(property, value) } }
+            override fun eventProperty(property: String, value: String) { handler.post { changed(property, value) } }
+            override fun event(eventId: Int) { handler.post { onEvent(eventId) } }
+            override fun endFile(reason: Int, error: Int) { handler.post { ended(reason, error) } }
+        })
+        // What the app itself follows: the video's size, subtitles and their style, play state.
+        listOf("video-params", "path", "pause", "keepaspect", "panscan", "sub-scale", "sub-pos",
+            "sub-color", "sub-border-color", "sub-back-color", "sub-bold").forEach { observe(it) }
+        mpv.observeProperty("sub-text/ass", PlayerProps.Format.STRING.mpv)
+    }
+
+    private fun option(name: String, value: String) {
+        val r = mpv.setOptionString(name, value)
+        if (r < 0) Log.w("Player", "option $name=$value: $r")
+    }
+
+    // -- From the UI (bridge) --
+
+    fun observeForUi(name: String) { handler.post {
+        if (PlayerProps.formats[name] == null) { Log.w("Player", "observe refused: $name"); return@post }
+        forUi += name
+        if (name in observed) last[name]?.let { emit(name, it) } else observe(name)
+    } }
+
+    fun setFromUi(name: String, value: Any?) { handler.post {
+        if (PlayerProps.formats[name] == null && name != "audio-spdif") { Log.w("Player", "set refused: $name"); return@post }
+        if (name in PlayerProps.appOwned) return@post // the app owns the output path
+        val v = PlayerProps.mpvValue(value) ?: return@post
+        mpv.setPropertyString(name, v)
+    } }
+
+    fun commandFromUi(args: List<String>) { handler.post {
+        when (val c = PlayerProps.parseCommand(args) ?: run { Log.w("Player", "command refused: $args"); return@post }) {
+            is Command.Load -> load(c.url, c.start)
+            Command.Stop -> {
+                signalReady(ready.begin(loadsFile = false), false)
+                deciding = false
+                mpv.command(arrayOf("stop"))
+            }
+            is Command.SubAdd -> mpv.command(arrayOf("sub-add", c.url, "auto", c.title, c.lang))
+            is Command.SubRemove -> mpv.command(arrayOf("sub-remove", c.id))
+        }
+    } }
+
+    fun pause() { handler.post { if (path != null) mpv.setPropertyBoolean("pause", true) } }
+
+    // -- The surface --
+
+    fun attach(surface: Surface) { handler.post {
+        this.surface = surface
+        mpv.attachSurface(surface)
+        mpv.setOptionString("force-window", "yes")
+        applyOutput()
+    } }
+
+    fun resize(width: Int, height: Int) { handler.post {
+        mpv.setPropertyString("android-surface-size", "${width}x$height")
+    } }
+
+    fun detach() {
+        // Synchronous: the surface must be released before surfaceDestroyed returns.
+        val done = java.util.concurrent.CountDownLatch(1)
+        handler.post {
+            surface = null
+            mpv.setPropertyString("vo", "null")
+            mpv.setOptionString("force-window", "no")
+            mpv.detachSurface()
+            done.countDown()
+        }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    fun release() { handler.post {
+        mpv.destroy()
+        thread.quitSafely()
+    } }
+
+    // -- Loading and the output decision --
+
+    private fun load(url: String, start: Double?) {
+        signalReady(ready.begin(loadsFile = true), false)
+        deciding = true
+        // vid=no: no video decoder opens until the output is chosen at FILE_LOADED; audio starts.
+        val opts = listOfNotNull("vid=no", start?.let { "start=+$it" }).joinToString(",")
+        mpv.command(arrayOf("loadfile", url, "replace", "-1", opts))
+    }
+
+    private fun decide() {
+        val tracks = mpv.getPropertyString("track-list")
+        if (BuildConfig.DEBUG) Log.d("Player", "track-list: $tracks")
+        val track = OutputPolicy.videoTrack(tracks)
+        videoId = track?.id
+        val decision = OutputPolicy.decide(track, decoders)
+        Log.i("Player", "output ${decision.output} for $track ${decision.reason ?: ""}")
+        output = decision.output
+        applyOutput()
+        deciding = false
+        mpv.setPropertyString("vid", "auto")
+        if (decision.output == Output.SOFTWARE) events.softwareDecoding(decision.reason ?: "")
+        if (track != null && decision.output == Output.EMBED) handler.postDelayed(::checkHardware, 3000)
+    }
+
+    private val decoders by lazy { OutputPolicy.DeviceDecoders() }
+
+    /** The hardware path still failed (the decoder refused the file): switch in place. */
+    private fun checkHardware() {
+        if (output != Output.EMBED || path == null || deciding) return
+        val hw = mpv.getPropertyString("hwdec-current")
+        val w = mpv.getPropertyInt("video-params/w")
+        if (w != null && hw != null && hw != "no") return
+        fallBack("hwdec=$hw, w=$w")
+    }
+
+    /**
+     * Switches to software decoding while playing. mpv drops the video track when the decoder
+     * can't start ("Could not initialize video chain"), so it's selected again, hidden from the UI.
+     */
+    private fun fallBack(why: String) {
+        if (output != Output.EMBED || path == null) return
+        Log.w("Player", "hardware path failed ($why): software decoding")
+        output = Output.SOFTWARE
+        deciding = true
+        applyOutput()
+        // vid stays "auto" after mpv dropped the track, so only an explicit id selects it again.
+        mpv.setPropertyString("vid", videoId?.toString() ?: "auto")
+        deciding = false
+        events.softwareDecoding("hardware decoder failed")
+    }
+
+    private fun applyOutput() {
+        when (output) {
+            Output.EMBED -> mpv.setPropertyString("hwdec", "mediacodec")
+            Output.SOFTWARE -> {
+                mpv.setPropertyString("hwdec", "no")
+                mpv.setOptionString("gpu-api", "vulkan")
+                mpv.setOptionString("gpu-context", "androidvk")
+                mpv.setOptionString("target-colorspace-hint", "yes")
+            }
+        }
+        if (surface != null) mpv.setPropertyString("vo", if (output == Output.EMBED) "mediacodec_embed" else "gpu-next")
+        events.output(output == Output.SOFTWARE)
+    }
+
+    // -- mpv's events --
+
+    private fun observe(name: String) {
+        val format = PlayerProps.formats[name] ?: return
+        if (observed.add(name)) mpv.observeProperty(name, format.mpv)
+    }
+
+    private fun changed(name: String, value: Any?) {
+        if (name == "sub-text/ass") return events.subtitle(value as? String ?: "")
+        if (value == null) return // unavailable (e.g. sid=no): Windows sends nothing either
+        last[name] = value
+        when (name) {
+            "video-params" -> (value as? String)?.let { videoParams(it) }
+            "path" -> { path = (value as String).ifEmpty { null }; playing() }
+            "pause" -> { paused = value as Boolean; playing() }
+            "keepaspect" -> { keepAspect = value as Boolean; events.fill(keepAspect, panscan) }
+            "panscan" -> { panscan = value as Double; events.fill(keepAspect, panscan) }
+            "sub-scale", "sub-pos", "sub-color", "sub-border-color", "sub-back-color", "sub-bold" -> events.subtitleStyle(name, value)
+        }
+        // While the output is being chosen, the UI doesn't see the transient vid=no.
+        if (deciding && (name == "vid" || name == "track-list")) return
+        if (name in forUi) emit(name, value)
+    }
+
+    private fun emit(name: String, value: Any) {
+        val data: Any = if (name in PlayerProps.json && value is String) runCatching {
+            if (value.trimStart().startsWith("[")) JSONArray(value) else JSONObject(value)
+        }.getOrDefault(value) else value
+        events.signal("mpv-prop-change", JSONObject().put("name", name).put("data", data))
+    }
+
+    private fun videoParams(json: String) {
+        val p = runCatching { JSONObject(json) }.getOrNull() ?: return
+        val w = p.optInt("dw", p.optInt("w"))
+        val h = p.optInt("dh", p.optInt("h"))
+        if (w > 0 && h > 0) events.videoSize(w, h)
+    }
+
+    private fun playing() = events.playing(path != null && !paused)
+
+    private fun onEvent(id: Int) {
+        when (id) {
+            MPVLib.MpvEvent.MPV_EVENT_START_FILE -> ready.startFile()
+            MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                ready.fileLoaded()
+                if (deciding) decide()
+            }
+            MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> ready.playbackRestarted()?.let { signalReady(it, true) }
+        }
+    }
+
+    private fun ended(reason: Int, error: Int) {
+        val name = PlayerProps.endReason(reason)
+        val arg = JSONObject().put("reason", name)
+        if (name == "error") arg.put("error", JSONObject().put("message", "Unknown error ($error)").put("critical", false))
+        events.signal("mpv-event-ended", arg)
+    }
+
+    private fun signalReady(loadId: Long, isReady: Boolean) =
+        events.signal("mpv-event-video-ready", JSONObject().put("loadId", loadId).put("ready", isReady))
+
+    /** mpv-event-video-ready bookkeeping, as player.rs's VideoReadyState. */
+    private class VideoReady {
+        private var next = 0L
+        private var current: Long? = null
+        private val pending = ArrayDeque<Long>()
+        private var active: Long? = null
+        private var loaded: Long? = null
+        private var sent: Long? = null
+
+        fun begin(loadsFile: Boolean): Long {
+            next++
+            current = next; loaded = null; sent = null
+            if (loadsFile) pending.addLast(next)
+            return next
+        }
+        fun startFile() { active = pending.removeFirstOrNull(); loaded = null }
+        fun fileLoaded() { if (active == current) loaded = active }
+        fun playbackRestarted(): Long? {
+            val id = current ?: return null
+            if (loaded != id || sent == id) return null
+            sent = id
+            return id
+        }
+    }
+}

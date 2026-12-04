@@ -17,6 +17,12 @@ INIT's properties carry the app's version, the engine's URL and its **capabiliti
 ## Player messages
 The player half speaks mpv's vocabulary, whatever the player: `mpv-observe-prop` (the app then sends `mpv-prop-change` on every change), `mpv-set-prop`, `mpv-command` (`loadfile`, `stop`), and `mpv-event-ended` when a file ends. An app with another player (Media3 on Android) translates these names.
 
+## Android notes
+- **The shim:** a document-start script (androidx.webkit) defines `chrome.webview` on the engine's origin (`http://127.0.0.1:11470`, which serves the UI at `/web/`) and on a development URL's origin only; messages travel over a `WebMessageListener`.
+- **Development mode:** started with the `webui-url` extra, the app loads that page and starts no engine (what `mise run test:contract android` uses, like Windows' `--development`).
+- **The app owns the output:** the UI's `vo` and `hwdec` (and `vf`, `audio-spdif`) are ignored. Each file starts with `vid=no`; at `FILE_LOADED` the app picks `mediacodec_embed` (hardware, HDR passthrough) or `gpu-next` with software decoding (Dolby Vision profile 5, a codec the device can't decode, or a decoder that fails to start), then selects the video. The UI never sees the transient `vid` / `track-list` changes.
+- **Subtitles:** on `mediacodec_embed` mpv can't draw on the frame, so the app draws the current text line (`sub-text/ass`) natively between the video and the UI, following `sub-scale`, `sub-pos`, the colours and `sub-bold`. On `gpu-next` mpv draws them itself.
+
 ## Required and optional
 Every entry in the schema is `required` or not. An app must implement every required method, signal, property and command. An optional method is tied to a capability or simply ignored by an app without the feature (the `discord-*` methods, for example).
 

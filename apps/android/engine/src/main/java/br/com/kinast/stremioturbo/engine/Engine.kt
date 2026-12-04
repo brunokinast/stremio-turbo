@@ -38,10 +38,12 @@ object Engine {
         return env
     }
 
+    /** Starts the engine once per process; [extra] adds app-specific environment (e.g. RIVULET_WEBUI_DIR). */
     @Synchronized
-    fun start(context: Context) {
+    fun start(context: Context, extra: Map<String, String> = emptyMap()) {
         if (thread?.isAlive == true) return
         val env = environment(context)
+        extra.forEach { (k, v) -> env.put(k, v) }
         val log = env.getString("RIVULET_LOG_FILE")
         thread = Thread({
             val code = nativeStart(log, env.toString())

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Stremio Turbo</string>
+    <string name="no_ui">This build has no UI. Build it with: mise run build:android</string>
+    <string name="engine_failed">The streaming engine didn\'t start. Restart the app; if it keeps happening, reinstall it.</string>
+    <string name="software_decoding">%1$s: software decoding, uses more battery</string>
 </resources>

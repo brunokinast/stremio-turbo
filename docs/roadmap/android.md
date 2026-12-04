@@ -52,19 +52,17 @@ deps/         torrent, go-utp
    - **Built:** the engine as `librivulet-engine.so` (`mise run build:engine-android`), the shared `apps/android/engine` module (JNI shim, `Engine.kt`), and the player lab (`apps/android/playerlab`, runner `research/lab/android/playerlab.mjs`).
    - **Measured:** mpv in four setups and Media3 on dv8, dv5, audio formats and 10-bit H.264, on the S25 and the emulator, plus the owner's visual check.
    - **Decided:** mpv `mediacodec_embed`, with gpu-next on software decoding as the fallback.
-3. **The Android app** (Sat 5 – Mon 7):
-   - **Engine:** `EngineService` (foreground) runs the engine `.so` through a JNI shim, with `engine-defaults.json`, app storage dirs and the bundled UI; it binds to 127.0.0.1.
-   - **UI:** `MainActivity` puts a transparent WebView over the player surface; a document-start shim defines `window.chrome.webview`.
-   - **Bridge and player:** a `Bridge` dispatcher implements the contract; one mpv (`io.github.makd:libmpv`) behind it.
-     - **Choose the output before the first frame:** probe the tracks, then `vo=mediacodec_embed` + `hwdec=mediacodec`, or `vo=gpu-next` + `hwdec=no` for DV profile 5 without a Dolby Vision decoder or a codec the hardware lacks. Also switch to gpu-next if the hardware decoder fails mid-play.
-     - **Size the SurfaceView to the video's aspect ratio** (`mediacodec_embed` fills the surface).
-     - **Embedded subtitles, text only for the trip** (SRT and the like, what WEB-DLs carry: the Peaky Blinders S06 release has 37 SRT tracks). mpv decodes them on the `mediacodec_embed` path and the app gets them on screen (how: step 3's plan). Add-on subtitles (OpenSubtitles) are unaffected: the UI draws them. Styled ASS and PGS come after the trip (item 10).
-     - **INIT capabilities:** `dolbyVisionProfile5` (from `MediaCodecList`).
-     - **A visible notice when the gpu-next fallback is used:** it costs about 27% battery an hour against about 5% (finding 47).
-   - **Known gap:** UPnP can't list interfaces on Android (netlink is blocked), so there's no port mapping on the phone.
-   - **OS chores:** fullscreen and landscape, the back button, keeping the screen on, audio focus, intents and MediaSession.
-   - **Check:** conformance passes on the emulator and the S25.
+3. 🟡 **The Android app** (built Fri 4; checked on the emulator, the S25 checks pending):
+   - **Built:** `MainActivity` (video `SurfaceView` sized to the video's aspect, native `SubtitleView`, transparent WebView, splash), `Bridge` (document-start `chrome.webview` shim), `Player` (one mpv, the Windows mapping, `player-defaults.json`), `OutputPolicy`, `WebAssets` (the UI unpacked for the engine's `/web/`), `mise run build:android`. The engine runs in the app's process (a foreground service comes with downloads, step 5).
+   - **Output before the first frame:** `loadfile` with `vid=no`, the decision at `FILE_LOADED`, then `vid` on. Before decoding, mpv's track-list has the codec, size, fps and Dolby Vision profile but no profile or bit depth, so the pre-decode check catches DV profile 5 and codecs or sizes the device lacks. A decoder that refuses the file (10-bit H.264, say) is caught by mpv's "Could not initialize video chain" and switched to gpu-next in about 0.2 s; a 3-second check backs it up.
+   - **Subtitles:** embedded text subtitles drawn natively on `mediacodec_embed` (mpv 0.41's sizes: 38 px font, 1.65 px outline, 34 px margin, at 720p), following the UI's size, position, colours and bold. On gpu-next mpv draws them itself, styled ASS and PGS included.
+   - **Chores:** fullscreen (immersive, landscape), back (fullscreen, then the UI's routes, then background; predictive-back callback on Android 13+), screen kept on while playing, audio focus and "becoming noisy" pause, pause when backgrounded, `magnet:` links (as `open-media`, like Windows) and `.torrent` files.
+   - **Checked on the emulator:** unit tests, conformance 15/15, the UI served by the engine, Torrentio and Cinemeta streams listed, the UI's player (embed and the fallback), subtitles with size and position, seek, pause by touch, fullscreen and rotation, background and return, back, a magnet link opened cold.
+   - **Pending, on the S25:** conformance; Peaky Blinders S06E01 through smart play (time to first frame, a `BT2020_PQ` layer, Portuguese subtitles, OpenSubtitles, audio track switch); a DV5 source taking gpu-next before the first frame; UI screenshots for step 4.
+   - **Moved:** the `dolbyVisionProfile5` INIT capability to step 4 (its only user is the ranking); MediaSession and background playback after the trip.
+   - **Known gaps:** UPnP can't list interfaces on Android (netlink is blocked), so there's no port mapping on the phone. A magnet link opens the torrent's detail page with "No metadata" (on Windows too): the engine's local add-on is off by default and doesn't describe torrents (item 11).
 4. **The UI on a phone** (Tue 8): every Turbo screen at S25 size, portrait and landscape; layout and touch fixes in `ui/`, keyed off capabilities only.
+   - **INIT capability `dolbyVisionProfile5`** (from `MediaCodecList`), moved from step 3.
    - **Ranking:** when `dolbyVisionProfile5` is false, the race and the source list prefer DV profile 8 or HDR10 releases over profile 5. Profile 5 still plays through the software fallback, at more heat.
 5. **Downloads and offline** (Tue 8): app-specific storage; user-initiated data transfer jobs with a progress notification; offline playback and resume in airplane mode.
 6. **Build and CI** (Wed 9):
@@ -86,5 +84,7 @@ deps/         torrent, go-utp
 **Fallback if late:** the app with mpv `mediacodec_embed` only (no gpu-next switch), installed Thursday.
 
 10. **After the trip: styled ASS and PGS subtitles on the `mediacodec_embed` path** (finding 47). ASS: mpv exposes the track's style header (`sub-ass-extradata`) and each full event (`sub-text/ass-full`), so libass can draw them faithfully on a transparent layer over the video. PGS (Blu-ray remuxes): images that upstream mpv doesn't export; either FongMi's mpv build (`android-osd-wid`, mpv draws every subtitle type on a second surface; test it in the lab first) or switch to the gpu-next renderer while a PGS track is on. Until then a styled ASS track shows as plain text, and a PGS track shows nothing.
+
+11. **After the trip: magnet links that play.** Opening a magnet (Windows or Android) creates the torrent but lands on a detail page with "No metadata": upstream's server describes `bt:` torrents through its local add-on, and the engine's `/local-addon` is off by default (`localAddonEnabled`) and only lists local files.
 
 **Out of scope:** casting, Android self-update, a Tauri wrapper, Linux and Mac.
