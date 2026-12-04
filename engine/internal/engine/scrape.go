@@ -8,17 +8,15 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/anacrolix/dht/v2/krpc"
+	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/tracker"
 	trHttp "github.com/anacrolix/torrent/tracker/http"
 	"github.com/anacrolix/torrent/types/infohash"
-	"golang.org/x/net/proxy"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
@@ -118,12 +116,23 @@ func (m *manager) scrapeTrackers() []string {
 	return getTrackers()
 }
 
-// trackerScrapeFunc builds the real tracker scraper. HTTP(S) trackers honour
-// RIVULET_BT_PROXY the same way announces do; UDP trackers go direct, as UDP
+// trackerHTTPOpts is how the scraper's HTTP tracker client connects.
+type trackerHTTPOpts = trHttp.NewClientOpts
+
+// trackerHTTPOf takes the torrent client's tracker route (set by
+// applyBTProxy): the one place that decides whether trackers go through a
+// proxy.
+func trackerHTTPOf(cc *torrent.ClientConfig) trackerHTTPOpts {
+	return trackerHTTPOpts{Proxy: cc.HTTPProxy, DialContext: cc.TrackerDialContext}
+}
+
+// trackerScrapeFunc builds the real tracker scraper. HTTP(S) trackers go
+// through the torrent client's own proxy settings (applyBTProxy), so scrapes
+// and announces always take the same route; UDP trackers go direct, as UDP
 // announces do.
 func (m *manager) trackerScrapeFunc() scrapeFunc {
 	disabled := m.cfg.DisableTrackers
-	httpOpts := scrapeHTTPOpts(m.cfg.BTProxy)
+	httpOpts := m.trackerHTTP
 	return func(ctx context.Context, trackerURL string, ihs []infohash.T) ([]scrapeCounts, error) {
 		if disabled {
 			return nil, fmt.Errorf("trackers disabled")
@@ -149,28 +158,6 @@ func (m *manager) trackerScrapeFunc() scrapeFunc {
 		}
 		return out, nil
 	}
-}
-
-// scrapeHTTPOpts mirrors applyBTProxy for the standalone tracker client.
-func scrapeHTTPOpts(proxyURL string) trHttp.NewClientOpts {
-	var opts trHttp.NewClientOpts
-	if proxyURL == "" {
-		return opts
-	}
-	u, err := url.Parse(proxyURL)
-	if err != nil {
-		return opts // applyBTProxy already rejected this at startup
-	}
-	opts.Proxy = http.ProxyURL(u)
-	scheme := strings.ToLower(u.Scheme)
-	if scheme == "socks5" || scheme == "socks5h" {
-		if d, err := proxy.FromURL(u, proxy.Direct); err == nil {
-			if cd, ok := d.(proxy.ContextDialer); ok {
-				opts.DialContext = cd.DialContext
-			}
-		}
-	}
-	return opts
 }
 
 // scrapeSources are the ways a scrape learns swarm sizes, plus where peer
@@ -244,7 +231,9 @@ func scrapeAll(ctx context.Context, reqs []types.ScrapeRequest, src scrapeSource
 			continue // duplicate request; filled from the same result below
 		}
 		order = append(order, ih)
-		if r, ok := cache.get(ih, now); ok {
+		// An open torrent's live numbers win over a cached answer: it is
+		// asked afresh, its live figures folded in first.
+		if r, ok := cache.get(ih, now); ok && !isLive(src.live, ih) {
 			agg.pending[ih] = &r
 			cached = append(cached, ih)
 			continue
@@ -308,6 +297,14 @@ func scrapeAll(ctx context.Context, reqs []types.ScrapeRequest, src scrapeSource
 		}
 	}
 	return results
+}
+
+func isLive(live liveSwarmFunc, ih string) bool {
+	if live == nil {
+		return false
+	}
+	_, _, ok := live(ih)
+	return ok
 }
 
 // runScrapes issues every (tracker, batch) request concurrently and folds each
@@ -397,6 +394,31 @@ func runDHTScrapes(ctx context.Context, ihs []string, agg *scrapeAgg, scrape dht
 			})
 		}(ih)
 	}
+}
+
+// requestTrackers is every tracker a request names, the same set mergeTrackers
+// announces to: its trackers, its "tracker:<url>" peerSearch sources and the
+// torrent JSON's announce lists, trimmed and deduplicated. A record keeps
+// these so a reload or a background fetch asks the same trackers.
+func requestTrackers(opts types.AddOptions) []string {
+	var out []string
+	add := func(u string) {
+		if u = strings.TrimSpace(u); u != "" {
+			out = appendUnique(out, u)
+		}
+	}
+	for _, u := range opts.Trackers {
+		add(u)
+	}
+	for _, src := range opts.Sources {
+		if u, ok := strings.CutPrefix(strings.TrimSpace(src), "tracker:"); ok {
+			add(u)
+		}
+	}
+	for _, u := range trackersFromTorrentJSON(opts.Torrent) {
+		add(u)
+	}
+	return out
 }
 
 // scrapeTrackerList merges a request's trackers (capped) with the engine's

@@ -253,7 +253,7 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 			return types.Download{}, types.ErrDiskFull
 		}
 	}
-	trackers := append(append([]string{}, opts.Trackers...), trackersFromSources(opts.Sources)...)
+	trackers := requestTrackers(opts)
 	m.dl.mu.Lock()
 	delete(m.dl.entries, downloadKey{ih, leftoverIdx})
 	en, ok := m.dl.entries[key]
@@ -329,17 +329,6 @@ func (m *manager) notePlayed(ih string, idx int) {
 		e.setHeld(idx, false)
 	}
 	m.startDownload(ih, idx)
-}
-
-// trackersFromSources keeps the tracker URLs of peerSearch sources ("tracker:<url>").
-func trackersFromSources(sources []string) []string {
-	var out []string
-	for _, s := range sources {
-		if u, ok := strings.CutPrefix(s, "tracker:"); ok && u != "" {
-			out = append(out, u)
-		}
-	}
-	return out
 }
 
 func mergeStrings(a, b []string) []string {

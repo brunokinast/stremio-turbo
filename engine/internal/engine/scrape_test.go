@@ -118,6 +118,37 @@ func TestScrapeAll_Cache(t *testing.T) {
 	}
 }
 
+// An open torrent is asked afresh: its live figures win over a cached answer
+// that may predate it.
+func TestScrapeAll_LiveSkipsCache(t *testing.T) {
+	const tr = "udp://a.example.com:1337/announce"
+	f := &fakeScrape{table: map[string]map[string]scrapeCounts{tr: {ihA: {seeders: 5}}}}
+	cache := &scrapeCache{}
+	now := time.Now()
+	reqs := []types.ScrapeRequest{{InfoHash: ihA, Trackers: []string{tr}}}
+	scrapeAll(context.Background(), reqs, scrapeSources{tracker: f.fn}, cache, now, nil)
+	live := func(string) (int, int, bool) { return 9, 2, true }
+	got := scrapeAll(context.Background(), reqs, scrapeSources{tracker: f.fn, live: live}, cache, now.Add(time.Minute), nil)
+	if n := len(f.calls[tr]); n != 2 {
+		t.Errorf("tracker called %d times; want 2 (open torrents skip the cache)", n)
+	}
+	if !got[0].Live || got[0].Seeders != 9 || got[0].Leechers != 2 {
+		t.Errorf("result = %+v", got[0])
+	}
+}
+
+func TestRequestTrackers(t *testing.T) {
+	got := requestTrackers(types.AddOptions{
+		Trackers: []string{" udp://a/announce ", ""},
+		Sources:  []string{"tracker:udp://a/announce", "tracker:http://b/announce", "dht:" + ihA},
+		Torrent:  []byte(`{"announce":"udp://c/announce","announce-list":[["http://b/announce"]]}`),
+	})
+	want := []string{"udp://a/announce", "http://b/announce", "udp://c/announce"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("requestTrackers = %v, want %v", got, want)
+	}
+}
+
 func TestScrapeAll_UnansweredNotCached(t *testing.T) {
 	const tr = "udp://down.example.com:1/announce"
 	f := &fakeScrape{fail: map[string]bool{tr: true}}

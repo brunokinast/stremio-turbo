@@ -227,6 +227,7 @@ type manager struct {
 	maxEngines  int      // active-engine cap; <=0 unlimited
 	client      *torrent.Client
 	cfg         types.Config
+	trackerHTTP trackerHTTPOpts
 	downLimiter *rate.Limiter // shared pointer in cc.DownloadRateLimiter; updated by SetLimitFn
 	upLimiter   *rate.Limiter // shared pointer in cc.UploadRateLimiter; updated by SetLimitFn
 
@@ -540,6 +541,7 @@ func New(cfg types.Config) (types.EngineManager, error) {
 	}
 
 	m := &manager{
+		trackerHTTP:                trackerHTTPOf(cc),
 		dials:                      dials,
 		trace:                      trace,
 		client:                     client,

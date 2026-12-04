@@ -75,7 +75,9 @@ func TestFetchMetainfo(t *testing.T) {
 	t.Cleanup(func() { _ = em.Close() })
 	m := em.(*manager)
 	// Two folders from an earlier run: one with a seeder, one with none.
-	dead := scanIhOld
+	// A made-up hash: a real one (scanIhOld is a public torrent's) can get
+	// metadata from the live DHT.
+	dead := "deadbeef00000000000000000000000000000001"
 	for _, dir := range []string{filepath.Join(cfg.CacheRoot, ih, "pack"), filepath.Join(cfg.CacheRoot, dead)} {
 		_ = os.MkdirAll(dir, 0o700)
 		if err := os.WriteFile(filepath.Join(dir, "Show.S01E01.mkv.part"), make([]byte, 2<<20), 0o600); err != nil {
