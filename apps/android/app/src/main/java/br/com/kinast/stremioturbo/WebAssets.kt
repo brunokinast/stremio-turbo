@@ -8,10 +8,15 @@ import java.io.IOException
 /**
  * The UI bundle (ui/build, packed as assets/web by the app's build) on disk, where the engine
  * serves it from (RIVULET_WEBUI_DIR), as the Windows installer's web/ folder. Re-extracted only
- * when its stamp (a hash of index.html) changed.
+ * when its stamp (a hash of every UI file) changed.
  */
 object WebAssets {
-    /** The folder holding the UI, or null when this APK was built without one. */
+    /**
+     * The folder holding the UI, or null when this APK was built without one. Synchronized: an
+     * activity relaunched while the first copy runs (measured on the S25 after an install) calls
+     * this again, and two copies sharing web.tmp left the UI without main.js.
+     */
+    @Synchronized
     fun extract(context: Context): File? {
         val assets = context.assets
         val stamp = try {

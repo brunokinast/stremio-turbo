@@ -31,8 +31,9 @@ android {
 
 /**
  * The shared files the app ships as assets: apps/contract/player-defaults.json and, when built,
- * the UI (ui/build without source maps) under web/, with web.stamp (a hash of its index.html,
- * whose script names are content-hashed) so the app re-extracts it only when it changed.
+ * the UI (ui/build without source maps) under web/, with web.stamp (a hash of every file shipped:
+ * the UI's script folder is named after the commit, not the content, so an uncommitted rebuild
+ * must still change it) so the app re-extracts it only when it changed.
  */
 abstract class SharedAssets : DefaultTask() {
     @get:InputFile abstract val playerDefaults: RegularFileProperty
@@ -55,10 +56,14 @@ abstract class SharedAssets : DefaultTask() {
             return
         }
         val web = out.resolve("web")
-        ui.walkTopDown().filter { it.isFile && it.extension != "map" }.forEach {
-            it.copyTo(web.resolve(it.relativeTo(ui).path))
+        val digest = MessageDigest.getInstance("SHA-256")
+        ui.walkTopDown().filter { it.isFile && it.extension != "map" }.sortedBy { it.relativeTo(ui).invariantSeparatorsPath }.forEach {
+            val path = it.relativeTo(ui).invariantSeparatorsPath
+            it.copyTo(web.resolve(path))
+            digest.update(path.toByteArray())
+            digest.update(it.readBytes())
         }
-        val hash = MessageDigest.getInstance("SHA-256").digest(index.readBytes()).joinToString("") { "%02x".format(it) }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
         out.resolve("web.stamp").writeText(hash) // beside web/: the asset packer drops dotfiles
     }
 }
