@@ -59,6 +59,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     private var videoSize = 0 to 0
     private var keepAspect = true
     private var panscan = 0.0
+    private var software = false // the output path (Player.output): mpv lays the picture out itself
     private var margins = VideoLayout.Margins()
     private var fullscreen = false
 
@@ -212,7 +213,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     override fun fill(keepAspect: Boolean, panscan: Double) { main.post { this.keepAspect = keepAspect; this.panscan = panscan; fit() } }
     override fun margins(margins: VideoLayout.Margins) { main.post { this.margins = margins; fit() } }
 
-    override fun output(software: Boolean) { main.post { subtitles.visibility = if (software) View.GONE else View.VISIBLE } }
+    override fun output(software: Boolean) { main.post { this.software = software; subtitles.visibility = if (software) View.GONE else View.VISIBLE; fit() } }
 
     /** The UI shows the notice (its toast, its text). */
     override fun softwareDecoding(reason: String, detail: String?) {
@@ -231,16 +232,24 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     }
 
     /** Sizes and places the video (and the subtitle layer over it): see [VideoLayout]. */
+    /**
+     * Lays the video out: on the embed path the view takes the picture's box (cropping to fill
+     * overflows the screen) and the subtitle layer its on-screen part; on the software path mpv
+     * scales, crops and draws subtitles itself, inside the margins' area.
+     */
     private fun fit() {
         val (w, h) = videoSize
         val box = VideoLayout.box(w, h, root.width, root.height, keepAspect, panscan, margins) ?: return
-        for (v in listOf(video, subtitles)) {
-            val lp = v.layoutParams as FrameLayout.LayoutParams
-            if (lp.width != box.width || lp.height != box.height || lp.leftMargin != box.left || lp.topMargin != box.top) {
-                v.layoutParams = FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.START).apply {
-                    leftMargin = box.left
-                    topMargin = box.top
-                }
+        place(video, if (software) VideoLayout.area(root.width, root.height, margins) else box)
+        place(subtitles, VideoLayout.visible(box, root.width, root.height))
+    }
+
+    private fun place(view: View, box: VideoLayout.Box) {
+        val lp = view.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != box.width || lp.height != box.height || lp.leftMargin != box.left || lp.topMargin != box.top) {
+            view.layoutParams = FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.START).apply {
+                leftMargin = box.left
+                topMargin = box.top
             }
         }
     }

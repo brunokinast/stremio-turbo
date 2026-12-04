@@ -3,7 +3,8 @@
 // Where the picture goes, worked out once for both the app (which lays the
 // video out inside mpv's video-margin-ratio-*) and the UI (which places the
 // add-on subtitles inside the picture). Fit keeps the picture inside the safe
-// area unless the camera area is used; Fill and Stretch use the whole screen.
+// area unless the camera area is used; Fill and Stretch use the whole screen. The rectangle is
+// the picture's on-screen part (where the add-on subtitles go).
 
 type Size = { width: number, height: number };
 type Insets = { top: number, right: number, bottom: number, left: number };
@@ -28,10 +29,15 @@ const videoRect = (picture: Size | null, view: Size, insets: Insets, useCameraAr
     const s = fit(area.width / picture.width, area.height / picture.height);
     const width = picture.width * s;
     const height = picture.height * s;
-    return {
-        rect: { left: area.left + (area.width - width) / 2, top: area.top + (area.height - height) / 2, width, height },
-        margins,
-    };
+    return { rect: onScreen({ left: area.left + (area.width - width) / 2, top: area.top + (area.height - height) / 2, width, height }, view), margins };
+};
+
+// The part of the picture on screen: Fill crops it past the edges, and the subtitles placed in
+// this rectangle must stay visible.
+const onScreen = (rect: Rect, view: Size): Rect => {
+    const left = Math.max(0, rect.left);
+    const top = Math.max(0, rect.top);
+    return { left, top, width: Math.min(view.width, rect.left + rect.width) - left, height: Math.min(view.height, rect.top + rect.height) - top };
 };
 
 export type { Size, Insets, Rect, Margins, VideoScale };

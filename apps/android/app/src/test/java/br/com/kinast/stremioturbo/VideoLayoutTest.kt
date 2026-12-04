@@ -40,4 +40,18 @@ class VideoLayoutTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, VideoLayout.orientation(true, 0, 0))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, VideoLayout.orientation(true, 1080, 1920))
     }
+
+    @Test fun subtitlesStayOnScreenWhenCropped() {
+        // 16:9 cropped to fill 2340×1080: the picture overflows top and bottom; subtitles use the screen part.
+        val box = VideoLayout.box(3840, 2160, 2340, 1080, true, 1.0, Margins())!!
+        assertEquals(Box(0, -118, 2340, 1316), box)
+        assertEquals(Box(0, 0, 2340, 1080), VideoLayout.visible(box, 2340, 1080))
+        val fit = Box(210, 0, 1920, 1080)
+        assertEquals(fit, VideoLayout.visible(fit, 2340, 1080))
+    }
+
+    @Test fun areaIsTheScreenMinusTheMargins() {
+        assertEquals(Box(103, 0, 2134, 1080), VideoLayout.area(2340, 1080, clear))
+        assertEquals(Box(0, 0, 2340, 1080), VideoLayout.area(2340, 1080, Margins(left = 0.6, right = 0.6)))
+    }
 }

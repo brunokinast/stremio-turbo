@@ -28,13 +28,15 @@ describe('videoRect', () => {
         });
     });
 
-    it('fills and stretches over the whole screen, camera or not', () => {
+    it('fills and stretches over the whole screen, camera or not; a cropped picture keeps its on-screen part', () => {
         const picture = { width: 3840, height: 1606 };
         expect(round(videoRect(picture, view, camera, false, 'cover'))).toEqual({
-            rect: { left: -43, top: 0, width: 918, height: 384 },
+            rect: { left: 0, top: 0, width: 832, height: 384 },
             margins: { left: 0, right: 0, top: 0, bottom: 0 },
         });
         expect(round(videoRect(picture, view, camera, false, 'fill')).rect).toEqual({ left: 0, top: 0, width: 832, height: 384 });
+        // 16:9 cropped to fill overflows top and bottom: the subtitles stay above the screen's bottom.
+        expect(round(videoRect({ width: 3840, height: 2160 }, view, camera, false, 'cover')).rect).toEqual({ left: 0, top: 0, width: 832, height: 384 });
     });
 
     it('has margins but no rectangle before the picture is known', () => {

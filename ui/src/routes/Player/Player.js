@@ -349,9 +349,15 @@ const Player = () => {
         setImmersed(false);
         seekByKeyboard(offset);
     }, [canSeek, seekByKeyboard]);
+    // A tap that hid the controls (phonePlayer) keeps them hidden even while paused or loading,
+    // until they show again.
+    const [tapHidden, setTapHidden] = React.useState(false);
+    React.useEffect(() => {
+        if (!immersed) setTapHidden(false);
+    }, [immersed]);
     const overlayHidden = React.useMemo(() => {
-        return keyboardSeekTime === null && immersed && !casting && video.state.paused !== null && !video.state.paused && !menusOpen && !controlBarMenuOpen;
-    }, [keyboardSeekTime, immersed, casting, video.state.paused, menusOpen, controlBarMenuOpen]);
+        return keyboardSeekTime === null && immersed && !casting && (tapHidden || (video.state.paused !== null && !video.state.paused)) && !menusOpen && !controlBarMenuOpen;
+    }, [keyboardSeekTime, immersed, tapHidden, casting, video.state.paused, menusOpen, controlBarMenuOpen]);
 
     // Touch (phonePlayer): a tap toggles the controls, double taps seek, a pinch fits or fills.
     const overlayHiddenRef = React.useRef(overlayHidden);
@@ -366,6 +372,7 @@ const Player = () => {
         } else {
             setImmersedDebounced.cancel();
             setImmersed(true);
+            setTapHidden(true);
         }
     }, [onShowControls]);
     // A double tap is a key press and release in one: seekBy moves the preview, release commits
