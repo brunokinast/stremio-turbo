@@ -48,3 +48,36 @@ A throwaway SSE server on 127.0.0.1 (`retry: 1000`, `id: <bootId>:<rev>`, a snap
 
 - **Decision:** the state feed is SSE, as planned. The client treats a new `bootId` or a rev gap as "take the snapshot", and keeps the 5 s `GET /state` poll for when `EventSource` errors persist.
 - **Not covered:** Android Doze and a frozen cached process over longer backgrounds. The reconnect path is the same as for a restart, so the feed recovers when the app returns.
+
+## Part 1: engine foundations
+
+No API removed; the UI saw no change except new fields.
+
+- **Registry writes off the start path.** One persister goroutine: add, remove and pause write at once; play time, name, size and layout are debounced by 2 s. The disk write happens outside `dl.mu`. A failed write shows as `DiskInfo.saveError`.
+- **One sampler.** It runs every 1 s while a recorded torrent is loaded, every 10 s otherwise. It computes the rate (over 5 s), completion, layout and size on disk. Views are read-only and carry `phase`, `progress`, `lastProgressAt` and `stalledSince`; `DiskInfo.low` holds the one low-disk rule.
+- **One intent table per file:** kept or held, with one `release` path.
+- **One scheduler.** The downloads tick, sampler, janitor and limit loop are named jobs with coalesced kicks, and never run twice at once.
+- **Metainfo fetch.** Three fetches run in parallel. Each gives up after 2 minutes with no peer connected, instead of after 2 minutes in total. `TestFetchMetainfo` had two separate flakes:
+  - the serial wall-clock jobs failed 2 of 6 runs; fixed by the idle deadline;
+  - the "dead" folder used a public torrent's hash, so the live DHT sometimes answered it (1 run in 20); fixed with a made-up hash.
+- **Hygiene:**
+  - `fsutil.WriteFileAtomic` for every persisted file;
+  - no lock is held across I/O any more (scrape updates go through a writer goroutine; `EnsureEngine` reads saved metainfo before locking);
+  - one `diag.Ring` and one diagnostics lifecycle hook (trace, dials, request log);
+  - our types are out of upstream's `types.go` (the diff went from ~670 lines to 57);
+  - `POST /lifecycle` (the old routes stay as aliases);
+  - typed errors with a `code`; `disk_full` (507) when a kept file won't fit.
+- **A failed data write** stops the torrent, as anacrolix's default does, and is now visible: its kept files are paused with `pauseReason: "disk"`, and `DiskInfo.writeError` is set until they are resumed. The UI notice for it lands with the Part 2 store.
+- **Swarm.**
+  - `requestTrackers` gives one tracker set per request, the same set announces use; records used to drop the torrent JSON's trackers.
+  - Scrapes take the torrent client's proxy route instead of re-deriving it.
+  - An open torrent skips the scrape cache, and its live figures come first.
+
+Dropped from the plan, with the reason:
+
+| Item | Why it was dropped |
+|---|---|
+| Delete `MapLookup` | Upstream's library mode and tests use it. |
+| `Downloader` folded into `EngineManager` | Upstream's optional-interface pattern keeps merges easy. |
+| Cache the unkept walk | A view measured 11–15 ms. |
+| Fold the API's `trackersFromSources` into ours | It is upstream code. Ours (`requestTrackers`) now covers the torrent JSON too. |
