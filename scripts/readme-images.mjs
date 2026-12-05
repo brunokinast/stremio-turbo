@@ -533,34 +533,46 @@ async function capture(args) {
             await leave();
         },
         async download() {
-            // The Downloads screen on mocked records (scripts/readme-fixtures/downloads.json):
-            // DevTools answers the page's /downloads calls, so the server is never asked or
-            // changed. Downloading rows advance at their rate, as on a real screen.
-            const fx = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'readme-fixtures', 'downloads.json'), 'utf8'));
+            // The Downloads screen on mocked records: DevTools answers the page's engine feed
+            // (/state/stream) with scripts/readme-fixtures/state.json (built from downloads.json
+            // by the engine's TestReadmeFixture, `mise run gen`), so the server is never asked or
+            // changed. Each answer is one snapshot; EventSource reconnects every second (the
+            // stream's retry), so downloading rows advance at their rate, as on a real screen.
+            const fx = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'readme-fixtures', 'state.json'), 'utf8'));
             const t0 = Date.now();
-            const records = () => fx.downloads.map((d) => {
-                if (d.state !== 'downloading') return d;
-                const done = Math.min(d.size - 1, d.bytesCompleted + d.rate * (Date.now() - t0) / 1000);
-                return { ...d, bytesCompleted: done, bytesOnDisk: done };
-            });
+            let rev = fx.rev;
+            const snapshot = () => {
+                const downloads = Object.fromEntries(Object.entries(fx.state.downloads).map(([key, d]) => {
+                    if (d.state !== 'downloading') return [key, d];
+                    const done = Math.min(d.size - 1, d.bytesCompleted + d.rate * (Date.now() - t0) / 1000);
+                    return [key, { ...d, bytesCompleted: done, bytesOnDisk: done, progress: done / d.size }];
+                }));
+                return { ...fx, rev: ++rev, state: { ...fx.state, downloads } };
+            };
             const answer = async ({ params }) => {
                 const u = new URL(params.request.url);
-                const body = params.request.method !== 'GET' ? {} : u.pathname === '/downloads' ? records() : u.pathname === '/downloads/disk' ? fx.disk : null;
-                if (body === null) return a.c.send('Fetch.continueRequest', { requestId: params.requestId });
+                if (u.pathname !== '/state/stream' && u.pathname !== '/state') return a.c.send('Fetch.continueRequest', { requestId: params.requestId });
+                const json = JSON.stringify(snapshot());
+                const stream = u.pathname === '/state/stream';
                 await a.c.send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200,
-                    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
-                    body: Buffer.from(JSON.stringify(body)).toString('base64') });
+                    responseHeaders: [{ name: 'Content-Type', value: stream ? 'text/event-stream' : 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+                    body: Buffer.from(stream ? `retry: 1000
+
+event: snapshot
+data: ${json}
+
+` : json).toString('base64') });
             };
             const listener = (m) => { if (m.method === 'Fetch.requestPaused') answer(m).catch(() => {}); };
             a.c.on(listener);
-            await a.c.send('Fetch.enable', { patterns: [{ urlPattern: 'http://127.0.0.1:11470/downloads*' }] });
+            await a.c.send('Fetch.enable', { patterns: [{ urlPattern: 'http://127.0.0.1:11470/state*' }] });
             const chip = (label) => `[...document.querySelectorAll('[class*="downloads"] [class*="chip"], [class*="downloads"] [tabindex]')].find((b) => b.innerText.trim().startsWith(${JSON.stringify(label)}) && b.getBoundingClientRect().width > 0 && b.innerText.trim().length < 30)`;
             const list = `[...document.querySelectorAll('[class*="downloads"] *')].find((e) => e.scrollHeight > e.clientHeight + 40 && getComputedStyle(e).overflowY === 'auto' && e.getBoundingClientRect().width > 0)`;
             try {
-                await a.evaluate(`location.hash = '#/'`);
+                // The feed already open isn't intercepted: a reload opens it again, mocked.
+                await a.evaluate(`location.hash = '#/downloads'; location.reload()`);
                 await sleep(1500);
-                await a.evaluate(`location.hash = '#/downloads'`);
-                await a.waitFor(`!!(${chip('Downloading')}) && !!(${list})`, 20);
+                await a.waitFor(`!!(${chip('Downloading')}) && !!(${list})`, 30);
                 // A smaller window still, filmed near 1:1, for bigger text; the mocked file names
                 // unblurred.
                 windowRect([1040, 700]);
@@ -584,6 +596,10 @@ async function capture(args) {
             } finally {
                 windowRect(WINDOW);
                 await a.c.send('Fetch.disable');
+                // Back to the engine's own feed.
+                await a.evaluate(`location.hash = '#/'; location.reload()`);
+                await sleep(3000);
+                await a.privacy();
             }
         },
     };

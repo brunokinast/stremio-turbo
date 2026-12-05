@@ -40,9 +40,12 @@ description = "bridge conformance in an app: test:contract windows|android (buil
 run = "node scripts/contract.mjs"
 
 [tasks.gen]
-description = "regenerate ui/src/engine/generated.ts from the engine's Go types"
+description = "regenerate what comes from the engine's Go types: ui/src/engine/generated.ts and the README's state fixture"
 dir = "engine"
-run = "go test -count=1 -run TestGeneratedTypesUpToDate ./internal/tsgen"
+run = [
+    "go test -count=1 -run TestGeneratedTypesUpToDate ./internal/tsgen",
+    "go test -count=1 -run TestReadmeFixture ./internal/api",
+]
 env = { UPDATE_GENERATED = "1" }
 
 [tasks.test]
