@@ -76,11 +76,9 @@ jobs:
           rust: 'true'
           media: 'true'
           pnpm: 'true'
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: 2026.11.12
-      - name: Inno Setup
-        run: choco install innosetup --version 6.7.1 --no-progress -y
+          innosetup: 'true'
       - name: Build
         shell: pwsh
         run: mise run build -Version ${{ inputs.version }} -NoSign

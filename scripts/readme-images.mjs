@@ -16,39 +16,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { appPage, cdp, evaluate as evaluateIn } from './cdp.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const DOCS = path.join(ROOT, 'docs', 'readme');
 const RAW = path.join(ROOT, 'out', 'readme');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- DevTools protocol --------------------------------------------------------------------------
-
-async function cdp(wsUrl) {
-    const ws = new WebSocket(wsUrl);
-    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-    let nextId = 0;
-    const pending = new Map();
-    const listeners = new Set();
-    ws.onmessage = (m) => {
-        const msg = JSON.parse(m.data);
-        if (msg.id && pending.has(msg.id)) {
-            const { resolve, reject } = pending.get(msg.id);
-            pending.delete(msg.id);
-            msg.error ? reject(new Error(`${msg.error.message}`)) : resolve(msg.result);
-        } else if (msg.method) {
-            for (const l of listeners) l(msg);
-        }
-    };
-    // A call that gets no answer in 30 s fails instead of hanging the run.
-    const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-        const id = ++nextId;
-        const timer = setTimeout(() => { pending.delete(id); reject(new Error(`DevTools ${method} got no answer in 30 s`)); }, 30000);
-        pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
-        ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-    return { send, on: (f) => listeners.add(f), close: () => ws.close() };
-}
+// ---- DevTools protocol: scripts/cdp.mjs -------------------------------------------------------
 
 // Headless Edge, its own throwaway profile, DevTools on a loopback port.
 async function edge() {
@@ -245,12 +220,9 @@ const FFMPEG = process.env.FFMPEG
     || path.join(process.env.LOCALAPPDATA, 'Programs', 'Stremio Turbo', 'ffmpeg.exe');
 
 async function app() {
-    const port = process.env.CDP_PORT || 9222;
-    const targets = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).catch(() => null);
-    const page = targets?.find((t) => t.type === 'page' && t.url.startsWith('http://127.0.0.1:11470/web/'));
-    if (!page) throw new Error(`no app page on DevTools port ${port}: start the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=${port}`);
+    const page = await appPage();
     const c = await cdp(page.webSocketDebuggerUrl);
-    const evaluate = async (expression) => (await c.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
+    const evaluate = (expression) => evaluateIn(c, expression);
     const privacy = () => evaluate(`(() => { let s = document.getElementById('readme-privacy'); if (!s) { s = document.createElement('style'); s.id = 'readme-privacy'; document.head.append(s); } s.textContent = ${JSON.stringify(PRIVACY_CSS)}; })()`);
     const waitFor = async (expr, secs = 60) => {
         for (let i = 0; i < secs * 4; i++) {

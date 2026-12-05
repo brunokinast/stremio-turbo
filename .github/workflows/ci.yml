@@ -6,7 +6,7 @@ name: CI
 on:
   push:
     branches: [main]
-    # Docs only: nothing to check. Keep equal to scripts/ci-passed.ps1's list.
+    # Docs only: nothing to check. scripts/ci-passed.ps1 reads this list.
     paths-ignore: ['docs/**', 'research/**', '**.md', 'scripts/readme-images.mjs']
   pull_request:
   workflow_dispatch: # checks everything
@@ -17,9 +17,6 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  MISE_VERSION: 2026.11.12
 
 jobs:
   changes:
@@ -83,9 +80,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: ${{ env.MISE_VERSION }}
           install_args: node pnpm
       - run: pwsh -NoProfile -File scripts/test.ps1 ui
 
@@ -104,9 +100,8 @@ jobs:
         with:
           go: ${{ matrix.module }}
           save: ${{ github.event_name == 'push' }}
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: ${{ env.MISE_VERSION }}
           install_args: go
       - run: pwsh -NoProfile -File scripts/test.ps1 ${{ matrix.module }}
 
@@ -122,9 +117,8 @@ jobs:
           rust: 'true'
           media: 'true'
           save: ${{ github.event_name == 'push' }}
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: ${{ env.MISE_VERSION }}
           install_args: rust node # the engine-process tests and the conformance runner run node
       - run: pwsh -NoProfile -File scripts/test.ps1 windows
       - name: Bridge conformance (apps/contract)
@@ -142,9 +136,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: ${{ env.MISE_VERSION }}
           install_args: java node pnpm go
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -194,11 +187,9 @@ jobs:
           rust: 'true'
           media: 'true'
           pnpm: 'true'
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: ./.github/actions/toolchain
         with:
-          version: ${{ env.MISE_VERSION }}
-      - name: Inno Setup
-        run: choco install innosetup --version 6.7.1 --no-progress -y
+          innosetup: 'true'
       - run: mise run build -NoSign
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

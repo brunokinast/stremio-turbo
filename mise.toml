@@ -2,6 +2,12 @@
 # Install mise once (winget install jdx.mise), activate it in your shell, then `mise install` here.
 # `mise tasks` lists the commands; CI runs the same ones (.github/workflows).
 
+# mise itself and Inno Setup (the Windows installer), read by CI's toolchain action too.
+min_version = "2026.11.12"
+
+[vars]
+innosetup = "6.7.1"
+
 [tools]
 node = "24.22.3"
 pnpm = "11.8.0"     # ui/package.json's packageManager

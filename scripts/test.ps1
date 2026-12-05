@@ -24,10 +24,25 @@ function Assert-Gofmt($dir) {
     if ($bad) { throw "gofmt -s: $dir has unformatted files:`n$($bad -join "`n")" }
 }
 
+# TypeScript: none of our folders may have a type error; upstream's (stremio-web's own, which
+# its build doesn't type-check) may not grow. Lower the ceiling when they go down.
+$UpstreamTypeErrors = 36
+$OurFolders = '^src/(smartPlay|engine|player|phonePlayer|routes/Downloads)/'
+function Assert-Types {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $errors = @(pnpm exec tsc --noEmit -p . | Where-Object { $_ -match 'error TS' })
+    $PSNativeCommandUseErrorActionPreference = $true
+    $ours = @($errors | Where-Object { $_.Replace('\', '/') -match $OurFolders })
+    if ($ours) { throw "type errors in our folders:`n$($ours -join "`n")" }
+    if ($errors.Count -gt $UpstreamTypeErrors) { throw "type errors grew to $($errors.Count) (ceiling $UpstreamTypeErrors):`n$($errors -join "`n")" }
+    Write-Host "tsc: $($errors.Count) upstream type errors (ceiling $UpstreamTypeErrors), none in our folders"
+}
+
 if ('ui' -in $Area) {
     In ui {
         pnpm install --frozen-lockfile
         pnpm run lint
+        Assert-Types
         pnpm test
         pnpm run build
     }

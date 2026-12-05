@@ -1,0 +1,35 @@
+# The pinned toolchains for a job, with the versions from mise.toml (the one versions file, on a PC
+# and in CI): mise at mise.toml's min_version installs the tools a job asks for, and Inno Setup at
+# [vars] innosetup when the job packages the installer.
+name: Toolchain
+description: 'mise (and optionally Inno Setup) at the versions mise.toml pins'
+
+inputs:
+  install_args:
+    description: The tools mise installs (empty for all of mise.toml's)
+    default: ''
+  innosetup:
+    description: Install Inno Setup (Windows jobs that package the installer)
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Versions (mise.toml)
+      id: versions
+      shell: pwsh
+      run: |
+        $toml = Get-Content mise.toml -Raw
+        $mise = [regex]::Match($toml, '(?m)^min_version\s*=\s*"([^"]+)"').Groups[1].Value
+        $inno = [regex]::Match($toml, '(?m)^innosetup\s*=\s*"([^"]+)"').Groups[1].Value
+        if (-not $mise -or -not $inno) { throw 'mise.toml must pin min_version and [vars] innosetup' }
+        "mise=$mise" >> $env:GITHUB_OUTPUT
+        "innosetup=$inno" >> $env:GITHUB_OUTPUT
+    - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      with:
+        version: ${{ steps.versions.outputs.mise }}
+        install_args: ${{ inputs.install_args }}
+    - name: Inno Setup
+      if: inputs.innosetup == 'true'
+      shell: pwsh
+      run: choco install innosetup --version ${{ steps.versions.outputs.innosetup }} --no-progress -y

@@ -14,6 +14,7 @@
 // for secs counted from the click, then leaves the player so playback stops. Prints a JSON log.
 import fs from 'node:fs';
 import path from 'node:path';
+import { appPage, cdp, evaluate as evaluateIn } from '../../../scripts/cdp.mjs';
 
 const [route, ident, secsArg, dwellArg] = process.argv.slice(2);
 if (!route || !ident) {
@@ -40,27 +41,10 @@ const locales = fs.readdirSync(trDir).filter((f) => f.endsWith('.json'))
 const unmuteLabels = new Set(locales.map((l) => l.PLAYER_UNMUTE).filter(Boolean));
 const volumeLabels = [...new Set([...unmuteLabels, ...locales.map((l) => l.PLAYER_MUTE).filter(Boolean)])];
 
-const targets = await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT || 9222}/json`)).json();
-const page = targets.find((t) => t.type === 'page' && (t.url.startsWith('http://127.0.0.1:8080') || t.url.startsWith('http://127.0.0.1:11470/web/')));
-if (!page) throw new Error('no web UI page on the DevTools port: ' + targets.map((t) => t.url).join(', '));
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-let nextId = 0;
-const pending = new Map();
-ws.onmessage = (m) => {
-    const msg = JSON.parse(m.data);
-    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-};
-const send = (method, params = {}) => new Promise((r) => {
-    const id = ++nextId;
-    pending.set(id, r);
-    ws.send(JSON.stringify({ id, method, params }));
-});
-const evaluate = async (expr) => {
-    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
-    if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
-    return r.result?.result?.value;
-};
+const page = await appPage(undefined, ['http://127.0.0.1:8080', 'http://127.0.0.1:11470/web/']);
+const c = await cdp(page.webSocketDebuggerUrl);
+const send = (method, params) => c.send(method, params);
+const evaluate = (expr) => evaluateIn(c, expr, { strict: true });
 // The mute button (found by its title: the icon's markup has no name) and its title, or null while the player is not up or the video state is not known yet
 // (the button is disabled then, and the shortcut does nothing).
 const muteTitle = () => evaluate(`(() => { const b = [...document.querySelectorAll('[class*="control-bar-button"]')]
@@ -150,7 +134,7 @@ while (!muted && Date.now() - tClick < 60000) {
 note(muted ? 'muted' : 'mute-failed');
 if (!muted) { // never play with sound: leave at once
     await evaluate(`history.back()`);
-    ws.close();
+    c.close();
     console.log(JSON.stringify({ route, ident, secs, clickedAt: tClick, muted, log }, null, 1));
     process.exit(1);
 }

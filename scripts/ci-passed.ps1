@@ -11,8 +11,19 @@ param([Parameter(Mandatory)] [string]$Sha)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-# The same paths as ci.yml's paths-ignore: keep the two lists equal.
-$ignored = '^docs/', '^research/', '\.md$', '^scripts/readme-images\.mjs$'
+# The paths CI ignores: ci.yml's paths-ignore (the one list), its globs as regexes
+# ('**' any path, '*' within a folder).
+function ConvertFrom-Glob([string]$glob) {
+    $parts = foreach ($piece in $glob -split '(\*\*|\*)') {
+        switch ($piece) { '**' { '.*' } '*' { '[^/]*' } default { [regex]::Escape($piece) } }
+    }
+    '^' + ($parts -join '') + '$'
+}
+$ciYml = Get-Content (Join-Path $PSScriptRoot '../.github/workflows/ci.yml') -Raw
+$globs = [regex]::Match($ciYml, 'paths-ignore:\s*\[([^\]]*)\]').Groups[1].Value -split ',' |
+    ForEach-Object { $_.Trim().Trim("'") } | Where-Object { $_ }
+if (-not $globs) { throw "can't read paths-ignore from ci.yml" }
+$ignored = $globs | ForEach-Object { ConvertFrom-Glob $_ }
 
 $runs = gh run list --workflow ci.yml --branch main --limit 100 --json headSha,status,conclusion | ConvertFrom-Json
 $own = @($runs | Where-Object headSha -eq $Sha)
