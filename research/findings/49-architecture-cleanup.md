@@ -103,3 +103,43 @@ Dropped from the plan, with the reason:
   - A download paused because the disk failed now says so, on its row and in a toast.
 - **Results.** The flow tests' choices and lifecycle calls are unchanged. The Downloads screen shows live data over SSE. Resume took 1.56 s and the quality row 1.61 s (medians of 6), unchanged.
 - **Deferred to Part 3:** `listDownloads` (now a read through the store) stays until next/nowWatch/manualDownload move into the engine; the name search for unnamed records, and the shared error-toast helper, go with the session toasts.
+
+## Part 3: the engine plays (sessions, the player, downloads)
+
+Smart play's decisions moved into `engine/internal/play`. The UI forwards core's inputs and renders what the engine publishes in the state feed. The work landed in 130dc57aa, 89bad13ee, 01873b582, 4799cc2d4 and ee1bf2559.
+
+- **Decisions in Go, checked against the TS tables.** The rules ported were release parsing, grouping and ranking, quality steps, health, decide, the season plan and the start hold.
+  - `vectors_test.go` replays every Part 0 decision vector.
+  - `TestRaceMatchesPickerFlows` replays the 12 picker flows.
+  - `TestJobsMatchDownloadFlows` replays the 5 download flows.
+  - The JSON tables stay frozen in `testdata/` now that the TS that wrote them is gone.
+- **One race** (`race.go`). It runs in-process on temporary records, with no lease or renew loop. It samples the engine's own per-torrent counter through one rate meter. Losers are deleted as each step is decided, and the rate memory is an engine file (`rates.json`).
+- **Page sessions** (`PUT/POST/DELETE /play/{id}`, published as `playback`).
+  - The page posts core's streams. The engine ranks them by its own scrapes, marks the copies on disk, races the likely quality in the background and answers Play.
+  - A handoff carries the URL, whether to hold, and whether to remember the quality.
+  - This replaced `session.ts`, the picker, `pickDecision`, `candidates`, `supply`, `health`, `rateMemory` and `useLiveSeeders`.
+- **Player sessions** (`PUT /play/{id}/player`).
+  - The player reports what it plays, where it is, and core's `nextVideo`.
+  - On a 10 s tick the engine names the record, marks it watched at 90%, fills the Next slot (asking the add-ons itself, `PUT /addons`) and publishes a swap when the file playing can't keep up.
+  - This replaced `nowWatch`, `namePlaying`, `watch`, `useSteadyPlayback` and the Next slot in `next.ts`. Core's `nextVideo` replaces our own episode order.
+- **Downloads** (`PUT /seasons/{id}`, `POST /jobs/{id}`, published as `seasons` and `jobs`). The season chooser's rows, episode and season races, keeping a chosen source, and retrying elsewhere all run in the engine. This replaced `manualDownload`, `seasonPlan`, `addonStreams` and `withDisk`.
+- **Intended behaviour changes:**
+  - a download race measures a source that is already kept (it was skipped, so a slower second copy got kept);
+  - the race view carries the health margin and each candidate's health, so the UI holds no copy of the rule;
+  - the old localStorage ahead memory (slow and cancelled marks) is not carried over.
+- **A bug found only in the real app.** Torrentio's Cloudflare answers 403 to Go's default User-Agent, so every engine-side add-on request failed. The season chooser was empty, and the Next slot from 4799cc2d4 never fetched. The engine now sends `User-Agent: StremioTurbo`. Every add-on path (Next slot, retry, season) was checked live after the fix. The unit tests faked the fetch, so they could not catch this.
+- **Size.** The five commits removed about 2,680 lines of UI TypeScript and added about 1,000, against about 6,200 added in `engine/internal` (tests included). `ui/src/smartPlay` is down to 31 files and about 2,100 lines.
+- **Timing** (installed app, Peaky Blinders S6E1 from disk, 4K HDR, muted):
+
+| Row | Part 0 baseline | After the page sessions (01873b582) |
+|---|---|---|
+| Quality row → first frame | 1.54 s | 1.54 / 1.54 / 1.59 s (3 runs after a warm-up) |
+| Resume → first frame | 1.47 s | 1.37 s (median of 6) |
+
+- **Checked live:**
+  - The Breaking Bad S1 chooser filled in about 3 s with 11 quality rows.
+  - A 360p episode job raced for 20 s, measured nothing and kept the best-seeded source.
+  - Playing S1E2 queued S1E3 in 4K (7.3 GB) about 75 s in.
+  - A player session ends when the player closes. Sessions left by a page reload expire after 2 min.
+  - Every test download was deleted afterwards.
+- **Not covered yet.** The swap's real-swarm check, and the toasts as seen on screen, belong to Part 5's conformance with a slow clip.
