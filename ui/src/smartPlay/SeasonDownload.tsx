@@ -11,25 +11,22 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
-import { useProfile } from 'stremio/common';
 import Button from 'stremio/components/Button';
 import ModalDialog from 'stremio/components/ModalDialog';
-import { groupByQuality, rankTiers, WEAK_SEEDERS } from './groupByQuality';
-import type { Tier } from './groupByQuality';
-import useLiveSeeders from './useLiveSeeders';
+import { endSeason, newId, putSeason, startJob, useJobs, useSeasonView } from 'stremio/engine';
+import type { DownloadJob, SeasonRequest, SeasonRow } from 'stremio/engine';
+import { WEAK_SEEDERS } from './tiers';
 import { isComplete, useDownloads } from './downloads';
-import { withDisk } from './withDisk';
-import { fetchStreams } from './addonStreams';
 import { getQuality } from './qualityMemory';
-import { seasonRows, stepDowns } from './seasonPlan';
-import type { EpisodeOffer, SeasonRow } from './seasonPlan';
-import { startDownload, useManualDownloads } from './manualDownload';
-import type { Job, Show } from './manualDownload';
 import styles from './SeasonDownload.less';
-import { gb } from './format';
+import { gb, stepDowns } from './format';
 
 // Free space kept spare after a download.
 const SPARE = 10e9;
+// The chooser's session stays alive while it's open.
+const KEEPALIVE = 60000;
+
+type Show = { id: string, type: string, name: string, poster: string | null };
 
 type Props = {
     show: Show,
@@ -38,55 +35,46 @@ type Props = {
     videos: Video[],
 };
 
-// The release name a source card shows first (Torrentio: the torrent title).
-const releaseOf = (description: string | undefined) => (description ?? '').split('\n')[0];
-
-// Each episode's sources from the add-ons, fetched once per opening.
-const useSeasonTiers = (open: boolean, show: Show, videos: Video[]) => {
-    const profile = useProfile();
-    const [tiers, setTiers] = useState<Map<string, Tier[]>>(() => new Map());
-    const [pending, setPending] = useState(0);
-    const key = `${show.id}:${videos.map(({ id }) => id).join(',')}`;
+// The engine's chooser for the season while the dialog is open: every
+// aired episode's sources from the add-ons and their live seeders, planned
+// into a row per quality.
+const useSeasonChooser = (open: boolean, show: Show, season: number, videos: Video[]) => {
+    const key = `${show.id}:${season}:${videos.map(({ id }) => id).join(',')}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const id = useMemo(() => open ? newId('s') : null, [open, key]);
+    const request = useMemo((): SeasonRequest => ({
+        show: { metaId: show.id, type: show.type, name: show.name, poster: show.poster ?? undefined },
+        season,
+        videos: videos.map((video) => ({ id: video.id, season: video.season ?? season, episode: video.episode ?? 0, title: video.title || undefined, unaired: video.upcoming })),
+        // key stands for show, season and videos.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [key]);
     useEffect(() => {
-        if (!open) {
+        if (id === null) {
             return;
         }
-        let active = true;
-        const aired = videos.filter((video) => !video.upcoming);
-        setTiers(new Map());
-        setPending(aired.length);
-        aired.forEach((video) => {
-            fetchStreams(profile.addons, show.type, video.id)
-                .then((groups) => {
-                    if (active) {
-                        setTiers((previous) => new Map(previous).set(video.id, groupByQuality(groups, null)));
-                    }
-                })
-                .finally(() => {
-                    if (active) {
-                        setPending((count) => count - 1);
-                    }
-                });
-        });
+        const send = () => putSeason(id, request).catch(() => undefined);
+        send();
+        const keepalive = setInterval(send, KEEPALIVE);
         return () => {
-            active = false;
+            clearInterval(keepalive);
+            endSeason(id).catch(() => undefined);
         };
-        // key stands for show and videos.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, key]);
-    return { tiers, loading: pending > 0, total: videos.filter((video) => !video.upcoming).length, loaded: tiers.size };
+    }, [id, request]);
+    return { id, view: useSeasonView(id) };
 };
 
 const SeasonDownload = ({ show, season, videos }: Props) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
-    const { downloads: records, disk, baseUrl } = useDownloads();
-    const jobs = useManualDownloads();
-    const { tiers: fetched, loading, total, loaded } = useSeasonTiers(open, show, videos);
-    const allTiers = useMemo(() => Array.from(fetched.values()).flat(), [fetched]);
-    const { live, settled } = useLiveSeeders(allTiers, open ? baseUrl : null);
+    const { downloads: records, disk } = useDownloads();
+    const jobs = useJobs();
+    const { id: chooser, view } = useSeasonChooser(open, show, season, videos);
     const remembered = getQuality(show.id);
+    const rows = view?.rows ?? [];
+    const loading = view === null || view.loaded < view.total;
+    const settled = view?.settled ?? false;
 
     // The season's records, by episode.
     const seasonRecords = useMemo(() => {
@@ -94,22 +82,12 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
         return (records ?? []).filter((d) => d.kind === 'kept' && d.meta?.metaId === show.id && d.meta?.videoId !== undefined && ids.has(d.meta.videoId));
     }, [records, videos, show.id]);
 
-    const offers = useMemo((): EpisodeOffer[] => videos.map((video) => ({
-        videoId: video.id,
-        season: video.season ?? season,
-        episode: video.episode ?? 0,
-        title: video.title ?? null,
-        unaired: video.upcoming,
-        downloading: seasonRecords.some((d) => d.meta?.videoId === video.id && !isComplete(d)),
-        onDisk: seasonRecords.some((d) => d.meta?.videoId === video.id && isComplete(d)),
-        tiers: withDisk(rankTiers(fetched.get(video.id) ?? [], live), records, video.id),
-    })), [videos, season, seasonRecords, fetched, live, records]);
-
-    const allRows = useMemo(() => seasonRows(offers), [offers]);
-    // Qualities with nothing left to fetch aren't offered.
-    const rows = useMemo(() => allRows.filter((row) => row.episodes.length > 0), [allRows]);
-    const seasonJob = jobs.find((job) => job.kind === 'season' && job.metaId === show.id && job.season === season && job.state === 'racing') ?? null;
-    const lastJob = jobs.filter((job) => job.kind === 'season' && job.metaId === show.id && job.season === season).pop() ?? null;
+    // This season's jobs, oldest first (ids start with their time).
+    const seasonJobs = useMemo(() => Object.values(jobs ?? {})
+        .filter((job) => job.kind === 'season' && job.metaId === show.id && job.season === season)
+        .sort((a, b) => a.id.localeCompare(b.id)), [jobs, show.id, season]);
+    const seasonJob = seasonJobs.find((job) => job.state === 'racing') ?? null;
+    const lastJob = seasonJobs[seasonJobs.length - 1] ?? null;
 
     // The button's status: racing, then progress over the season's records.
     const aired = videos.filter((video) => !video.upcoming).length;
@@ -139,11 +117,11 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     }, []);
 
     const download = useCallback((row: SeasonRow) => {
-        if (baseUrl !== null && row.episodes.length > 0) {
-            startDownload(baseUrl, show, 'season', row.key, row.label, row.episodes);
+        if (chooser !== null && row.episodes.length > 0) {
+            startJob(newId('j'), { kind: 'season', season: chooser, tier: row.key }).catch(() => undefined);
             setExpanded(row.key);
         }
-    }, [baseUrl, show]);
+    }, [chooser]);
 
     const renderSeeders = (seeders: number | null) => (
         <span className={styles['seeders']}>
@@ -152,19 +130,19 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
         </span>
     );
 
-    const renderBreakdown = (row: SeasonRow, job: Job | null) => (
+    const renderBreakdown = (row: SeasonRow, job: DownloadJob | null) => (
         <div className={styles['breakdown']}>
             {
                 row.episodes.map((planned) => {
-                    const ep = job?.episodes.find((e) => e.planned.videoId === planned.videoId) ?? null;
-                    const shown = ep?.winner ?? planned.sources[0] ?? null;
-                    const best = ep !== null ? Math.max(0, ...planned.sources.map((s) => ep.rates[s.infoHash] ?? 0)) : 0;
+                    const ep = job?.episodes.find((e) => e.videoId === planned.videoId) ?? null;
+                    const shown = ep?.winner ?? planned.source;
+                    const best = ep?.rate ?? 0;
                     return (
                         <div key={planned.videoId} className={classNames(styles['episode'], { [styles['stepped']]: planned.stepped })}>
                             <span className={styles['episode-number']}>{`E${planned.episode}`}</span>
-                            <span className={styles['release']} title={releaseOf(shown?.stream.description)}>
+                            <span className={styles['release']} title={shown?.release}>
                                 {planned.stepped ? <span className={styles['episode-quality']}>{planned.label}</span> : null}
-                                {releaseOf(shown?.stream.description)}
+                                {shown?.release}
                             </span>
                             <span className={styles['episode-size']}>{shown?.size !== null && shown?.size !== undefined ? `${gb(shown.size)} GB` : '–'}</span>
                             <span className={styles['episode-state']}>
@@ -192,9 +170,9 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     );
 
     const renderRow = (row: SeasonRow) => {
-        const job = lastJob !== null && lastJob.tierKey === row.key ? lastJob : null;
+        const job = lastJob !== null && lastJob.tier === row.key ? lastJob : null;
         const fits = disk === null || row.bytes + SPARE <= disk.free;
-        const downs = stepDowns(row);
+        const downs = stepDowns(row.episodes);
         const busy = seasonJob !== null;
         return (
             <div key={row.key} className={styles['row']}>
@@ -237,7 +215,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
         );
     };
 
-    const skipped = allRows[0]?.skipped ?? { onDisk: offers.filter((o) => o.onDisk === true || o.tiers.some((tier) => tier.disk !== null)).length, downloading: 0, unaired: videos.filter((v) => v.upcoming).length };
+    const skipped = view?.skipped ?? { onDisk: 0, downloading: 0, unaired: 0 };
     const footer = [
         skipped.onDisk > 0 ? t('SMART_PLAY_SEASON_SKIP_ON_DISK', { count: skipped.onDisk }) : null,
         skipped.downloading > 0 ? t('SMART_PLAY_SEASON_SKIP_DOWNLOADING', { count: skipped.downloading }) : null,
@@ -249,7 +227,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
         <React.Fragment>
             {
                 loading ?
-                    <div className={styles['loading']}>{t('SMART_PLAY_SEASON_LOADING', { loaded, total })}</div>
+                    <div className={styles['loading']}>{t('SMART_PLAY_SEASON_LOADING', { loaded: view?.loaded ?? 0, total: view?.total ?? aired })}</div>
                     :
                     rows.length === 0 ?
                         <div className={styles['nothing']}>{t('SMART_PLAY_SEASON_NOTHING')}</div>

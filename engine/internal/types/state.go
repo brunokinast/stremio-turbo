@@ -19,6 +19,10 @@ type EngineState struct {
 	Incoming *IncomingStats `json:"incoming"`
 	// Playback is smart play's sessions, by id (null without records).
 	Playback map[string]PlaySession `json:"playback"`
+	// Seasons is the open season choosers, by id.
+	Seasons map[string]SeasonView `json:"seasons"`
+	// Jobs is the download jobs running or recently ended, by id.
+	Jobs map[string]DownloadJob `json:"jobs"`
 }
 
 // StateSnapshot is the whole document at a revision. BootID changes when the

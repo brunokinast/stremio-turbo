@@ -47,6 +47,8 @@ type CandidateView = {
     ratio: number | null,
     // measured now, not remembered
     live: boolean,
+    // its rate covers Margin times its need
+    healthy: boolean,
 };
 
 type DeepLinks = {
@@ -119,6 +121,23 @@ type Download = {
     first?: boolean,
 };
 
+// DownloadJob is a job as published (kept a while after it ends, for its
+// toast).
+type DownloadJob = {
+    id: string,
+    kind: JobKind,
+    metaId: string,
+    season: number,
+    tier: string,
+    quality: string,
+    // racing or done
+    state: JobState,
+    // the winners' sizes
+    bytes: number,
+    episodes: JobEpisode[],
+    error?: string,
+};
+
 // DownloadKind is what a record is kept for.
 type DownloadKind = 'kept' | 'temporary' | 'unkept';
 
@@ -181,6 +200,10 @@ type EngineState = {
     incoming: IncomingStats | null,
     // Playback is smart play's sessions, by id (null without records).
     playback: Record<string, PlaySession> | null,
+    // Seasons is the open season choosers, by id.
+    seasons: Record<string, SeasonView> | null,
+    // Jobs is the download jobs running or recently ended, by id.
+    jobs: Record<string, DownloadJob> | null,
 };
 
 // Episode is a video of a series, as a client names it.
@@ -189,6 +212,12 @@ type Episode = {
     season?: number,
     episode?: number,
     title?: string,
+};
+
+// FileRef names a torrent's file.
+type FileRef = {
+    infoHash: string,
+    fileIdx: number,
 };
 
 // IncomingStats is GET /network-info's `incoming`: accepted incoming peer
@@ -205,11 +234,84 @@ type IncomingStats = {
     unreachable: boolean,
 };
 
+// JobEpisode is an episode of a job.
+type JobEpisode = {
+    videoId: string,
+    season: number,
+    episode: number,
+    label: string,
+    stepped: boolean,
+    // racing, queued or failed
+    state: JobState,
+    // its sources' best measured rate (bytes/s)
+    rate: number | null,
+    // the kept source
+    winner: JobSource | null,
+};
+
+// JobKind is what a download job does.
+type JobKind = 'episode' | 'season' | 'keep' | 'retry';
+
+// JobRequest starts a download job (POST /jobs/{id}).
+type JobRequest = {
+    kind: JobKind,
+    // The quality row clicked (episode, keep, season).
+    tier?: string,
+    // episode, keep: the episode page's session (its sources).
+    page?: string,
+    // season: the chooser's session.
+    season?: string,
+    // keep: the chosen source; retry: the stalled record.
+    file?: FileRef,
+};
+
+// JobShow is the show a download is for (its records' meta).
+type JobShow = {
+    metaId: string,
+    type: string,
+    name?: string,
+    poster?: string,
+};
+
+// JobSource is a source as the download views show it.
+type JobSource = {
+    infoHash: string,
+    fileIdx: number,
+    // the description's first line
+    release: string,
+    size: number | null,
+    seeders: number | null,
+};
+
+// JobState is a job's or an episode's state.
+type JobState = 'racing' | 'done' | 'queued' | 'failed';
+
+// JobVideo is one of a season's episodes.
+type JobVideo = {
+    id: string,
+    season: number,
+    episode: number,
+    title?: string,
+    unaired?: boolean,
+};
+
 // PatchOp is one JSON Patch operation: add, remove or replace.
 type PatchOp = {
     op: string,
     path: string,
     value?: unknown,
+};
+
+// PlannedView is an episode in a season row: the quality it takes and its
+// best-seeded source.
+type PlannedView = {
+    videoId: string,
+    season: number,
+    episode: number,
+    label: string,
+    // below the row's quality
+    stepped: boolean,
+    source: JobSource | null,
 };
 
 type PlayAction = 'play' | 'leader' | 'cancel' | 'opened';
@@ -349,6 +451,8 @@ type RaceView = {
     candidates: CandidateView[],
     // a candidate's id
     leader?: string,
+    // A candidate is healthy at Margin times its need (the race bar's tick).
+    margin: number,
 };
 
 // RankedSource is a source with what the engine knows of it.
@@ -391,6 +495,47 @@ type ScrapeResult = {
     trackers: number,
     dht?: boolean,
     live?: boolean,
+};
+
+// SeasonRequest opens a season's chooser (PUT /seasons/{id}): the engine
+// asks the add-ons for every aired episode's streams and plans a row per
+// quality.
+type SeasonRequest = {
+    show: JobShow,
+    season: number,
+    videos: JobVideo[] | null,
+};
+
+// SeasonRow is one quality of a season's chooser.
+type SeasonRow = {
+    key: string,
+    label: string,
+    episodes: PlannedView[],
+    // each episode's best-seeded source
+    bytes: number,
+    // the weakest episode's best live seeders
+    weakest: number | null,
+};
+
+// SeasonSkipped counts the episodes a season download leaves out.
+type SeasonSkipped = {
+    onDisk: number,
+    downloading: number,
+    unaired: number,
+};
+
+// SeasonView is a season chooser as published.
+type SeasonView = {
+    id: string,
+    metaId: string,
+    season: number,
+    // episodes whose add-ons answered
+    loaded: number,
+    // aired episodes
+    total: number,
+    settled: boolean,
+    rows: SeasonRow[],
+    skipped: SeasonSkipped,
 };
 
 // StatePatch takes the document from Rev-1 to Rev (RFC 6902 operations).
@@ -462,4 +607,4 @@ type SwapCommand = {
     fileIdx: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, IncomingStats, PatchOp, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand };
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand };

@@ -149,6 +149,8 @@ type RaceView struct {
 	Steps      []StepView      `json:"steps" ts:"StepView[]"`
 	Candidates []CandidateView `json:"candidates" ts:"CandidateView[]"`
 	Leader     string          `json:"leader,omitempty"` // a candidate's id
+	// A candidate is healthy at Margin times its need (the race bar's tick).
+	Margin float64 `json:"margin"`
 }
 
 type StepView struct {
@@ -169,7 +171,8 @@ type CandidateView struct {
 	Need     *float64 `json:"need"`
 	Rate     *float64 `json:"rate"`
 	Ratio    *float64 `json:"ratio"`
-	Live     bool     `json:"live"` // measured now, not remembered
+	Live     bool     `json:"live"`    // measured now, not remembered
+	Healthy  bool     `json:"healthy"` // its rate covers Margin times its need
 }
 
 // PlayResult is the source a session plays.
@@ -306,4 +309,146 @@ func (r *AddonResource) UnmarshalJSON(b []byte) error {
 // AddonsRequest is PUT /addons: the profile's add-ons.
 type AddonsRequest struct {
 	Addons []Addon `json:"addons"`
+}
+
+// ---- downloads: the season chooser and download jobs ----
+
+// JobShow is the show a download is for (its records' meta).
+type JobShow struct {
+	MetaID string `json:"metaId"`
+	Type   string `json:"type"`
+	Name   string `json:"name,omitempty"`
+	Poster string `json:"poster,omitempty"`
+}
+
+// JobVideo is one of a season's episodes.
+type JobVideo struct {
+	ID      string `json:"id"`
+	Season  int    `json:"season"`
+	Episode int    `json:"episode"`
+	Title   string `json:"title,omitempty"`
+	Unaired bool   `json:"unaired,omitempty"`
+}
+
+// SeasonRequest opens a season's chooser (PUT /seasons/{id}): the engine
+// asks the add-ons for every aired episode's streams and plans a row per
+// quality.
+type SeasonRequest struct {
+	Show   JobShow    `json:"show"`
+	Season int        `json:"season"`
+	Videos []JobVideo `json:"videos"`
+}
+
+// JobSource is a source as the download views show it.
+type JobSource struct {
+	InfoHash string   `json:"infoHash"`
+	FileIdx  int      `json:"fileIdx"`
+	Release  string   `json:"release"` // the description's first line
+	Size     *float64 `json:"size"`
+	Seeders  *int     `json:"seeders"`
+}
+
+// PlannedView is an episode in a season row: the quality it takes and its
+// best-seeded source.
+type PlannedView struct {
+	VideoID string     `json:"videoId"`
+	Season  int        `json:"season"`
+	Episode int        `json:"episode"`
+	Label   string     `json:"label"`
+	Stepped bool       `json:"stepped"` // below the row's quality
+	Source  *JobSource `json:"source"`
+}
+
+// SeasonSkipped counts the episodes a season download leaves out.
+type SeasonSkipped struct {
+	OnDisk      int `json:"onDisk"`
+	Downloading int `json:"downloading"`
+	Unaired     int `json:"unaired"`
+}
+
+// SeasonRow is one quality of a season's chooser.
+type SeasonRow struct {
+	Key      string        `json:"key"`
+	Label    string        `json:"label"`
+	Episodes []PlannedView `json:"episodes" ts:"PlannedView[]"`
+	Bytes    float64       `json:"bytes"`   // each episode's best-seeded source
+	Weakest  *int          `json:"weakest"` // the weakest episode's best live seeders
+}
+
+// SeasonView is a season chooser as published.
+type SeasonView struct {
+	ID      string        `json:"id"`
+	MetaID  string        `json:"metaId"`
+	Season  int           `json:"season"`
+	Loaded  int           `json:"loaded"` // episodes whose add-ons answered
+	Total   int           `json:"total"`  // aired episodes
+	Settled bool          `json:"settled"`
+	Rows    []SeasonRow   `json:"rows" ts:"SeasonRow[]"`
+	Skipped SeasonSkipped `json:"skipped"`
+}
+
+// JobKind is what a download job does.
+type JobKind string
+
+const (
+	JobKindEpisode JobKind = "episode" // race a quality's sources, keep the fastest
+	JobKindSeason  JobKind = "season"  // the same for every episode of a season row
+	JobKindKeep    JobKind = "keep"    // keep a chosen source, no race
+	JobKindRetry   JobKind = "retry"   // replace a stalled kept file by another source
+)
+
+// FileRef names a torrent's file.
+type FileRef struct {
+	InfoHash string `json:"infoHash"`
+	FileIdx  int    `json:"fileIdx"`
+}
+
+// JobRequest starts a download job (POST /jobs/{id}).
+type JobRequest struct {
+	Kind JobKind `json:"kind"`
+	// The quality row clicked (episode, keep, season).
+	Tier string `json:"tier,omitempty"`
+	// episode, keep: the episode page's session (its sources).
+	Page string `json:"page,omitempty"`
+	// season: the chooser's session.
+	Season string `json:"season,omitempty"`
+	// keep: the chosen source; retry: the stalled record.
+	File *FileRef `json:"file,omitempty"`
+}
+
+// JobState is a job's or an episode's state.
+type JobState string
+
+const (
+	JobRacing JobState = "racing"
+	JobDone   JobState = "done"
+	JobQueued JobState = "queued"
+	JobFailed JobState = "failed"
+)
+
+// JobEpisode is an episode of a job.
+type JobEpisode struct {
+	VideoID string     `json:"videoId"`
+	Season  int        `json:"season"`
+	Episode int        `json:"episode"`
+	Label   string     `json:"label"`
+	Stepped bool       `json:"stepped"`
+	State   JobState   `json:"state"`  // racing, queued or failed
+	Rate    *float64   `json:"rate"`   // its sources' best measured rate (bytes/s)
+	Winner  *JobSource `json:"winner"` // the kept source
+}
+
+// DownloadJob is a job as published (kept a while after it ends, for its
+// toast).
+type DownloadJob struct {
+	ID       string       `json:"id"`
+	Kind     JobKind      `json:"kind"`
+	MetaID   string       `json:"metaId"`
+	Season   int          `json:"season"`
+	Tier     string       `json:"tier"`
+	Quality  string       `json:"quality"`
+	State    JobState     `json:"state"` // racing or done
+	Bytes    float64      `json:"bytes"` // the winners' sizes
+	Episodes []JobEpisode `json:"episodes" ts:"JobEpisode[]"`
+	Error    string       `json:"error,omitempty"`
 }

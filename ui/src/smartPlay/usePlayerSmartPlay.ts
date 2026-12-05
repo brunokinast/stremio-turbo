@@ -15,7 +15,7 @@ import type { PlayerFacts } from 'stremio/engine';
 import { getEpisodeLabel } from 'stremio/routes/Details/format';
 import { useNotify } from './notify';
 import { isAheadEnabled } from './next';
-import { startQuality } from './addonStreams';
+import { startQuality } from './qualityMemory';
 import { trackFor } from './tracks';
 import debugTrace from './debugTrace';
 

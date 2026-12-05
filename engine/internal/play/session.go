@@ -46,8 +46,9 @@ type Host interface {
 	Records() []types.Download
 	// Scrape streams swarm figures for torrents (blocks until done or ctx).
 	Scrape(ctx context.Context, reqs []types.ScrapeRequest, onUpdate func(types.ScrapeUpdate))
-	// Keep records a source's file as kept (downloaded whole).
-	Keep(src *RankedSource, meta types.DownloadMeta, origin string) error
+	// Keep records a source's file as kept (downloaded whole); order ranks
+	// it among its torrent's kept files (0: unranked).
+	Keep(src *RankedSource, meta types.DownloadMeta, origin string, order int) error
 	// Remove deletes a record and its data.
 	Remove(infoHash string, fileIdx int)
 	// Patch changes a record (its meta, watched).
@@ -74,6 +75,8 @@ type Service struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	seasons  map[string]*seasonSession
+	jobs     map[string]*job
 	stop     chan struct{}
 	once     sync.Once
 }
@@ -128,7 +131,7 @@ func NewService(host Host, o Options) *Service {
 		o.Addons = NewAddons(func(context.Context, string) ([]byte, error) { return nil, errors.New("no fetcher") })
 	}
 	s := &Service{host: host, clock: RealClock, debounce: PickDebounce, memory: o.Memory, ahead: o.Ahead, addons: o.Addons, changed: o.Changed,
-		sessions: map[string]*session{}, stop: make(chan struct{})}
+		sessions: map[string]*session{}, seasons: map[string]*seasonSession{}, jobs: map[string]*job{}, stop: make(chan struct{})}
 	go s.loop()
 	return s
 }
@@ -139,6 +142,12 @@ func (s *Service) Close() {
 		s.mu.Lock()
 		for id := range s.sessions {
 			s.closeLocked(id)
+		}
+		for _, sn := range s.seasons {
+			sn.cancel()
+		}
+		for _, j := range s.jobs {
+			j.cancel()
 		}
 		s.mu.Unlock()
 		close(s.stop)
@@ -180,6 +189,7 @@ func (s *Service) tick() {
 			startFraction = append(startFraction, ss.req.StartFraction)
 		}
 	}
+	gone = s.tickJobsLocked(now) || gone
 	s.mu.Unlock()
 	for i, w := range renew {
 		s.host.Test(w, startFraction[i])
@@ -642,7 +652,7 @@ func (s *Service) Snapshot() map[string]types.PlaySession {
 }
 
 func raceView(r *run, label string) *types.RaceView {
-	v := &types.RaceView{Tier: r.key, Label: label, Steps: []types.StepView{}, Candidates: []types.CandidateView{}}
+	v := &types.RaceView{Tier: r.key, Label: label, Steps: []types.StepView{}, Candidates: []types.CandidateView{}, Margin: Margin}
 	if r.progress == nil {
 		return v
 	}
@@ -651,7 +661,7 @@ func raceView(r *run, label string) *types.RaceView {
 	}
 	for _, c := range r.progress.Candidates {
 		v.Candidates = append(v.Candidates, types.CandidateView{ID: c.ID, InfoHash: c.Source.InfoHash, FileIdx: c.Source.FileIdx, Size: c.Source.Size,
-			Seeders: c.Source.Seeders, Need: c.Need, Rate: c.Rate, Ratio: finite(c.Ratio), Live: c.Live})
+			Seeders: c.Source.Seeders, Need: c.Need, Rate: c.Rate, Ratio: finite(c.Ratio), Live: c.Live, Healthy: c.Ratio != nil && *c.Ratio >= Margin})
 	}
 	if r.progress.Leader != nil {
 		v.Leader = r.progress.Leader.ID

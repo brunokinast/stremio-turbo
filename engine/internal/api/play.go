@@ -5,8 +5,12 @@
 //	DELETE /play/{id}  the page is gone
 //	PUT    /play/{id}/player  a player's facts (types.PlayerFacts)
 //	PUT    /addons     the profile's add-ons (types.AddonsRequest)
+//	PUT    /seasons/{id}  a season's download chooser (types.SeasonRequest)
+//	DELETE /seasons/{id}  the chooser is closed
+//	POST   /jobs/{id}  a download job (types.JobRequest)
 //
-// Sessions are published in the state feed under "playback".
+// Sessions are published in the state feed under "playback", choosers under
+// "seasons" and jobs under "jobs".
 
 package api
 
@@ -24,6 +28,9 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/play"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
+
+// addonUserAgent names the engine to add-ons.
+const addonUserAgent = "StremioTurbo"
 
 // playMaxBody bounds a page's streams (a few hundred streams of ~1 KB).
 const playMaxBody = 4 << 20
@@ -90,7 +97,7 @@ func (h playHost) Kept(ih string, idx int) bool {
 
 func (h playHost) Records() []types.Download { return h.dl.Downloads() }
 
-func (h playHost) Keep(src *play.RankedSource, meta types.DownloadMeta, origin string) error {
+func (h playHost) Keep(src *play.RankedSource, meta types.DownloadMeta, origin string, order int) error {
 	if src.FileIdx == nil {
 		return errors.New("no file index")
 	}
@@ -99,7 +106,7 @@ func (h playHost) Keep(src *play.RankedSource, meta types.DownloadMeta, origin s
 		sources = []string{"dht:" + src.InfoHash}
 	}
 	_, err := h.dl.AddDownload(src.InfoHash, *src.FileIdx, types.AddOptions{Sources: sources},
-		types.DownloadRequest{Kind: types.DownloadKept, Origin: origin, Meta: &meta})
+		types.DownloadRequest{Kind: types.DownloadKept, Origin: origin, Meta: &meta, Order: order})
 	return err
 }
 
@@ -117,6 +124,8 @@ func (s *server) fetchAddon(ctx context.Context, u string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Torrentio's Cloudflare answers 403 to Go's default User-Agent.
+	req.Header.Set("User-Agent", addonUserAgent)
 	resp, err := s.proxyClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -258,4 +267,69 @@ func (s *server) cancelAhead(d types.Download) {
 			return
 		}
 	}
+}
+
+// handleSeasons is PUT and DELETE /seasons/{id}.
+func (s *server) handleSeasons(w http.ResponseWriter, r *http.Request, id string) {
+	if s.play == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !reSessionID.MatchString(id) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid session id"})
+		return
+	}
+	if !s.requireWrite(w, r) {
+		return
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var req types.SeasonRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body: " + err.Error()})
+			return
+		}
+		s.play.UpdateSeason(id, req)
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		s.play.EndSeason(id)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		w.Header().Set("Allow", "PUT, DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+	}
+}
+
+// handleJobs is POST /jobs/{id}.
+func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
+	if s.play == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !reSessionID.MatchString(id) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid job id"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var req types.JobRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body: " + err.Error()})
+		return
+	}
+	if err := s.play.StartJob(id, req); err != nil {
+		status, code := http.StatusConflict, "conflict"
+		if errors.Is(err, play.ErrNoSession) {
+			status, code = http.StatusNotFound, "no_session"
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -7,14 +7,13 @@ import Icon from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
 import ProgressBar from 'stremio/components/ProgressBar';
 import StreamCard from 'stremio/routes/Details/Streams/Stream';
-import { LISTED_SEEDERS, WEAK_SEEDERS } from './groupByQuality';
-import type { RankedSource, RankedTier } from './groupByQuality';
+import { LISTED_SEEDERS, WEAK_SEEDERS } from './tiers';
+import type { RankedSource, RankedTier } from './tiers';
 import type { CandidateView as Candidate } from 'stremio/engine';
 import type { Picking } from './useSmartPlay';
 import type { EpisodeDownloadState } from './useEpisodeDownload';
 import styles from './QualityRows.less';
 import { gb, times, UNKNOWN } from './format';
-import { MARGIN } from './health';
 
 // A race row's speed bar is full at this many times the speed playback needs.
 const RACE_BAR_FULL = 3;
@@ -83,7 +82,7 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                 </span>
             );
         }
-        if (racing !== null && racing.tierKey === tier.key) {
+        if (racing !== null && racing.tier === tier.key) {
             return <span className={classNames(styles['download-status'], styles['checking'])}>{t('SMART_PLAY_MANUAL_CHOOSING')}</span>;
         }
         return null;
@@ -166,14 +165,14 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
 
     // The candidate's speed against what playback needs, as a bar: full at
     // RACE_BAR_FULL times, with a tick at the health margin.
-    const renderRaceBar = (candidate: Candidate) => {
+    const renderRaceBar = (candidate: Candidate, margin: number) => {
         const ratio = candidate.need === 0 ? RACE_BAR_FULL : candidate.ratio;
         const fill = ratio === null ? 0 : Math.min(1, ratio / RACE_BAR_FULL);
-        const healthy = ratio !== null && ratio >= MARGIN;
+        const healthy = candidate.healthy || candidate.need === 0;
         return (
             <span className={styles['race-bar']}>
                 <span className={classNames(styles['race-fill'], { [styles['healthy']]: healthy, [styles['remembered']]: !candidate.live })} style={{ width: `${(fill * 100).toFixed(1)}%` }} />
-                <span className={styles['race-tick']} style={{ left: `${(MARGIN / RACE_BAR_FULL * 100).toFixed(1)}%` }} title={t('SMART_PLAY_RACE_MARGIN', { ratio: `${times(MARGIN)}×` })} />
+                <span className={styles['race-tick']} style={{ left: `${(margin / RACE_BAR_FULL * 100).toFixed(1)}%` }} title={t('SMART_PLAY_RACE_MARGIN', { ratio: `${times(margin)}×` })} />
             </span>
         );
     };
@@ -217,7 +216,7 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                                                         <div key={candidate.id} className={classNames(styles['racer'], { [styles['leader']]: race.leader === candidate.id })} title={status.full}>
                                                             <span className={styles['racer-size']}>{candidate.size !== null ? `${gb(candidate.size)} GB` : UNKNOWN}</span>
                                                             <span className={styles['racer-seeders']}>{candidate.need === 0 ? null : renderSeeders(candidate.seeders)}</span>
-                                                            {renderRaceBar(candidate)}
+                                                            {renderRaceBar(candidate, race.margin)}
                                                             <span className={classNames(styles['racer-status'], { [styles['pending']]: candidate.ratio === null && candidate.need !== 0 })}>{status.short}</span>
                                                         </div>
                                                     );

@@ -19,7 +19,7 @@ import (
 )
 
 // Roots are the types generated, with every type they reference.
-var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult", "PlayRequest", "PlayCommand", "PlayerFacts", "AddonsRequest"}
+var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult", "PlayRequest", "PlayCommand", "PlayerFacts", "AddonsRequest", "SeasonRequest", "JobRequest"}
 
 type pkg struct {
 	types  map[string]*ast.TypeSpec

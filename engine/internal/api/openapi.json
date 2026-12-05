@@ -11433,6 +11433,105 @@
           }
         }
       }
+    },
+    "/seasons/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The chooser id the client chose ([A-Za-z0-9_-], up to 64).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "putSeason",
+        "summary": "Open a season's download chooser",
+        "description": "types.SeasonRequest: the show, the season and its episodes. The engine asks the add-ons for every aired episode's streams and the swarms for live seeders, and publishes a row per quality under `seasons` in the state feed. Sent again to keep it open (it ends after 2 min untouched).",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.SeasonRequest"
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid body or id"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endSeason",
+        "summary": "Close a season's chooser",
+        "description": "Its jobs keep running.",
+        "tags": [
+          "Downloads"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/jobs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The job id the client chose ([A-Za-z0-9_-], up to 64).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startJob",
+        "summary": "Start a download job",
+        "description": "types.JobRequest: race an episode's or a season row's sources and keep each episode's fastest (episode, season), keep a chosen source (keep), or replace a stalled kept file (retry). Published under `jobs` in the state feed while it runs and 10 min after.",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.JobRequest"
+        },
+        "responses": {
+          "204": {
+            "description": "Started"
+          },
+          "400": {
+            "description": "Invalid body or id"
+          },
+          "404": {
+            "description": "No such page or chooser session"
+          },
+          "409": {
+            "description": "The quality or episode isn't offered"
+          }
+        }
+      }
     }
   },
   "components": {

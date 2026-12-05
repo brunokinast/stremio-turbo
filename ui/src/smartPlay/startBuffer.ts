@@ -16,12 +16,8 @@ import { playCommand, usePlayback } from 'stremio/engine';
 
 // Buffer ahead of the position (ms) a held start waits for.
 const START_BUFFER_MS = 4000;
-// Sources at least this many times their bitrate start at once.
-const FAST_RATIO = 2;
 // A hold never lasts longer than this (ms).
 const HOLD_CAP_MS = 20000;
-
-const shouldHold = (rate: number, needed: number) => rate < FAST_RATIO * needed;
 
 type Video = {
     state: {
@@ -96,5 +92,5 @@ const useStartBuffer = (video: Video) => {
     return { holding, cancel };
 };
 
-export { shouldHold, START_BUFFER_MS, FAST_RATIO, HOLD_CAP_MS };
+export { START_BUFFER_MS, HOLD_CAP_MS };
 export default useStartBuffer;

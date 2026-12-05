@@ -18,12 +18,11 @@ import type { PlayEvent, PlayRequest, PlaySession, RaceView, RankedSource as Eng
 import { usePlatform } from 'stremio/common/Platform';
 import useToast from 'stremio/common/Toast/useToast';
 import type { StreamGroup } from 'stremio/routes/Details/Streams/useStreamsByAddon';
-import { offersQuality } from './groupByQuality';
-import type { RankedSource, RankedTier } from './groupByQuality';
-import { parseRuntime } from './supply';
+import { offersQuality } from './tiers';
+import type { RankedSource, RankedTier } from './tiers';
 import { getLastQuality, getQuality, qualityLabel, setQuality } from './qualityMemory';
 import { getSmartPlayState, setState, useSmartPlayState } from './session';
-import { gb, times } from './format';
+import { gb, parseRuntime, times } from './format';
 
 type Options = {
     groups: StreamGroup[],
@@ -34,6 +33,8 @@ type Options = {
     libraryItem: LibraryItem | null,
     // The show's runtime text from its metadata (e.g. "60 min"), for bitrates.
     runtime: string | null,
+    // The show and episode, for the records this page's downloads keep.
+    episode?: { type: string, name?: string, season?: number, episode?: number, title?: string } | null,
     enabled: boolean,
 };
 
@@ -68,7 +69,7 @@ const groupsFor = (groups: StreamGroup[]): PlayRequest['groups'] => groups.map((
     }),
 }));
 
-const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, runtime, enabled }: Options) => {
+const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, runtime, episode = null, enabled }: Options) => {
     const core = useCore();
     const navigate = useNavigate();
     const { shell } = usePlatform();
@@ -121,9 +122,9 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         runtime: runtimeSeconds ?? undefined,
         quality: likelyKey ?? undefined,
         avoidDV5: shell.capabilities.softwareDolbyVision5,
-        meta: { metaId, videoId },
+        meta: { metaId, videoId, type: episode?.type, name: episode?.name, season: episode?.season, episode: episode?.episode, title: episode?.title },
         background: true,
-    }, [metaId, videoId, enabled, groups, streamsLoading, startFraction, runtimeSeconds, likelyKey, shell.capabilities.softwareDolbyVision5]);
+    }, [metaId, videoId, episode, enabled, groups, streamsLoading, startFraction, runtimeSeconds, likelyKey, shell.capabilities.softwareDolbyVision5]);
     useEffect(() => {
         if (request !== null && baseUrl !== null) {
             putPlay(id, request).catch(() => undefined);
@@ -247,7 +248,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         };
     }, [racing, metaId, videoId]);
 
-    return { tiers, settled, picking, remembered, play, playLeader, cancel };
+    return { session: id, tiers, settled, picking, remembered, play, playLeader, cancel };
 };
 
 // Asks the streams list of a video to autoplay its remembered quality.

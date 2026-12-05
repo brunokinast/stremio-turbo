@@ -45,6 +45,8 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const goBack = useGoBack();
     const { openVideos } = useEpisodeNavigation();
     const { groups, loadingCount, total } = useStreamsByAddon(streams);
+    // The show and episode, named on the records its downloads keep.
+    const episode = useMemo(() => ({ type, name: title, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, video]);
     const smartPlay = useSmartPlay({
         groups,
         streamsLoading: loadingCount > 0,
@@ -52,12 +54,12 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
         videoId,
         libraryItem,
         runtime,
+        episode,
         enabled: profile.settings.playerType === null,
     });
     const hasQualities = smartPlay.tiers.length > 0;
     // Manual downloads: the quality rows' ⬇.
-    const show = useMemo(() => metaId !== null ? { id: metaId, type, name: title ?? '', poster: null } : null, [metaId, type, title]);
-    const episodeDownload = useEpisodeDownload({ show, video: video ?? null, tiers: smartPlay.tiers });
+    const episodeDownload = useEpisodeDownload({ page: smartPlay.session, metaId, videoId });
     const [allStreamsOpen, setAllStreamsOpen] = useState(false);
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;
@@ -205,7 +207,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
                                                 onPlay={smartPlay.play}
                                                 onPlayLeader={smartPlay.playLeader}
                                                 onCancel={smartPlay.cancel}
-                                                episodeDownload={show !== null && video ? episodeDownload : null}
+                                                episodeDownload={metaId !== null && video ? episodeDownload : null}
                                             />
                                             <Button
                                                 className={styles['all-streams']}

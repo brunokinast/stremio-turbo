@@ -37,4 +37,9 @@ const setQuality = (metaId: string, tierKey: string, label: string | null) => {
     }
 };
 
-export { getQuality, getLastQuality, setQuality, qualityLabel };
+// The quality a play of the show starts from: its remembered one, else the
+// last played, else 4K.
+const DEFAULT_QUALITY = '4k';
+const startQuality = (metaId: string) => getQuality(metaId) ?? getLastQuality() ?? DEFAULT_QUALITY;
+
+export { getQuality, getLastQuality, setQuality, qualityLabel, startQuality };

@@ -85,7 +85,7 @@ func (h *sessionHost) Scrape(_ context.Context, reqs []types.ScrapeRequest, on f
 	}
 }
 
-func (h *sessionHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string) error {
+func (h *sessionHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string, _ int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.kept = append(h.kept, s.InfoHash+" "+origin+" "+meta.VideoID)

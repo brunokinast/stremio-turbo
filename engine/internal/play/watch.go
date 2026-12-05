@@ -366,7 +366,7 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 		}
 		return
 	}
-	if err := s.host.Keep(src, episodeMeta(f, ep), "next"); err != nil {
+	if err := s.host.Keep(src, episodeMeta(f, ep), "next", 0); err != nil {
 		s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: err.Error()})
 		return
 	}

@@ -15,8 +15,7 @@ import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremi
 import { useDownloads } from 'stremio/smartPlay/downloads';
 import { canWatch, useWatchDownload } from 'stremio/smartPlay/watchDownload';
 import useOnline from 'stremio/smartPlay/useOnline';
-import { retryElsewhere } from 'stremio/smartPlay/manualDownload';
-import { useProfile } from 'stremio/common';
+import { newId, startJob, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
 import DownloadRow from './DownloadRow';
@@ -38,21 +37,26 @@ const Downloads = () => {
     const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads();
     const online = useOnline();
     const watch = useWatchDownload(baseUrl, online);
-    const profile = useProfile();
-    // Stalled files whose other-source race is running.
-    const [retrying, setRetrying] = useState<Set<string>>(() => new Set());
+    // Stalled files whose other-source job runs, by file (the job's id).
+    const jobs = useJobs();
+    const [retryJobs, setRetryJobs] = useState<Map<string, string>>(() => new Map());
+    const isRetrying = useCallback((key: string) => {
+        const id = retryJobs.get(key);
+        return id !== undefined && (jobs?.[id] === undefined || jobs[id].state === 'racing');
+    }, [retryJobs, jobs]);
     const retry = useCallback((record: Download) => {
         const key = `${record.infoHash}:${record.fileIdx}`;
-        if (baseUrl === null || retrying.has(key)) {
+        if (baseUrl === null || isRetrying(key)) {
             return;
         }
-        setRetrying((previous) => new Set(previous).add(key));
-        retryElsewhere(baseUrl, profile.addons, record).finally(() => setRetrying((previous) => {
-            const next = new Set(previous);
+        const id = newId('r');
+        setRetryJobs((previous) => new Map(previous).set(key, id));
+        startJob(id, { kind: 'retry', file: { infoHash: record.infoHash, fileIdx: record.fileIdx } }).catch(() => setRetryJobs((previous) => {
+            const next = new Map(previous);
             next.delete(key);
             return next;
         }));
-    }, [baseUrl, profile.addons, retrying]);
+    }, [baseUrl, isRetrying]);
     const [filter, setFilter] = useState<Filter>('all');
     const [sort, setSort] = useState<Sort>('size');
     const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -137,7 +141,7 @@ const Downloads = () => {
             group={g}
             downloads={downloads ?? []}
             checked={selected.has(item.key)}
-            retrying={retrying.has(`${item.record.infoHash}:${item.record.fileIdx}`)}
+            retrying={isRetrying(`${item.record.infoHash}:${item.record.fileIdx}`)}
             onToggle={(on) => toggle([item.key], on)}
             onPause={(record) => pause(record, true)}
             onResume={resume}

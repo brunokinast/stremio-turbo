@@ -7,7 +7,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { getSnapshot, subscribe } from './store';
 import type { EngineSnapshot } from './store';
-import type { Download, EngineState, PlaySession } from './generated';
+import type { Download, EngineState, PlaySession, SeasonView } from './generated';
 
 const useEngine = <T>(select: (snapshot: EngineSnapshot) => T): T =>
     useSyncExternalStore(subscribe, () => select(getSnapshot()));
@@ -35,9 +35,11 @@ const useRecordsFor = (videoId: string | null): Download[] => {
 
 // Smart play's sessions; one by id (null until the engine publishes it).
 const usePlayback = () => useEngine((s) => s.state?.playback ?? null);
+const useSeasonView = (id: string | null): SeasonView | null => useEngine((s) => id === null ? null : s.state?.seasons?.[id] ?? null);
+const useJobs = () => useEngine((s) => s.state?.jobs ?? null);
 const usePlaySession = (id: string | null): PlaySession | null => useEngine((s) => id === null ? null : s.state?.playback?.[id] ?? null);
 
 // Outside React: the list as the store has it now.
 const currentDownloads = (): Download[] | null => sortByAdded(getSnapshot().state?.downloads ?? null);
 
-export { useEngine, useEngineStatus, useEngineUrl, useDisk, useIncoming, useDownloadList, useRecordsFor, usePlayback, usePlaySession, currentDownloads };
+export { useEngine, useEngineStatus, useEngineUrl, useDisk, useIncoming, useDownloadList, useRecordsFor, usePlayback, usePlaySession, useSeasonView, useJobs, currentDownloads };

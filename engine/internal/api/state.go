@@ -72,7 +72,9 @@ func (s *server) buildState() (types.EngineState, bool) {
 	}
 	if s.play != nil {
 		st.Playback = s.play.Snapshot()
-		active = active || len(st.Playback) > 0
+		st.Seasons = s.play.SeasonsSnapshot()
+		st.Jobs = s.play.JobsSnapshot()
+		active = active || len(st.Playback) > 0 || len(st.Seasons) > 0 || len(st.Jobs) > 0
 	}
 	return st, active
 }

@@ -5,7 +5,7 @@
 // first. Failures reject with an EngineError carrying the engine's code.
 
 import { getSnapshot } from './store';
-import type { Addon, PlayCommand, PlayerFacts, PlayRequest, Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
+import type { Addon, JobRequest, PlayCommand, PlayerFacts, PlayRequest, SeasonRequest, Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
 
 class EngineError extends Error {
     code: string;
@@ -81,4 +81,21 @@ const putAddons = async (addons: Addon[], baseUrl?: string | null): Promise<void
     await engineFetch('addons', json('PUT', { addons }), baseUrl ?? undefined);
 };
 
+// A season's download chooser: opened (and kept alive) and closed.
+const putSeason = async (id: string, req: SeasonRequest): Promise<void> => {
+    await engineFetch(`seasons/${id}`, json('PUT', req));
+};
+const endSeason = async (id: string): Promise<void> => {
+    await engineFetch(`seasons/${id}`, { method: 'DELETE' });
+};
+
+// A download job (published under `jobs` while it runs).
+const startJob = async (id: string, req: JobRequest): Promise<void> => {
+    await engineFetch(`jobs/${id}`, json('POST', req));
+};
+
+// A new client-chosen id for a session or job.
+const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export { putSeason, endSeason, startJob, newId };
 export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay, putPlayer, putAddons };

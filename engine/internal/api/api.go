@@ -792,6 +792,16 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.handlePlay(w, r, path[firstSep+1:])
 	case "addons":
 		s.handleAddons(w, r)
+	case "seasons", "jobs":
+		if firstSep < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		if first == "seasons" {
+			s.handleSeasons(w, r, path[firstSep+1:])
+		} else {
+			s.handleJobs(w, r, path[firstSep+1:])
+		}
 	case "generate_url":
 		s.sp.HandleGenerateURL(w, r)
 	case "get-https":
