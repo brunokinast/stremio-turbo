@@ -141,3 +141,11 @@ func TestOnlyIMDbIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRuntime(t *testing.T) {
+	for in, want := range map[string]int{"60 min": 3600, "1h 2min": 3720, "1h": 3600, "52": 3120, "": 0, "n/a": 0} {
+		if got := ParseRuntime(in); got != want {
+			t.Errorf("ParseRuntime(%q) = %d, want %d", in, got, want)
+		}
+	}
+}

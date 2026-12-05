@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCore } from 'stremio/core';
 import useProfile from 'stremio/common/useProfile';
-import useStreamingServer from 'stremio/common/useStreamingServer';
+import { useEngineUrl } from 'stremio/engine';
 import useToast from 'stremio/common/Toast/useToast';
 import { backUpAddons, missingAddons } from './turboAddons';
 import { setImageServer } from './savedImages';
@@ -21,7 +21,7 @@ const RequiredAddons = () => {
     const core = useCore();
     const toast = useToast();
     const profile = useProfile();
-    const serverUrl = useStreamingServer().selected?.transportUrl ?? null;
+    const serverUrl = useEngineUrl();
     const toastRef = useRef(toast);
     toastRef.current = toast;
     const addons = profile?.addons ?? null;

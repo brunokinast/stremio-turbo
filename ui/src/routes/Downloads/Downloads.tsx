@@ -62,9 +62,9 @@ const Downloads = () => {
     const [busy, setBusy] = useState(false);
 
     const named = useMemo(() => groupDownloads(downloads ?? [], 'all', sort), [downloads, sort]);
-    const runtimes = useShowInfo(named, baseUrl);
-    const all = useMemo(() => groupDownloads(downloads ?? [], 'all', sort, runtimes), [downloads, sort, runtimes]);
-    const groups = useMemo(() => filter === 'all' ? all : groupDownloads(downloads ?? [], filter, sort, runtimes), [all, downloads, filter, sort, runtimes]);
+    useShowInfo(named, baseUrl);
+    const all = useMemo(() => groupDownloads(downloads ?? [], 'all', sort), [downloads, sort]);
+    const groups = useMemo(() => filter === 'all' ? all : groupDownloads(downloads ?? [], filter, sort), [all, downloads, filter, sort]);
     const items = useMemo(() => all.flatMap((group) => group.items), [all]);
     const byKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
     const total = useMemo(() => items.reduce((sum, item) => sum + item.onDisk, 0), [items]);

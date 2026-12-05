@@ -14,7 +14,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { toPath } from 'stremio-router';
 import { useCore } from 'stremio/core';
-import useStreamingServer from 'stremio/common/useStreamingServer';
+import { useEngineUrl } from 'stremio/engine';
 import useToast from 'stremio/common/Toast/useToast';
 import type { StreamGroup } from 'stremio/routes/Details/Streams/useStreamsByAddon';
 import { fallbackTier, groupByQuality, offersQuality } from './groupByQuality';
@@ -80,7 +80,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
     const core = useCore();
     const navigate = useNavigate();
     // The URL the player streams from locally (baseUrl is the LAN address used for casting).
-    const baseUrl = useStreamingServer().selected?.transportUrl ?? null;
+    const baseUrl = useEngineUrl();
     const grouped = useMemo(() => enabled && videoId !== null ? groupByQuality(groups, videoId) : [], [enabled, groups, videoId]);
     const { tiers: liveTiers, settled } = useLiveSeeders(grouped, baseUrl);
     // Which sources are all on disk, from the server's records (the shared

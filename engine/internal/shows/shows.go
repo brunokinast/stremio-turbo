@@ -22,16 +22,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 )
 
@@ -334,4 +335,83 @@ func (s *Store) metaPath(id string) string { return filepath.Join(s.dir, id+".js
 func (s *Store) imagePath(url string) string {
 	sum := sha1.Sum([]byte(url))
 	return filepath.Join(s.dir, "images", hex.EncodeToString(sum[:]))
+}
+
+// Info is what clients show for a saved show: its name, poster and episode
+// runtime in seconds (0 when unknown).
+type Info struct {
+	Name    string
+	Poster  string
+	Runtime int
+}
+
+type infoEntry struct {
+	mod  time.Time
+	info Info
+}
+
+var (
+	infoMu    sync.Mutex
+	infoCache = map[string]infoEntry{}
+)
+
+// Info returns a saved show's name, poster and runtime, read from its meta
+// (cached until the file changes).
+func (s *Store) Info(id string) (Info, bool) {
+	if s == nil || !ValidID(id) {
+		return Info{}, false
+	}
+	p := s.metaPath(id)
+	fi, err := os.Stat(p)
+	if err != nil {
+		return Info{}, false
+	}
+	infoMu.Lock()
+	e, ok := infoCache[p]
+	infoMu.Unlock()
+	if ok && e.mod.Equal(fi.ModTime()) {
+		return e.info, true
+	}
+	raw, ok := s.Meta(id)
+	if !ok {
+		return Info{}, false
+	}
+	var m struct {
+		Name    string `json:"name"`
+		Poster  string `json:"poster"`
+		Runtime string `json:"runtime"`
+	}
+	if json.Unmarshal(raw, &m) != nil {
+		return Info{}, false
+	}
+	info := Info{Name: m.Name, Poster: m.Poster, Runtime: ParseRuntime(m.Runtime)}
+	infoMu.Lock()
+	infoCache[p] = infoEntry{fi.ModTime(), info}
+	infoMu.Unlock()
+	return info, true
+}
+
+var (
+	runtimeHours   = regexp.MustCompile(`(?i)(\d+)\s*h`)
+	runtimeMinutes = regexp.MustCompile(`(?i)(\d+)\s*m`)
+	runtimeBare    = regexp.MustCompile(`^\s*(\d+)\s*$`)
+)
+
+// ParseRuntime reads a Cinemeta runtime ("60 min", "1h 2min", "1h", or a
+// bare number of minutes) as seconds; 0 when it can't.
+func ParseRuntime(text string) int {
+	if m := runtimeBare.FindStringSubmatch(text); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n * 60
+	}
+	total := 0
+	if m := runtimeHours.FindStringSubmatch(text); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		total += n * 60
+	}
+	if m := runtimeMinutes.FindStringSubmatch(text); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		total += n
+	}
+	return total * 60
 }

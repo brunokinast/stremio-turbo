@@ -2,25 +2,7 @@
 
 // Client for the streaming server (our Rivulet fork) routes smart play uses.
 
-// A torrent's best figures so far, merged from trackers, DHT scrapes and (for
-// torrents the server has open) connected peers.
-type ScrapeResult = {
-    infoHash: string,
-    seeders: number,
-    leechers: number,
-    completed: number,
-    // Trackers that answered.
-    trackers: number,
-    // DHT nodes returned scrape filters.
-    dht?: boolean,
-    // Includes an open torrent's connected peers.
-    live?: boolean,
-};
-
-type ScrapeTorrent = {
-    infoHash: string,
-    trackers: string[],
-};
+import type { ScrapeRequest as ScrapeTorrent, ScrapeResult } from 'stremio/engine';
 
 // With no source answering, the counts are unknown rather than zero.
 const isKnown = (result: ScrapeResult) => result.trackers > 0 || result.dht === true || result.live === true;

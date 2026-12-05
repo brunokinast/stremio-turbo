@@ -152,6 +152,28 @@ type PatchOp = {
     value?: unknown,
 };
 
+// ScrapeRequest is one torrent to scrape: its info hash plus the trackers the
+// caller knows for it (merged with the engine's own tracker list).
+type ScrapeRequest = {
+    infoHash: string,
+    trackers?: string[],
+};
+
+// ScrapeResult reports the best (largest) swarm figures any source returned
+// for a torrent. Trackers is how many trackers answered, DHT whether DHT
+// nodes returned scrape filters, Live whether the figures include an open
+// engine's connected peers. With none of them the counts are unknown rather
+// than zero.
+type ScrapeResult = {
+    infoHash: string,
+    seeders: number,
+    leechers: number,
+    completed: number,
+    trackers: number,
+    dht?: boolean,
+    live?: boolean,
+};
+
 // StatePatch takes the document from Rev-1 to Rev (RFC 6902 operations).
 type StatePatch = {
     bootId: string,
@@ -167,4 +189,4 @@ type StateSnapshot = {
     state: EngineState,
 };
 
-export type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, StatePatch, StateSnapshot };
+export type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot };

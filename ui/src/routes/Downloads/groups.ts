@@ -67,17 +67,15 @@ const timeOf = (iso: string | undefined): number | null => {
     return Number.isNaN(t) ? null : t;
 };
 
-// metaId -> the show's episode runtime in seconds.
-type Runtimes = Map<string, number>;
-
-const toItem = (record: Download, runtimes: Runtimes): Item & { show: string | null, metaId: string | null, poster: string | null } => {
+const toItem = (record: Download): Item & { show: string | null, metaId: string | null, poster: string | null } => {
     const meta = record.meta ?? {};
     const path = record.path || record.name || record.infoHash;
     const parsed = parseRelease(path);
     const season = meta.season ?? parsed.season;
     const episode = meta.episode ?? parsed.episode;
     const total = record.info === undefined && record.size > 0 ? record.size : null;
-    const runtime = meta.runtime ?? (meta.metaId !== undefined ? runtimes.get(meta.metaId) : undefined);
+    // The engine fills it from the saved show.
+    const runtime = meta.runtime;
     return {
         key: recordKey(record),
         record,
@@ -134,11 +132,11 @@ const matchesFilter = (item: Item, filter: Filter) => {
 // A file moving right now: downloading, queued to, or playing.
 const isLive = (d: Download) => d.state === 'downloading' || d.state === 'queued' || d.streaming === true;
 
-const groupDownloads = (records: Download[], filter: Filter, sort: Sort, runtimes: Runtimes = new Map()): Group[] => {
+const groupDownloads = (records: Download[], filter: Filter, sort: Sort): Group[] => {
     const groups = new Map<string, Group>();
     // A temporary file (a measurement) is listed only while it moves.
     records.filter((record) => record.kind !== 'temporary' || isLive(record)).forEach((record) => {
-        const item = toItem(record, runtimes);
+        const item = toItem(record);
         if (!matchesFilter(item, filter)) {
             return;
         }
@@ -196,5 +194,5 @@ const groupDownloads = (records: Download[], filter: Filter, sort: Sort, runtime
     return list.sort((a, b) => Number(a.unknown) - Number(b.unknown) || sortValue(b) - sortValue(a));
 };
 
-export type { Filter, Sort, Group, Item, Runtimes };
+export type { Filter, Sort, Group, Item };
 export { groupDownloads, isBetter, recordKey };

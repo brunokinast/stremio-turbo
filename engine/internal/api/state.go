@@ -58,6 +58,7 @@ func (s *server) buildState() (types.EngineState, bool) {
 	if dl, ok := s.em.(types.Downloader); ok {
 		st.Downloads = map[string]types.Download{}
 		for _, d := range dl.Downloads() {
+			s.withShowInfo(&d)
 			st.Downloads[types.DownloadStateKey(d)] = d
 			active = active || d.State == types.DownloadDownloading || d.State == types.DownloadQueued || d.Streaming
 		}
@@ -70,6 +71,30 @@ func (s *server) buildState() (types.EngineState, bool) {
 		active = active || stats.ActiveSince != nil
 	}
 	return st, active
+}
+
+// withShowInfo fills a download's show name, poster and runtime from the
+// saved show (the shows store keeps every downloaded show's Cinemeta meta),
+// where the client didn't give them.
+func (s *server) withShowInfo(d *types.Download) {
+	if d.Meta == nil || d.Meta.MetaID == "" || (d.Meta.Name != "" && d.Meta.Poster != "" && d.Meta.Runtime != 0) {
+		return
+	}
+	info, ok := s.shows.Info(d.Meta.MetaID)
+	if !ok {
+		return
+	}
+	meta := *d.Meta
+	if meta.Name == "" {
+		meta.Name = info.Name
+	}
+	if meta.Poster == "" {
+		meta.Poster = info.Poster
+	}
+	if meta.Runtime == 0 {
+		meta.Runtime = info.Runtime
+	}
+	d.Meta = &meta
 }
 
 // refresh rebuilds the document and, when it changed, publishes the patch.
