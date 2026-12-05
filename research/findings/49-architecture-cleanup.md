@@ -186,7 +186,7 @@ Smart play's decisions moved into `engine/internal/play`. The UI forwards core's
 | What | Before (`pre-cleanup`) | After |
 |---|---|---|
 | UI timers against the engine | 11 | 0 (one SSE feed, poll only as its fallback); the 11 left are a keepalive per play and season session, the start hold's cap and touch gestures |
-| UI fetch sites | ~12 | 3: the engine client, the store, and two upstream-shaped ones (show info, required add-ons' manifests) |
+| UI fetch sites | ~12 | 4: the engine client, the store, and two outside the engine (show info, required add-ons' manifests) |
 | Hand-written type copies | 3 | 1 (Go types; TS and the README fixture generated) |
 | Rate estimators | 4 | 1 (the engine's) plus its persisted rate memory |
 | Race implementations | 3 | 1 (engine `play`) |
