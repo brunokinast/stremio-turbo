@@ -143,3 +143,21 @@ Smart play's decisions moved into `engine/internal/play`. The UI forwards core's
   - A player session ends when the player closes. Sessions left by a page reload expire after 2 min.
   - Every test download was deleted afterwards.
 - **Not covered yet.** The swap's real-swarm check, and the toasts as seen on screen, belong to Part 5's conformance with a slow clip.
+
+## Part 4: preferences (waiting for the owner)
+- The spike showed that `profile.settings` drops unknown keys, so preferences can't follow the account through core's settings. The other two options are the Turbo add-on's URL config (synced through the account's add-on list) and engine prefs (per device). The owner picks; until then the localStorage values stay as they are.
+
+## Part 5: the player target and the contract
+- **The start hold moved into the player.** The bridge gained mpv's `cache-pause-initial` and `cache-pause-wait` (schema, Windows `communication.rs`, Android `PlayerProps`). At the handoff, before the player loads, the UI sets up a held start when the engine says so (`ui/src/player/target.ts`). mpv then waits for 4 s buffered by itself, the rule from finding 21. Before, the UI paused the first frame and watched `buffered - time`. The browser keeps that paused hold. The 20 s cap now releases the hold with `cache-pause-wait 0`, and mpv's defaults return once the file plays.
+- **One player adapter.** `target.ts` holds the hold and the in-place swap (`loadfile replace`). `usePlayerSmartPlay` no longer sends raw mpv commands or checks `shell.active` itself.
+- **Stall facts reach the engine.** PlayerFacts gained `buffering` (mpv's `paused-for-cache`) and `buffered` ahead. The swap rule uses them:
+  - 60 s buffered counts as healthy whatever the rate;
+  - a stall while the download is unhealthy swaps at once, without waiting out the 30 s (`TestSwapFollowsThePlayersBuffer`).
+- **Android drift removed.**
+  - `sub-add`, `sub-remove`, `vf` and `force-media-title` were accepted but are in neither the schema nor the UI. That handling is gone, and a new test refuses any property outside the schema.
+  - `hwdec` is set only by the output decision (it was also set at init).
+  - The UI-side drift (`platform.name` in `Device.tsx` and `useSettingsSearch.ts`, `nativeAssSubtitles`) is upstream code and stays.
+- **Conformance** gained a swap check (`loadfile replace` mid-play continues at the given position) and a hold check: 17/17 on Windows and on the Android emulator. The hold check first matched a `time-pos` left over from the previous file; it now waits for the new file's own start window.
+- **Deferred to the casting plan:** the rich capability report (containers, codecs, HDR, DV, passthrough). Today only `softwareDolbyVision5` uses such a fact, and casting targets are what need the full report, so it is designed there with them.
+- **Timing** (installed app with this build, Peaky Blinders S6E1 from disk, 4K HDR, muted): quality row → first frame 1.53 s median of 6 (2.24, 1.57, 1.58, 0.76, 1.50, 1.53), against 1.54 s at Part 0. No regression.
+- **Seen in passing, a later improvement.** On House of the Dragon S2E1 the "4k HDR" row's two top sources had no peers. The race waited the full 20 s step timeout at 0 B/s before it widened, and then found three healthy sources at once (5.9, 4.3 and 0.7 MB/s), so the first frame came after 28–53 s. The timeout is the same as the pre-cleanup picker's (`STEP_TIMEOUT = 20000`), so this is not a regression. Widening early when no candidate moves at all (for example after 6–8 s with zero bytes) would cut this case by about 12 s.
