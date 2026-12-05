@@ -3,6 +3,7 @@
 // schema (and every app: apps/windows, apps/android) must change together with the UI.
 const path = require('path');
 const { scan } = require('./bridgeScan');
+const bridgeTables = require('./bridgeTables');
 
 const schema = require(path.join(__dirname, '..', '..', 'apps', 'contract', 'bridge.schema.json'));
 const used = scan();
@@ -29,5 +30,9 @@ describe('bridge contract', () => {
         for (const [name, m] of Object.entries(schema.methods)) {
             if (!m.required) expect([name, Boolean(m.capability || m.description || name.startsWith('discord-'))]).toEqual([name, true]);
         }
+    });
+    test("bridge.md's tables match the schema (node ui/tests/bridgeTables.js --write)", () => {
+        const { md, schema } = bridgeTables.read();
+        expect(md).toEqual(bridgeTables.withTables(md, schema));
     });
 });
