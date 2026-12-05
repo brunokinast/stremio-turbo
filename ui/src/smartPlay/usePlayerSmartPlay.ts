@@ -5,9 +5,9 @@
 // where it is; the engine names the played record, marks it watched, fills
 // the Next slot and decides a mid-episode switch. This hook reports the
 // facts, says the session's events out loud, and carries out a switch:
-// the shell's mpv loads the new file at the same position (`loadfile
-// replace start=+<s>`; measured gap 0.26-0.37 s) and the audio and
-// subtitle tracks are chosen again by language.
+// the player target loads the new file at the same position
+// (player/target.ts) and the audio and subtitle tracks are chosen again by
+// language.
 
 import { useEffect, useMemo, useRef } from 'react';
 import { endPlay, putPlayer, useEngineUrl, usePlaySession } from 'stremio/engine';
@@ -18,6 +18,7 @@ import { isAheadEnabled } from './next';
 import { startQuality } from './qualityMemory';
 import { trackFor } from './tracks';
 import debugTrace from './debugTrace';
+import { canReplace, replaceFile } from 'stremio/player/target';
 
 // How often the facts are reported while nothing changes.
 const REPORT_EVERY = 2000;
@@ -41,6 +42,8 @@ type Options = {
             time: number | null,
             duration: number | null,
             paused: boolean | null,
+            buffering: boolean | null,
+            buffered: number | null,
             audioTracks: Track[],
             selectedAudioTrackId: string | null,
             subtitlesTracks: Track[],
@@ -78,9 +81,11 @@ const usePlayerSmartPlay = ({ player, video, shell }: Options) => {
     const id = useMemo(() => newSessionId(), [videoId]);
     const session = usePlaySession(id);
 
-    // The facts, reported every REPORT_EVERY and whenever the file or the
-    // paused state changes.
-    const { time, duration, paused } = video.state;
+    // The facts, reported every REPORT_EVERY and whenever the file, the
+    // paused state or a stall changes.
+    const { time, duration, paused, buffering, buffered } = video.state;
+    const ahead = time !== null && buffered !== null ? Math.max(0, buffered - time) : null;
+    const canSwap = canReplace(shell);
     const facts = useMemo((): PlayerFacts | null => meta === null || videoId === null ? null : {
         metaId: meta.id,
         videoId,
@@ -94,11 +99,13 @@ const usePlayerSmartPlay = ({ player, video, shell }: Options) => {
         time: time ?? undefined,
         duration: duration ?? undefined,
         paused: paused !== false,
+        buffering: buffering === true,
+        buffered: ahead ?? undefined,
         ahead: isAheadEnabled(),
-        canSwap: shell.active,
+        canSwap,
         quality: startQuality(meta.id),
         avoidDV5: shell.capabilities.softwareDolbyVision5,
-    }, [meta, videoId, player.nextVideo, infoHash, fileIdx, time, duration, paused, shell.active, shell.capabilities.softwareDolbyVision5]);
+    }, [meta, videoId, player.nextVideo, infoHash, fileIdx, time, duration, paused, buffering, ahead, canSwap, shell.capabilities.softwareDolbyVision5]);
     const latest = useRef(facts);
     latest.current = facts;
     const sentAt = useRef(0);
@@ -113,7 +120,7 @@ const usePlayerSmartPlay = ({ player, video, shell }: Options) => {
     const ready = facts !== null;
     useEffect(() => {
         reportRef.current();
-    }, [id, baseUrl, infoHash, fileIdx, paused, ready]);
+    }, [id, baseUrl, infoHash, fileIdx, paused, buffering, ready]);
     useEffect(() => {
         if (Date.now() - sentAt.current >= REPORT_EVERY) {
             reportRef.current();
@@ -152,7 +159,7 @@ const usePlayerSmartPlay = ({ player, video, shell }: Options) => {
     const videoRef = useRef(video);
     videoRef.current = video;
     useEffect(() => {
-        if (swap === undefined || swap.seq <= swapped.current || baseUrl === null || !shell.active) {
+        if (swap === undefined || swap.seq <= swapped.current || baseUrl === null || !canReplace(shell)) {
             return;
         }
         swapped.current = swap.seq;
@@ -164,8 +171,7 @@ const usePlayerSmartPlay = ({ player, video, shell }: Options) => {
             oldAudio: state.audioTracks,
             until: Date.now() + TRACKS_WAIT,
         };
-        const seconds = Math.floor((state.time ?? 0) / 1000);
-        shell.send('mpv-command', ['loadfile', new URL(`${swap.infoHash}/${swap.fileIdx}`, baseUrl).toString(), 'replace', '-1', `start=+${seconds}`]);
+        replaceFile(shell, new URL(`${swap.infoHash}/${swap.fileIdx}`, baseUrl).toString(), (state.time ?? 0) / 1000);
     }, [swap, baseUrl, shell]);
 
     const { audioTracks, subtitlesTracks } = video.state;

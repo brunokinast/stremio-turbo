@@ -1,21 +1,21 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-// Hold a smart-play start on its first frame until a short buffer builds,
-// when the chosen source only just keeps up.
+// A smart-play start: the player tells the engine's session which file it
+// opened, and holds the start until a short buffer builds when the session
+// said the source only just keeps up (the engine's decision).
 //
-// The shell runs mpv on its defaults, which start playing with under a second
-// buffered. A swarm still ramping then runs dry at once: on House of the
-// Dragon 4K the source chosen at 1.08x its bitrate stalled 2.1 s, 0.7 s into
-// playback, while its download climbed from 2.2 to 17.5 MB/s. Replaying 25
-// measured plays, a 4 s buffer removed every such stall. The shell doesn't
-// let the web UI set mpv's cache options, so the hold is a pause the web UI
-// lifts.
+// mpv on its defaults starts playing with under a second buffered. A swarm
+// still ramping then runs dry at once: on House of the Dragon 4K the source
+// chosen at 1.08x its bitrate stalled 2.1 s, 0.7 s into playback, while its
+// download climbed from 2.2 to 17.5 MB/s. Replaying 25 measured plays, a 4 s
+// buffer removed every such stall. In an app the player holds (set up at the
+// handoff, player/target.ts); in a browser the first frame is paused here.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playCommand, usePlayback } from 'stremio/engine';
+import { endHold, releaseHold, START_HOLD_SECONDS, takeHoldPending } from 'stremio/player/target';
 
-// Buffer ahead of the position (ms) a held start waits for.
-const START_BUFFER_MS = 4000;
+const START_BUFFER_MS = START_HOLD_SECONDS * 1000;
 // A hold never lasts longer than this (ms).
 const HOLD_CAP_MS = 20000;
 
@@ -24,29 +24,52 @@ type Video = {
         stream: { url?: string } | null,
         time: number | null,
         buffered: number | null,
+        buffering: boolean | null,
+        loaded: boolean | null,
     },
     setPaused: (paused: boolean) => void,
 };
 
+type Shell = { active: boolean, send: (method: string, ...args: (string | number | object)[]) => void };
+
 // holding: the start is held; cancel(): the user took over (play or pause).
-const useStartBuffer = (video: Video) => {
-    const [holding, setHolding] = useState(false);
+const useStartBuffer = (video: Video, shell: Shell) => {
+    // In an app: the player holds the file the handoff set up.
+    const [playerHold, setPlayerHold] = useState(() => takeHoldPending());
+    // In a browser: the first frame is paused here.
+    const [pausedHold, setPausedHold] = useState(false);
     const videoRef = useRef(video);
     videoRef.current = video;
+    const shellRef = useRef(shell);
+    shellRef.current = shell;
 
     const release = useCallback(() => {
-        setHolding((current) => {
+        setPausedHold((current) => {
             if (current) {
                 videoRef.current.setPaused(false);
             }
             return false;
         });
+        setPlayerHold((current) => {
+            if (current) {
+                releaseHold(shellRef.current);
+            }
+            return current;
+        });
     }, []);
 
-    const cancel = useCallback(() => setHolding(false), []);
+    const cancel = useCallback(() => {
+        setPausedHold(false);
+        setPlayerHold((current) => {
+            if (current) {
+                releaseHold(shellRef.current);
+            }
+            return false;
+        });
+    }, []);
 
     // The engine's play session handed this file over (exactly this
-    // torrent file): the player tells it the file opened, and holds the
+    // torrent file): tell it the file opened, and in a browser hold the
     // start when the session says so.
     const url = video.state.stream?.url;
     const playback = usePlayback();
@@ -68,19 +91,35 @@ const useStartBuffer = (video: Video) => {
         handled.current = session.id;
         const { infoHash, fileIdx } = session.result.source;
         playCommand(session.id, { action: 'opened', infoHash, fileIdx: fileIdx ?? 0 }).catch(() => undefined);
-        if (session.result.hold) {
+        if (session.result.hold && !shellRef.current.active) {
             videoRef.current.setPaused(true);
-            setHolding(true);
+            setPausedHold(true);
         }
     }, [url, playback]);
 
-    const { time, buffered } = video.state;
+    // A paused hold ends with the buffer built.
+    const { time, buffered, buffering, loaded } = video.state;
     useEffect(() => {
-        if (holding && time !== null && buffered !== null && buffered - time >= START_BUFFER_MS) {
+        if (pausedHold && time !== null && buffered !== null && buffered - time >= START_BUFFER_MS) {
             release();
         }
-    }, [holding, time, buffered, release]);
+    }, [pausedHold, time, buffered, release]);
 
+    // A player hold ends once the file plays: mpv's defaults come back.
+    const playing = loaded === true && buffering === false && time !== null;
+    useEffect(() => {
+        if (playerHold && playing) {
+            setPlayerHold(false);
+            endHold(shellRef.current);
+        }
+    }, [playerHold, playing]);
+    useEffect(() => () => {
+        if (playerHold) {
+            endHold(shellRef.current);
+        }
+    }, [playerHold]);
+
+    const holding = pausedHold || playerHold;
     useEffect(() => {
         if (!holding) {
             return;

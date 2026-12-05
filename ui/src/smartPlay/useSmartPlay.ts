@@ -16,6 +16,7 @@ import { useCore } from 'stremio/core';
 import { endPlay, playCommand, putPlay, useEngineUrl, usePlaySession } from 'stremio/engine';
 import type { PlayEvent, PlayRequest, PlaySession, RaceView, RankedSource as EngineSource } from 'stremio/engine';
 import { usePlatform } from 'stremio/common/Platform';
+import { holdNextStart } from 'stremio/player/target';
 import useToast from 'stremio/common/Toast/useToast';
 import type { StreamGroup } from 'stremio/routes/Details/Streams/useStreamsByAddon';
 import { offersQuality } from './tiers';
@@ -194,10 +195,13 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         if (result.remember) {
             setQuality(metaId, result.step, result.label);
         }
+        // The player holds the start when the engine says so (set up before
+        // the player loads).
+        holdNextStart(shell, result.hold === true);
         const original = tiers.flatMap((tier) => tier.sources).find((source) => source.infoHash === result.source.infoHash && source.fileIdx === result.source.fileIdx);
         core.transport.analytics({ event: 'StreamClicked', args: { stream: original?.stream ?? result.source.stream } });
         navigate(toPath(player));
-    }, [result, metaId, tiers, core.transport, navigate]);
+    }, [result, metaId, tiers, core.transport, navigate, shell]);
 
     const play = useCallback((tierKey: string, rememberQuality = true) => {
         playCommand(id, { action: 'play', tier: tierKey, remember: rememberQuality }).catch(() => undefined);

@@ -74,9 +74,9 @@ const Player = () => {
     const streamingServer = useStreamingServer();
     const statistics = useStatistics(player, streamingServer);
     const video = useVideo();
-    const startBuffer = useStartBuffer(video);
     const routeFocused = useRouteFocused();
     const platform = usePlatform();
+    const startBuffer = useStartBuffer(video, platform.shell);
     const toast = useToast();
     const discord = useDiscord();
     const discordTimestamps = React.useRef(EMPTY_DISCORD_TIMESTAMPS);

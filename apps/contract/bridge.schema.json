@@ -81,6 +81,8 @@
       "video-params": { "type": "json", "observe": true, "required": true },
       "volume": { "type": "double", "observe": true, "set": true, "required": true },
       "mute": { "type": "double", "set": true, "required": true, "description": "the UI sends 'yes' / 'no'" },
+      "cache-pause-initial": { "type": "bool", "set": true, "required": true, "description": "the start hold: set before a held load, the next file waits until cache-pause-wait seconds are buffered before it plays; the UI clears it once the file plays" },
+      "cache-pause-wait": { "type": "double", "set": true, "required": true, "description": "seconds buffered a held start waits for (finding 21: 4)" },
       "hwdec": { "type": "string", "set": true, "required": true },
       "input-default-bindings": { "type": "string", "set": true, "required": true },
       "input-vo-keyboard": { "type": "string", "set": true, "required": true },

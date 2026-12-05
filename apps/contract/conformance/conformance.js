@@ -181,6 +181,30 @@
             expect(hit.arg.data < 6.5, `started at ${hit.arg.data}`);
         });
 
+        // Smart play's swap: another file in place, at the same position.
+        await check('loadfile replace while playing continues at the position given', async () => {
+            const at = performance.now();
+            send('mpv-command', ['loadfile', media, 'replace', '-1', 'start=+7']);
+            const hit = await waitFor('time-pos >= 7', prop('time-pos', (d) => d >= 6.8), 5000, at);
+            expect(hit.arg.data < 9, `continued at ${hit.arg.data}`);
+        });
+
+        // Smart play's start hold (player/target.ts): set before the load, the
+        // file plays once cache-pause-wait seconds are buffered (at once here:
+        // the clip is local); then the defaults come back.
+        await check('a held start (cache-pause-initial, cache-pause-wait) plays, and the defaults come back', async () => {
+            const at = performance.now();
+            send('mpv-set-prop', ['cache-pause-wait', 4]);
+            send('mpv-set-prop', ['cache-pause-initial', true]);
+            send('mpv-command', ['loadfile', media, 'replace', '-1', 'start=+1']);
+            send('mpv-set-prop', ['pause', false]);
+            const a = await waitFor('time-pos from 1 s', prop('time-pos', (d) => d >= 1 && d < 3), 10000, at);
+            await waitFor('time-pos advancing', prop('time-pos', (d) => d > a.arg.data + 0.5), 5000, a.t);
+            send('mpv-set-prop', ['cache-pause-initial', false]);
+            send('mpv-set-prop', ['cache-pause-wait', 1]);
+            return { started: Math.round(performance.now() - at) };
+        });
+
         await check('stop ends playback: mpv-event-ended stop', async () => {
             const at = performance.now();
             send('mpv-command', ['stop']);

@@ -434,6 +434,10 @@ type PlayerFacts = {
     time?: number,
     duration?: number,
     paused: boolean,
+    // The player waits for data (mpv's paused-for-cache), and how much it
+    // has buffered ahead of the position (milliseconds).
+    buffering?: boolean,
+    buffered?: number,
     // Download the next episode while this one plays (a setting).
     ahead: boolean,
     // The player can replace its file in place (a mid-episode switch).

@@ -211,3 +211,32 @@ func TestHealthWatch(t *testing.T) {
 		t.Fatal("an unknown check started or reset it")
 	}
 }
+
+// The player's buffer: a stall while the download is unhealthy swaps at
+// once; SafeBuffer ahead holds off a swap however slow the download.
+func TestSwapFollowsThePlayersBuffer(t *testing.T) {
+	cur := map[string][]types.Stream{"tt1:1:1": {stream("p", "4K", 10*gb), stream("q", "4K", 10*gb)}}
+	run := func(buffering bool, buffered float64) (*types.SwapCommand, int) {
+		s, host, clock := newWatchService(t, map[string]float64{"q": 20 * mb}, cur)
+		defer s.Close()
+		host.records = []types.Download{{InfoHash: "p", FileIdx: 0, Kind: types.DownloadKept, Origins: []string{"play"}, Size: 10e9, BytesCompleted: 1e9, Phase: types.DownloadPhaseFetching}}
+		f := playerFacts()
+		f.Ahead = false
+		f = playFor(s, clock, "pl", f, 600, 62)
+		ticks := 0
+		for ; ticks < 6 && s.Snapshot()["pl"].Swap == nil; ticks++ {
+			f.Buffering, f.Buffered = buffering, &buffered
+			s.watchTick()
+			clock.advance(WatchEvery)
+			f = playFor(s, clock, "pl", f, *f.Time/1000+2, 0)
+			time.Sleep(20 * time.Millisecond)
+		}
+		return s.Snapshot()["pl"].Swap, ticks
+	}
+	if swap, ticks := run(true, 0); swap == nil || ticks > 3 {
+		t.Fatalf("a stall: swap %v after %d ticks", swap, ticks)
+	}
+	if swap, _ := run(false, 90000); swap != nil {
+		t.Fatalf("90 s buffered swapped: %+v", swap)
+	}
+}

@@ -29,6 +29,11 @@ class PlayerPropsTest {
         }
     }
 
+    @Test fun acceptsOnlyTheSchemasMpvProperties() {
+        val props = schema.getJSONObject("mpv").getJSONObject("properties")
+        for (name in PlayerProps.formats.keys) assertTrue("mpv property $name isn't in the schema", props.has(name))
+    }
+
     @Test fun jsonPropertiesAreTheSchemasJsonOnes() {
         val props = schema.getJSONObject("mpv").getJSONObject("properties")
         val json = props.keys().asSequence().filter { props.getJSONObject(it).getString("type") == "json" }.toSet()
@@ -40,14 +45,12 @@ class PlayerPropsTest {
         assertEquals(Command.Load("http://x/1", null), PlayerProps.parseCommand(listOf("loadfile", "http://x/1")))
         assertEquals(Command.Load("http://x/1", 4.0), PlayerProps.parseCommand(listOf("loadfile", "http://x/1", "replace", "start=+4")))
         assertEquals(Command.Load("http://x/1", 12.5), PlayerProps.parseCommand(listOf("loadfile", "http://x/1", "replace", "-1", "start=+12.5")))
-        assertEquals(Command.SubAdd("http://s", "English", "eng"), PlayerProps.parseCommand(listOf("sub-add", "http://s", "auto", "English", "eng")))
-        assertEquals(Command.SubRemove("3"), PlayerProps.parseCommand(listOf("sub-remove", "3")))
     }
 
     @Test fun refusesAnythingElse() {
         listOf(listOf("quit"), listOf("run", "sh"), listOf("loadfile", "u", "replace", "start=+-1"),
             listOf("loadfile", "u", "append", "start=+1"), listOf("loadfile", "u", "replace", "start=+NaN"),
-            listOf("sub-remove", "0"), listOf("sub-add", "u", "select", "t", "l"))
+            listOf("sub-remove", "3"), listOf("sub-add", "u", "auto", "t", "l"))
             .forEach { assertNull("$it", PlayerProps.parseCommand(it)) }
     }
 

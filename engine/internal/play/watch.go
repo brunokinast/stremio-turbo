@@ -25,12 +25,15 @@ import (
 //     PlanAfter, nor within EndMargin of the end); unhealthy for
 //     UnhealthyFor, a race from the current position (skipping the torrent
 //     playing) finds a healthy source, and the player replaces its file
-//     (a SwapCommand) where the player can (CanSwap).
+//     (a SwapCommand) where the player can (CanSwap). The player's buffer
+//     counts too: SafeBuffer ahead is healthy whatever the rate, and a
+//     stall while the download is unhealthy swaps at once.
 const (
 	WatchEvery   = 10 * time.Second
 	UnhealthyFor = 30 * time.Second
 	PlanAfter    = 60.0 // seconds of steady playback
 	EndMargin    = 180.0
+	SafeBuffer   = 60.0 // seconds buffered ahead
 	WatchedAt    = 0.9
 	rateWindow   = 30 * time.Second
 	rateMinSpan  = 15 * time.Second
@@ -425,7 +428,16 @@ func (s *Service) watchNow(ss *session, records []types.Download) {
 	rate := w.rate.rate()
 	size, runtime := float64(record.Size), *f.Duration/1000
 	need := Need(NeedInput{Size: &size, Completed: float64(record.BytesCompleted), Runtime: &runtime, StartFraction: *f.Time / *f.Duration})
-	swap := w.health.observe(now, healthOf(rate, need))
+	healthy := healthOf(rate, need)
+	if f.Buffered != nil && *f.Buffered >= SafeBuffer*1000 {
+		yes := true
+		healthy = &yes
+	}
+	swap := w.health.observe(now, healthy)
+	// A stall the player already shows doesn't wait out UnhealthyFor.
+	if f.Buffering && healthy != nil && !*healthy {
+		swap = true
+	}
 	if swap {
 		p.nowBusy = true
 	}

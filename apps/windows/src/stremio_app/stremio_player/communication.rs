@@ -173,6 +173,7 @@ pub enum BoolProp {
     EofReached,
     Keepaspect,
     SubBold,
+    CachePauseInitial,
 }
 stringable!(BoolProp);
 // Int
@@ -201,6 +202,7 @@ pub enum FpProp {
     SubPos,
     Speed,
     Panscan,
+    CachePauseWait,
 }
 stringable!(FpProp);
 // Str

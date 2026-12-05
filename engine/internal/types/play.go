@@ -252,6 +252,10 @@ type PlayerFacts struct {
 	Time     *float64 `json:"time,omitempty"`
 	Duration *float64 `json:"duration,omitempty"`
 	Paused   bool     `json:"paused"`
+	// The player waits for data (mpv's paused-for-cache), and how much it
+	// has buffered ahead of the position (milliseconds).
+	Buffering bool     `json:"buffering,omitempty"`
+	Buffered  *float64 `json:"buffered,omitempty"`
 	// Download the next episode while this one plays (a setting).
 	Ahead bool `json:"ahead"`
 	// The player can replace its file in place (a mid-episode switch).

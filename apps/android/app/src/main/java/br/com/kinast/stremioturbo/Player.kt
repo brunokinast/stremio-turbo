@@ -74,7 +74,6 @@ class Player(context: Context, private val events: Events) {
         apply("init")
         option("vo", "null") // until a surface exists (mpv-android's pattern)
         option("force-window", "no")
-        option("hwdec", "mediacodec")
         option("ao", "audiotrack")
         option("sub-visibility", "yes")
         apply("enforced")
@@ -144,8 +143,6 @@ class Player(context: Context, private val events: Events) {
                 deciding = false
                 mpv.command(arrayOf("stop"))
             }
-            is Command.SubAdd -> mpv.command(arrayOf("sub-add", c.url, "auto", c.title, c.lang))
-            is Command.SubRemove -> mpv.command(arrayOf("sub-remove", c.id))
         }
     } }
 
