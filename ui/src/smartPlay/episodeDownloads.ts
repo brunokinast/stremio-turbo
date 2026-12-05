@@ -1,12 +1,9 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
 // Episode list: which of a show's episodes have a file on disk, and how far
-// each is, from the server's record (the shared poller). A record names its
-// episode when the client said which one it is; older next-episode downloads
-// are found through the download-ahead memory (ahead.ts).
+// each is, from the engine's records (each names its episode).
 
 import { useCallback, useMemo } from 'react';
-import { downloadedSource } from './next';
 import { useDownloads } from './downloads';
 import type { Download } from './downloads';
 
@@ -22,9 +19,7 @@ const useEpisodeDownloads = (metaId: string | null, videoIds: string[]) => {
         }
         const kept = records.filter((d) => d.kind === 'kept');
         videoIds.forEach((videoId) => {
-            const named = kept.find((d) => d.meta?.metaId === metaId && d.meta?.videoId === videoId);
-            const source = named === undefined ? downloadedSource(metaId, videoId) : null;
-            const entry = named ?? (source !== null ? kept.find((d) => d.infoHash === source.infoHash && d.fileIdx === source.fileIdx) : undefined);
+            const entry = kept.find((d) => d.meta?.metaId === metaId && d.meta?.videoId === videoId);
             if (entry !== undefined) {
                 map.set(videoId, entry);
             }

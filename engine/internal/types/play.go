@@ -4,6 +4,8 @@
 
 package types
 
+import "encoding/json"
+
 // Stream is the part of a Stremio stream object smart play reads.
 type Stream struct {
 	Name          string         `json:"name,omitempty"`
@@ -118,9 +120,10 @@ const (
 	PlayFailed  PlayState = "failed"
 )
 
-// PlaySession is one episode page's smart play.
+// PlaySession is one episode page's smart play, or a player's.
 type PlaySession struct {
 	ID      string    `json:"id"`
+	Kind    string    `json:"kind" ts:"'page' | 'player'"`
 	MetaID  string    `json:"metaId"`
 	VideoID string    `json:"videoId"`
 	State   PlayState `json:"state"`
@@ -133,6 +136,8 @@ type PlaySession struct {
 	Race   *RaceView   `json:"race,omitempty"`   // while picking
 	Result *PlayResult `json:"result,omitempty"` // from handoff
 	Error  string      `json:"error,omitempty"`
+	// Player: replace the file now (the latest command; Seq grows).
+	Swap *SwapCommand `json:"swap,omitempty"`
 	// What a client says out loud, oldest first (the last few).
 	Events []PlayEvent `json:"events" ts:"PlayEvent[]"`
 }
@@ -181,14 +186,124 @@ type PlayResult struct {
 	Hold bool `json:"hold"`
 }
 
-// PlayEvent is something a client says out loud (a toast).
+// PlayEvent is something a client says out loud (a toast). Page sessions:
+// step-down (from, to, best), weak (size, ratio), on-disk (size). Player
+// sessions: the Next slot's ahead-* (episode, quality, size, ratio; lower
+// for a lower quality; replaced: oldSize and oldRatio; failed: reason) and
+// a mid-episode switch (quality, size, ratio, oldRatio).
 type PlayEvent struct {
-	Seq  int    `json:"seq"`
-	Kind string `json:"kind" ts:"'step-down' | 'weak' | 'on-disk'"`
-	// step-down: from and to; weak: the step played.
-	From  string   `json:"from,omitempty"`
-	To    string   `json:"to,omitempty"`
-	Best  *float64 `json:"best,omitempty"`
-	Size  *float64 `json:"size,omitempty"`
-	Ratio *float64 `json:"ratio,omitempty"`
+	Seq      int           `json:"seq"`
+	Kind     PlayEventKind `json:"kind"`
+	From     string        `json:"from,omitempty"`
+	To       string        `json:"to,omitempty"`
+	Best     *float64      `json:"best,omitempty"`
+	Size     *float64      `json:"size,omitempty"`
+	Ratio    *float64      `json:"ratio,omitempty"`
+	Episode  *Episode      `json:"episode,omitempty"`
+	Quality  string        `json:"quality,omitempty"`
+	Lower    bool          `json:"lower,omitempty"`
+	OldSize  *float64      `json:"oldSize,omitempty"`
+	OldRatio *float64      `json:"oldRatio,omitempty"`
+	Reason   string        `json:"reason,omitempty"`
+}
+
+type PlayEventKind string
+
+const (
+	EventStepDown      PlayEventKind = "step-down"
+	EventWeak          PlayEventKind = "weak"
+	EventOnDisk        PlayEventKind = "on-disk"
+	EventAheadQueued   PlayEventKind = "ahead-queued"
+	EventAheadOnDisk   PlayEventKind = "ahead-on-disk"
+	EventAheadWeak     PlayEventKind = "ahead-weak"
+	EventAheadReplaced PlayEventKind = "ahead-replaced"
+	EventAheadNone     PlayEventKind = "ahead-none"
+	EventAheadFailed   PlayEventKind = "ahead-failed"
+	EventSwitched      PlayEventKind = "switched"
+)
+
+// Episode is a video of a series, as a client names it.
+type Episode struct {
+	ID      string `json:"id"`
+	Season  int    `json:"season,omitempty"`
+	Episode int    `json:"episode,omitempty"`
+	Title   string `json:"title,omitempty"`
+}
+
+// PlayerFacts is what a player reports on its session (PUT
+// /play/{id}/player), every few seconds and on every change: the episode,
+// the file core opened, the position, and what the engine may do for it.
+type PlayerFacts struct {
+	MetaID  string `json:"metaId"`
+	VideoID string `json:"videoId"`
+	Type    string `json:"type"`
+	Name    string `json:"name,omitempty"`   // the show's
+	Poster  string `json:"poster,omitempty"` // the show's
+	// The episode playing and the next one (core's player.nextVideo).
+	Episode *Episode `json:"episode,omitempty"`
+	Next    *Episode `json:"next,omitempty"`
+	// The torrent file core opened (none for other streams).
+	InfoHash string `json:"infoHash,omitempty"`
+	FileIdx  *int   `json:"fileIdx,omitempty"`
+	// Position and length in milliseconds.
+	Time     *float64 `json:"time,omitempty"`
+	Duration *float64 `json:"duration,omitempty"`
+	Paused   bool     `json:"paused"`
+	// Download the next episode while this one plays (a setting).
+	Ahead bool `json:"ahead"`
+	// The player can replace its file in place (a mid-episode switch).
+	CanSwap bool `json:"canSwap"`
+	// The quality background picks start from, and the Dolby Vision 5 rule.
+	Quality  string `json:"quality,omitempty"`
+	AvoidDV5 bool   `json:"avoidDV5,omitempty"`
+}
+
+// SwapCommand tells a player to replace its file at its current position.
+type SwapCommand struct {
+	Seq      int    `json:"seq"`
+	InfoHash string `json:"infoHash"`
+	FileIdx  int    `json:"fileIdx"`
+}
+
+// Addon is an installed add-on as the engine needs it to ask for streams
+// (PUT /addons).
+type Addon struct {
+	TransportURL string        `json:"transportUrl"`
+	Manifest     AddonManifest `json:"manifest"`
+}
+
+type AddonManifest struct {
+	Name       string          `json:"name"`
+	Types      []string        `json:"types,omitempty"`
+	IDPrefixes []string        `json:"idPrefixes,omitempty"`
+	Resources  []AddonResource `json:"resources,omitempty"`
+}
+
+// AddonResource is a manifest resource: a name, or an object narrowing the
+// types and id prefixes.
+type AddonResource struct {
+	Name       string   `json:"name"`
+	Types      []string `json:"types,omitempty"`
+	IDPrefixes []string `json:"idPrefixes,omitempty"`
+}
+
+// UnmarshalJSON takes either form.
+func (r *AddonResource) UnmarshalJSON(b []byte) error {
+	var name string
+	if err := json.Unmarshal(b, &name); err == nil {
+		*r = AddonResource{Name: name}
+		return nil
+	}
+	type plain AddonResource
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*r = AddonResource(p)
+	return nil
+}
+
+// AddonsRequest is PUT /addons: the profile's add-ons.
+type AddonsRequest struct {
+	Addons []Addon `json:"addons"`
 }

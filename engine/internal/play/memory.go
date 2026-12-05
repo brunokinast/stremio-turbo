@@ -87,3 +87,84 @@ func (m *RateMemory) Recall(infoHash string) *float64 {
 	v := e.Ratio
 	return &v
 }
+
+// The Next slot's memory, per episode: the source it was downloaded from,
+// the sources found too slow for it (not chosen again), and whether the
+// user deleted its download (then it isn't started again by itself). Kept
+// AheadTTL.
+const AheadTTL = 30 * 24 * time.Hour
+
+// AheadEntry is one episode's memory.
+type AheadEntry struct {
+	InfoHash  string    `json:"infoHash,omitempty"`
+	FileIdx   int       `json:"fileIdx"`
+	At        time.Time `json:"at"`
+	Slow      []string  `json:"slow,omitempty"`
+	Cancelled bool      `json:"cancelled,omitempty"`
+}
+
+// AheadMemory is the Next slot's memory, persisted to a JSON file ("" keeps
+// it in memory only). Safe for concurrent use.
+type AheadMemory struct {
+	mu      sync.Mutex
+	path    string
+	entries map[string]AheadEntry
+	now     func() time.Time
+}
+
+// OpenAheadMemory loads the memory at path.
+func OpenAheadMemory(path string) *AheadMemory {
+	m := &AheadMemory{path: path, entries: map[string]AheadEntry{}, now: time.Now}
+	if path != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(data, &m.entries)
+		}
+	}
+	return m
+}
+
+func aheadKey(metaID, videoID string) string { return metaID + " " + videoID }
+
+// Get is an episode's memory, or nil.
+func (m *AheadMemory) Get(metaID, videoID string) *AheadEntry {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.entries[aheadKey(metaID, videoID)]
+	if !ok || m.now().Sub(e.At) >= AheadTTL {
+		return nil
+	}
+	return &e
+}
+
+// Put keeps an episode's memory, dropping expired ones.
+func (m *AheadMemory) Put(metaID, videoID string, e AheadEntry) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	now := m.now()
+	e.At = now
+	for k, old := range m.entries {
+		if now.Sub(old.At) >= AheadTTL {
+			delete(m.entries, k)
+		}
+	}
+	m.entries[aheadKey(metaID, videoID)] = e
+	data, _ := json.Marshal(m.entries)
+	m.mu.Unlock()
+	if m.path != "" {
+		_ = fsutil.WriteFile(m.path, data, 0o600)
+	}
+}
+
+// Cancel marks an episode's download deleted by the user.
+func (m *AheadMemory) Cancel(metaID, videoID string) {
+	e := AheadEntry{FileIdx: -1, Cancelled: true}
+	if old := m.Get(metaID, videoID); old != nil {
+		e.Slow = old.Slow
+	}
+	m.Put(metaID, videoID, e)
+}

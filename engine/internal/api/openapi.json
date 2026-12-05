@@ -11367,6 +11367,72 @@
           }
         }
       }
+    },
+    "/play/{id}/player": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The session id the client chose ([A-Za-z0-9_-], up to 64).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "putPlayerFacts",
+        "summary": "A player's facts",
+        "description": "types.PlayerFacts, every few seconds and on every change: the episode, the next one, the file core opened, the position, and what the engine may do (download ahead, swap). The engine names the played record, marks it watched past 90%, fills the Next slot and, where the player can swap, publishes a SwapCommand when the file playing can't keep up.",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.PlayerFacts"
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid body or id"
+          }
+        }
+      }
+    },
+    "/addons": {
+      "put": {
+        "operationId": "putAddons",
+        "summary": "The profile's add-ons",
+        "description": "types.AddonsRequest: the installed add-ons (transport URL and manifest), which the engine asks for streams in background modes (Next slot, swap, downloads).",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.AddonsRequest"
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          }
+        }
+      }
     }
   },
   "components": {

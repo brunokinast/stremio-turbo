@@ -41,6 +41,9 @@ type sessionHost struct {
 	records []types.Download
 	dropped []string
 	tested  []string
+	kept    []string
+	removed []string
+	patched []string
 }
 
 func (h *sessionHost) Test(s *RankedSource, _ float64) {
@@ -82,6 +85,31 @@ func (h *sessionHost) Scrape(_ context.Context, reqs []types.ScrapeRequest, on f
 	}
 }
 
+func (h *sessionHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.kept = append(h.kept, s.InfoHash+" "+origin+" "+meta.VideoID)
+	return nil
+}
+
+func (h *sessionHost) Remove(ih string, _ int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.removed = append(h.removed, ih)
+}
+
+func (h *sessionHost) Patch(ih string, _ int, p types.DownloadPatch) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if p.Meta != nil {
+		h.patched = append(h.patched, ih+" meta "+p.Meta.VideoID)
+	}
+	if p.Watched != nil {
+		h.patched = append(h.patched, ih+" watched")
+	}
+	return nil
+}
+
 func (h *sessionHost) droppedList() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -97,7 +125,7 @@ func stream(ih, quality string, size float64) types.Stream {
 func newTestService(speeds map[string]float64) (*Service, *sessionHost) {
 	clock := &syncClock{now: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
 	host := &sessionHost{clock: clock, speeds: speeds, since: map[string]time.Time{}}
-	s := NewService(host, OpenRateMemory(""), nil)
+	s := NewService(host, Options{Memory: OpenRateMemory("")})
 	s.clock, s.debounce = clock, time.Millisecond
 	return s, host
 }
@@ -147,8 +175,9 @@ func TestSessionBackgroundRaceThenPlay(t *testing.T) {
 	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionOpened, InfoHash: "A", FileIdx: 0}); err != nil {
 		t.Fatal(err)
 	}
-	if st := s.Snapshot()["p1"].State; st != types.PlayPlaying {
-		t.Fatalf("state %q", st)
+	// Opened, with its page gone: the session ends.
+	if p, ok := s.Snapshot()["p1"]; ok {
+		t.Fatalf("session left after the player opened it: %+v", p.State)
 	}
 	if r := s.memory.Recall("a"); r == nil || *r < 3 {
 		t.Fatalf("rate memory %v", r)

@@ -3,6 +3,8 @@
 //	PUT    /play/{id}  a page's streams and start point (types.PlayRequest)
 //	POST   /play/{id}  a user's action (types.PlayCommand)
 //	DELETE /play/{id}  the page is gone
+//	PUT    /play/{id}/player  a player's facts (types.PlayerFacts)
+//	PUT    /addons     the profile's add-ons (types.AddonsRequest)
 //
 // Sessions are published in the state feed under "playback".
 
@@ -12,9 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/play"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
@@ -85,6 +90,44 @@ func (h playHost) Kept(ih string, idx int) bool {
 
 func (h playHost) Records() []types.Download { return h.dl.Downloads() }
 
+func (h playHost) Keep(src *play.RankedSource, meta types.DownloadMeta, origin string) error {
+	if src.FileIdx == nil {
+		return errors.New("no file index")
+	}
+	sources := src.Trackers
+	if len(sources) == 0 {
+		sources = []string{"dht:" + src.InfoHash}
+	}
+	_, err := h.dl.AddDownload(src.InfoHash, *src.FileIdx, types.AddOptions{Sources: sources},
+		types.DownloadRequest{Kind: types.DownloadKept, Origin: origin, Meta: &meta})
+	return err
+}
+
+func (h playHost) Remove(ih string, idx int) { _ = h.dl.RemoveDownload(ih, idx) }
+
+func (h playHost) Patch(ih string, idx int, patch types.DownloadPatch) error {
+	_, err := h.dl.UpdateDownload(ih, idx, patch)
+	return err
+}
+
+// fetchAddon gets an add-on's response (public add-ons only: the proxy
+// client refuses private addresses).
+func (s *server) fetchAddon(ctx context.Context, u string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.proxyClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %d", u, resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, playMaxBody))
+}
+
 func (h playHost) Scrape(ctx context.Context, reqs []types.ScrapeRequest, on func(types.ScrapeUpdate)) {
 	h.em.Scrape(ctx, reqs, on)
 }
@@ -95,16 +138,25 @@ func (s *server) newPlay() *play.Service {
 	if !ok {
 		return nil
 	}
-	memory := ""
+	rates, ahead := "", ""
 	if s.cfg.AppPath != "" {
-		memory = filepath.Join(s.cfg.AppPath, "rates.json")
+		rates, ahead = filepath.Join(s.cfg.AppPath, "rates.json"), filepath.Join(s.cfg.AppPath, "ahead.json")
 	}
-	return play.NewService(playHost{em: s.em, dl: dl}, play.OpenRateMemory(memory), s.feed.kick)
+	return play.NewService(playHost{em: s.em, dl: dl}, play.Options{
+		Memory:  play.OpenRateMemory(rates),
+		Ahead:   play.OpenAheadMemory(ahead),
+		Addons:  play.NewAddons(s.fetchAddon),
+		Changed: s.feed.kick,
+	})
 }
 
 func (s *server) handlePlay(w http.ResponseWriter, r *http.Request, id string) {
 	if s.play == nil {
 		http.NotFound(w, r)
+		return
+	}
+	if rest, ok := strings.CutSuffix(id, "/player"); ok {
+		s.handlePlayer(w, r, rest)
 		return
 	}
 	if !reSessionID.MatchString(id) {
@@ -144,5 +196,66 @@ func (s *server) handlePlay(w http.ResponseWriter, r *http.Request, id string) {
 	default:
 		w.Header().Set("Allow", "PUT, POST, DELETE")
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+	}
+}
+
+// handlePlayer is PUT /play/{id}/player: a player's facts.
+func (s *server) handlePlayer(w http.ResponseWriter, r *http.Request, id string) {
+	if !reSessionID.MatchString(id) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid session id"})
+		return
+	}
+	if r.Method != http.MethodPut {
+		w.Header().Set("Allow", "PUT")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var f types.PlayerFacts
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, downloadsMaxBody)).Decode(&f); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body: " + err.Error()})
+		return
+	}
+	s.play.Report(id, f)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleAddons is PUT /addons: the profile's add-ons, which the engine asks
+// for streams in background modes.
+func (s *server) handleAddons(w http.ResponseWriter, r *http.Request) {
+	if s.play == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPut {
+		w.Header().Set("Allow", "PUT")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var body types.AddonsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, playMaxBody)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid JSON body: " + err.Error()})
+		return
+	}
+	s.play.SetAddons(body.Addons)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// cancelAhead: a next-episode download the user deletes isn't started
+// again by itself.
+func (s *server) cancelAhead(d types.Download) {
+	if s.play == nil || d.Meta == nil || d.Meta.MetaID == "" || d.Meta.VideoID == "" {
+		return
+	}
+	for _, o := range d.Origins {
+		if o == "next" {
+			s.play.CancelAhead(d.Meta.MetaID, d.Meta.VideoID)
+			return
+		}
 	}
 }

@@ -46,6 +46,20 @@ type Host interface {
 	Records() []types.Download
 	// Scrape streams swarm figures for torrents (blocks until done or ctx).
 	Scrape(ctx context.Context, reqs []types.ScrapeRequest, onUpdate func(types.ScrapeUpdate))
+	// Keep records a source's file as kept (downloaded whole).
+	Keep(src *RankedSource, meta types.DownloadMeta, origin string) error
+	// Remove deletes a record and its data.
+	Remove(infoHash string, fileIdx int)
+	// Patch changes a record (its meta, watched).
+	Patch(infoHash string, fileIdx int, patch types.DownloadPatch) error
+}
+
+// Options are a service's stores.
+type Options struct {
+	Memory  *RateMemory
+	Ahead   *AheadMemory
+	Addons  *Addons
+	Changed func() // after every published change
 }
 
 // Service runs the sessions.
@@ -54,6 +68,8 @@ type Service struct {
 	clock    Clock
 	debounce time.Duration
 	memory   *RateMemory
+	ahead    *AheadMemory
+	addons   *Addons
 	changed  func()
 
 	mu       sync.Mutex
@@ -64,6 +80,7 @@ type Service struct {
 
 type session struct {
 	id      string
+	kind    string // "page" or "player"
 	ctx     context.Context
 	cancel  context.CancelFunc
 	req     types.PlayRequest
@@ -85,8 +102,12 @@ type session struct {
 	events []types.PlayEvent
 	seq    int
 
-	bgSig   string
-	bgTimer *time.Timer
+	bgSig     string
+	bgTimer   *time.Timer
+	pageEnded bool // the page is gone; the session waits for its player
+
+	player *player            // a player session's state
+	swap   *types.SwapCommand // the latest swap for its player
 }
 
 type run struct {
@@ -101,10 +122,13 @@ type run struct {
 	leader   *RankedSource // played now: kept on cancel
 }
 
-// NewService starts the service; changed is called after every published
-// change. Close stops it.
-func NewService(host Host, memory *RateMemory, changed func()) *Service {
-	s := &Service{host: host, clock: RealClock, debounce: PickDebounce, memory: memory, changed: changed, sessions: map[string]*session{}, stop: make(chan struct{})}
+// NewService starts the service. Close stops it.
+func NewService(host Host, o Options) *Service {
+	if o.Addons == nil {
+		o.Addons = NewAddons(func(context.Context, string) ([]byte, error) { return nil, errors.New("no fetcher") })
+	}
+	s := &Service{host: host, clock: RealClock, debounce: PickDebounce, memory: o.Memory, ahead: o.Ahead, addons: o.Addons, changed: o.Changed,
+		sessions: map[string]*session{}, stop: make(chan struct{})}
 	go s.loop()
 	return s
 }
@@ -124,12 +148,16 @@ func (s *Service) Close() {
 func (s *Service) loop() {
 	t := time.NewTicker(renewEvery)
 	defer t.Stop()
+	w := time.NewTicker(WatchEvery)
+	defer w.Stop()
 	for {
 		select {
 		case <-s.stop:
 			return
 		case <-t.C:
 			s.tick()
+		case <-w.C:
+			s.watchTick()
 		}
 	}
 }
@@ -185,7 +213,7 @@ func (s *Service) Update(id string, req types.PlayRequest) {
 	ss, ok := s.sessions[id]
 	if !ok {
 		ctx, cancel := context.WithCancel(context.Background())
-		ss = &session{id: id, ctx: ctx, cancel: cancel, live: map[string]types.ScrapeResult{}, asked: map[string]bool{}, meter: NewRateMeter(), state: types.PlayIdle}
+		ss = &session{id: id, kind: "page", ctx: ctx, cancel: cancel, live: map[string]types.ScrapeResult{}, asked: map[string]bool{}, meter: NewRateMeter(), state: types.PlayIdle}
 		s.sessions[id] = ss
 	}
 	if ss.req.VideoID != req.VideoID || ss.req.MetaID != req.MetaID {
@@ -355,6 +383,8 @@ func (s *Service) backgroundLocked(ss *session) {
 	})
 }
 
+func itoa(i int) string { return strconv.Itoa(i) }
+
 func ftoa(f float64) string { return strconv.FormatFloat(f, 'g', -1, 64) }
 
 func sourcesOf(steps []Step) string {
@@ -507,6 +537,10 @@ func (s *Service) Command(id string, cmd types.PlayCommand) error {
 	case types.PlayActionOpened:
 		if w := ss.winner; w != nil && w.InfoHash == strings.ToLower(cmd.InfoHash) && (w.FileIdx == nil || *w.FileIdx == cmd.FileIdx) {
 			ss.state = types.PlayPlaying
+			if ss.pageEnded {
+				// Its player has it now; the page is gone.
+				s.closeLocked(id)
+			}
 		}
 		return nil
 	}
@@ -559,7 +593,8 @@ func (s *Service) playLocked(ss *session, key string, remember bool) error {
 func (s *Service) End(id string) {
 	s.mu.Lock()
 	ss, ok := s.sessions[id]
-	if ok && ss.state == types.PlayHandoff {
+	if ok && ss.kind == "page" && ss.state == types.PlayHandoff {
+		ss.pageEnded = true
 		s.mu.Unlock()
 		return
 	}
@@ -578,6 +613,9 @@ func (s *Service) closeLocked(id string) {
 	}
 	s.abortRun(ss, nil)
 	ss.cancel()
+	if ss.player != nil && ss.player.cancelRace != nil {
+		ss.player.cancelRace()
+	}
 }
 
 // Snapshot is every session as published.
@@ -593,7 +631,7 @@ func (s *Service) Snapshot() map[string]types.PlaySession {
 		if tiers == nil {
 			tiers = []*RankedTier{}
 		}
-		p := types.PlaySession{ID: id, MetaID: ss.req.MetaID, VideoID: ss.req.VideoID, State: ss.state, Tiers: tiers, Settled: ss.pending == 0,
+		p := types.PlaySession{ID: id, Kind: ss.kind, Swap: ss.swap, MetaID: ss.req.MetaID, VideoID: ss.req.VideoID, State: ss.state, Tiers: tiers, Settled: ss.pending == 0,
 			Likely: ss.likely, Result: ss.result, Error: ss.err, Events: append([]types.PlayEvent{}, ss.events...)}
 		if r := ss.run; r != nil && r.waiting && ss.state == types.PlayPicking {
 			p.Race = raceView(r, labelOf(p.Tiers, r.key))

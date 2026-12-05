@@ -3,6 +3,33 @@
 // Generated from engine/internal/types by engine/internal/tsgen. Do not edit:
 // change the Go types and run `mise run gen`.
 
+// Addon is an installed add-on as the engine needs it to ask for streams
+// (PUT /addons).
+type Addon = {
+    transportUrl: string,
+    manifest: AddonManifest,
+};
+
+type AddonManifest = {
+    name: string,
+    types?: string[],
+    idPrefixes?: string[],
+    resources?: AddonResource[],
+};
+
+// AddonResource is a manifest resource: a name, or an object narrowing the
+// types and id prefixes.
+type AddonResource = {
+    name: string,
+    types?: string[],
+    idPrefixes?: string[],
+};
+
+// AddonsRequest is PUT /addons: the profile's add-ons.
+type AddonsRequest = {
+    addons: Addon[] | null,
+};
+
 type BehaviorHints = {
     videoSize?: number,
 };
@@ -156,6 +183,14 @@ type EngineState = {
     playback: Record<string, PlaySession> | null,
 };
 
+// Episode is a video of a series, as a client names it.
+type Episode = {
+    id: string,
+    season?: number,
+    episode?: number,
+    title?: string,
+};
+
 // IncomingStats is GET /network-info's `incoming`: accepted incoming peer
 // connections since start (none after a while means the port is unreachable).
 type IncomingStats = {
@@ -191,17 +226,28 @@ type PlayCommand = {
     fileIdx?: number,
 };
 
-// PlayEvent is something a client says out loud (a toast).
+// PlayEvent is something a client says out loud (a toast). Page sessions:
+// step-down (from, to, best), weak (size, ratio), on-disk (size). Player
+// sessions: the Next slot's ahead-* (episode, quality, size, ratio; lower
+// for a lower quality; replaced: oldSize and oldRatio; failed: reason) and
+// a mid-episode switch (quality, size, ratio, oldRatio).
 type PlayEvent = {
     seq: number,
-    kind: 'step-down' | 'weak' | 'on-disk',
-    // step-down: from and to; weak: the step played.
+    kind: PlayEventKind,
     from?: string,
     to?: string,
     best?: number,
     size?: number,
     ratio?: number,
+    episode?: Episode,
+    quality?: string,
+    lower?: boolean,
+    oldSize?: number,
+    oldRatio?: number,
+    reason?: string,
 };
+
+type PlayEventKind = 'step-down' | 'weak' | 'on-disk' | 'ahead-queued' | 'ahead-on-disk' | 'ahead-weak' | 'ahead-replaced' | 'ahead-none' | 'ahead-failed' | 'switched';
 
 // PlayRequest is a page's input to its session (PUT /play/{id}): the
 // episode, core's streams for it, and where and in which quality it would
@@ -238,9 +284,10 @@ type PlayResult = {
     hold: boolean,
 };
 
-// PlaySession is one episode page's smart play.
+// PlaySession is one episode page's smart play, or a player's.
 type PlaySession = {
     id: string,
+    kind: 'page' | 'player',
     metaId: string,
     videoId: string,
     state: PlayState,
@@ -255,12 +302,44 @@ type PlaySession = {
     // from handoff
     result?: PlayResult,
     error?: string,
+    // Player: replace the file now (the latest command; Seq grows).
+    swap?: SwapCommand,
     // What a client says out loud, oldest first (the last few).
     events: PlayEvent[],
 };
 
 // PlayState is where a session is.
 type PlayState = 'idle' | 'picking' | 'handoff' | 'playing' | 'failed';
+
+// PlayerFacts is what a player reports on its session (PUT
+// /play/{id}/player), every few seconds and on every change: the episode,
+// the file core opened, the position, and what the engine may do for it.
+type PlayerFacts = {
+    metaId: string,
+    videoId: string,
+    type: string,
+    // the show's
+    name?: string,
+    // the show's
+    poster?: string,
+    // The episode playing and the next one (core's player.nextVideo).
+    episode?: Episode,
+    next?: Episode,
+    // The torrent file core opened (none for other streams).
+    infoHash?: string,
+    fileIdx?: number,
+    // Position and length in milliseconds.
+    time?: number,
+    duration?: number,
+    paused: boolean,
+    // Download the next episode while this one plays (a setting).
+    ahead: boolean,
+    // The player can replace its file in place (a mid-episode switch).
+    canSwap: boolean,
+    // The quality background picks start from, and the Dolby Vision 5 rule.
+    quality?: string,
+    avoidDV5?: boolean,
+};
 
 // RaceView is a race the user waits on.
 type RaceView = {
@@ -376,4 +455,11 @@ type StreamSource = {
     size: number | null,
 };
 
-export type { BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, PlayAction, PlayCommand, PlayEvent, PlayRequest, PlayResult, PlaySession, PlayState, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource };
+// SwapCommand tells a player to replace its file at its current position.
+type SwapCommand = {
+    seq: number,
+    infoHash: string,
+    fileIdx: number,
+};
+
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, IncomingStats, PatchOp, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand };

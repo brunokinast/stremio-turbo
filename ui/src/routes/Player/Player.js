@@ -116,8 +116,6 @@ const Player = () => {
     // Smart play: the Next slot, the mid-episode switch and record naming.
     usePlayerSmartPlay({
         player,
-        baseUrl: streamingServer.selected?.transportUrl ?? null,
-        addons: profile.addons,
         video,
         shell: platform.shell,
     });

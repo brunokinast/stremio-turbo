@@ -35,7 +35,7 @@ const useNotify = () => {
                     undefined;
         toast.show({ type: event.kind === 'failed' ? 'error' : 'info', title, message, timeout: 8000 });
     }, [t, toast]);
-    // A mid-episode switch (nowWatch.ts).
+    // A mid-episode switch (the engine's swap).
     const now = useCallback((event: { quality: string, gb: number, ratio: number | null, oldRatio: number | null }) => {
         toast.show({
             type: 'info',

@@ -121,6 +121,11 @@ func (s *server) handleDownloads(w http.ResponseWriter, r *http.Request) {
 		if !s.requireWrite(w, r) {
 			return
 		}
+		for _, d := range dl.Downloads() {
+			if d.InfoHash == ih && d.FileIdx == idx {
+				s.cancelAhead(d)
+			}
+		}
 		if err := dl.RemoveDownload(ih, idx); err != nil {
 			writeDownloadErr(w, err)
 			return

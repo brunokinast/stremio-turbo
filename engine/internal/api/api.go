@@ -790,6 +790,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handlePlay(w, r, path[firstSep+1:])
+	case "addons":
+		s.handleAddons(w, r)
 	case "generate_url":
 		s.sp.HandleGenerateURL(w, r)
 	case "get-https":

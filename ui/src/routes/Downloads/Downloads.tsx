@@ -18,7 +18,6 @@ import useOnline from 'stremio/smartPlay/useOnline';
 import { retryElsewhere } from 'stremio/smartPlay/manualDownload';
 import { useProfile } from 'stremio/common';
 import type { Download } from 'stremio/smartPlay/downloads';
-import { cancelAhead } from 'stremio/smartPlay/next';
 import { groupDownloads, recordKey } from './groups';
 import DownloadRow from './DownloadRow';
 import DownloadGroup from './DownloadGroup';
@@ -103,12 +102,6 @@ const Downloads = () => {
             return;
         }
         setBusy(true);
-        // A deleted next-episode download isn't started again by itself.
-        pending.items.forEach(({ record }) => {
-            if (record.meta?.metaId !== undefined && record.meta.videoId !== undefined && (record.origins ?? []).includes('next')) {
-                cancelAhead(record.meta.metaId, record.meta.videoId);
-            }
-        });
         const records: Download[] = pending.items.map((item) => item.record);
         remove(records).finally(() => {
             const gone = new Set(records.map(recordKey));

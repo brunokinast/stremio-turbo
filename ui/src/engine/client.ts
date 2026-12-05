@@ -5,7 +5,7 @@
 // first. Failures reject with an EngineError carrying the engine's code.
 
 import { getSnapshot } from './store';
-import type { PlayCommand, PlayRequest, Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
+import type { Addon, PlayCommand, PlayerFacts, PlayRequest, Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
 
 class EngineError extends Error {
     code: string;
@@ -71,4 +71,14 @@ const endPlay = async (id: string): Promise<void> => {
     await engineFetch(`play/${id}`, { method: 'DELETE' }).catch(() => undefined);
 };
 
-export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay };
+// A player's facts (its session is created on the first report).
+const putPlayer = async (id: string, facts: PlayerFacts): Promise<void> => {
+    await engineFetch(`play/${id}/player`, json('PUT', facts));
+};
+
+// The profile's add-ons, which the engine asks for streams in background modes.
+const putAddons = async (addons: Addon[], baseUrl?: string | null): Promise<void> => {
+    await engineFetch('addons', json('PUT', { addons }), baseUrl ?? undefined);
+};
+
+export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay, putPlayer, putAddons };
