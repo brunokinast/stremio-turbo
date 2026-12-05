@@ -28,7 +28,6 @@ import type { Job, Show } from './manualDownload';
 import styles from './SeasonDownload.less';
 import { gb } from './format';
 
-const POLL = 5000;
 // Free space kept spare after a download.
 const SPARE = 10e9;
 
@@ -82,7 +81,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
-    const { downloads: records, disk, baseUrl } = useDownloads(POLL);
+    const { downloads: records, disk, baseUrl } = useDownloads();
     const jobs = useManualDownloads();
     const { tiers: fetched, loading, total, loaded } = useSeasonTiers(open, show, videos);
     const allTiers = useMemo(() => Array.from(fetched.values()).flat(), [fetched]);

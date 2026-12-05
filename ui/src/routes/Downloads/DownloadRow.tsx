@@ -7,14 +7,17 @@ import { useTranslation } from 'react-i18next';
 import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Checkbox } from 'stremio/components';
-import { isStalled } from 'stremio/smartPlay/downloads';
 import type { Download } from 'stremio/smartPlay/downloads';
-import { waitingBehind } from 'stremio/smartPlay/stall';
 import { size as gb } from 'stremio/smartPlay/format';
 import { isBetter } from './groups';
 import type { Group, Item } from './groups';
 import { isMoving, Own, pressable } from './shared';
 import styles from './Downloads.less';
+
+// The file of the same torrent that downloads first while this one waits
+// (the engine reports the waiting one's phase as waiting).
+const firstOf = (record: Download, all: Download[]) =>
+    all.find((other) => other.infoHash === record.infoHash && other.fileIdx !== record.fileIdx && other.first === true) ?? null;
 
 const mbps = (bits: number) => `${Math.round(bits / 1e6)} Mb`;
 
@@ -40,7 +43,7 @@ type Props = {
 const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPause, onResume, onRetry, onWatch, onDelete }: Props) => {
     const { t } = useTranslation();
     const { record } = item;
-    const stalled = isStalled(record, downloads);
+    const stalled = record.phase === 'stalled';
 
     const state = () => {
         const percent = item.progress !== null ? `${Math.floor(item.progress * 100)}%` : null;
@@ -64,10 +67,14 @@ const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPa
         }
         // Waiting behind an earlier episode of its torrent: said only while
         // it gets nothing (it often downloads alongside).
-        const behind = waitingBehind(record, downloads);
-        if (behind !== null && record.state !== 'paused' && record.rate === 0) {
-            const episode = behind.meta?.episode !== undefined ? `E${behind.meta.episode}` : t('SMART_PLAY_DOWNLOADS_EARLIER');
+        if (record.phase === 'waiting' && record.rate === 0) {
+            const behind = firstOf(record, downloads);
+            const episode = behind?.meta?.episode !== undefined ? `E${behind.meta.episode}` : t('SMART_PLAY_DOWNLOADS_EARLIER');
             return line([what, percent, t('SMART_PLAY_DOWNLOADS_WAITING', { episode })], false, t('SMART_PLAY_DOWNLOADS_WAITING_HINT'));
+        }
+        if (record.pauseReason === 'disk') {
+            // Paused by the engine: writing to the disk failed.
+            return line([what, percent, t('SMART_PLAY_DOWNLOADS_DISK_PAUSED')], false, t('SMART_PLAY_DOWNLOADS_DISK_PAUSED_HINT'));
         }
         if (stalled) {
             return line([what, percent, retrying ? t('SMART_PLAY_DOWNLOADS_RETRYING') : t('SMART_PLAY_DOWNLOADS_STALLED')], false, t('SMART_PLAY_DOWNLOADS_STALLED_HINT'));

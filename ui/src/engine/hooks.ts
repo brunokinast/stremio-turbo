@@ -1,0 +1,39 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// Views of the engine store. Each returns a part of the document that keeps
+// its identity until that part changes (patches copy only what they touch),
+// so a view re-renders only for its own data.
+
+import { useMemo, useSyncExternalStore } from 'react';
+import { getSnapshot, subscribe } from './store';
+import type { EngineSnapshot } from './store';
+import type { Download, EngineState } from './generated';
+
+const useEngine = <T>(select: (snapshot: EngineSnapshot) => T): T =>
+    useSyncExternalStore(subscribe, () => select(getSnapshot()));
+
+const useEngineStatus = () => useEngine((s) => s.status);
+const useEngineUrl = () => useEngine((s) => s.baseUrl);
+const useDisk = () => useEngine((s) => s.state?.disk ?? null);
+const useIncoming = () => useEngine((s) => s.state?.incoming ?? null);
+
+const sortByAdded = (map: EngineState['downloads']): Download[] | null =>
+    map === null ? null : Object.values(map).sort((a, b) => Date.parse(a.addedAt) - Date.parse(b.addedAt));
+
+// Every record and unkept file, oldest first; null until the engine answered
+// or when it keeps no records.
+const useDownloadList = (): Download[] | null => {
+    const map = useEngine((s) => s.state?.downloads ?? null);
+    return useMemo(() => sortByAdded(map), [map]);
+};
+
+// The records of one episode (by the meta the client gave them).
+const useRecordsFor = (videoId: string | null): Download[] => {
+    const list = useDownloadList();
+    return useMemo(() => videoId === null ? [] : (list ?? []).filter((d) => d.meta?.videoId === videoId), [list, videoId]);
+};
+
+// Outside React: the list as the store has it now.
+const currentDownloads = (): Download[] | null => sortByAdded(getSnapshot().state?.downloads ?? null);
+
+export { useEngine, useEngineStatus, useEngineUrl, useDisk, useIncoming, useDownloadList, useRecordsFor, currentDownloads };

@@ -175,14 +175,14 @@ type Download struct {
 	Watched        bool       `json:"watched"`
 	// PauseReason says why the engine paused the record ("" when the user
 	// did): PauseDisk after a write to disk failed.
-	PauseReason string     `json:"pauseReason,omitempty"`
+	PauseReason string     `json:"pauseReason,omitempty" ts:"'disk'"`
 	AddedAt     time.Time  `json:"addedAt"`
 	LastPlayed  *time.Time `json:"lastPlayed,omitempty"`
 	// Path is an unkept file's path relative to its torrent's folder.
 	Path string `json:"path,omitempty"`
 	// Info is set on an unkept file whose torrent's file list isn't known:
 	// DownloadInfoPending or DownloadInfoMissing (Size is then 0).
-	Info string `json:"info,omitempty"`
+	Info string `json:"info,omitempty" ts:"'pending' | 'missing'"`
 	// Streaming is true while a reader has the file open (it's playing).
 	Streaming bool `json:"streaming,omitempty"`
 	// Peers is the torrent's connected peers while it's loaded.

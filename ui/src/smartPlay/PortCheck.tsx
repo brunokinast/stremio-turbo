@@ -1,48 +1,32 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-// Warns once per session when no peer has connected in to the streaming
-// server while torrents have been loaded for a while: its listening port is
-// unreachable (no router forward), which on small swarms costs most of the
-// speed, since their seeds can often only connect in.
+// Warns once per session when the engine finds its listening port
+// unreachable (torrents loaded for a while and no peer ever connected in: no
+// router forward), which on small swarms costs most of the speed, since their
+// seeds can often only connect in.
 
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import useStreamingServer from 'stremio/common/useStreamingServer';
 import useToast from 'stremio/common/Toast/useToast';
-import { incoming } from './serverApi';
-
-const POLL = 60 * 1000;
-// How long torrents must have been loaded with no incoming connection.
-const GRACE = 5 * 60 * 1000;
+import { useIncoming } from 'stremio/engine';
 
 let warned = false;
 
 const PortCheck = () => {
     const { t } = useTranslation();
     const toast = useToast();
-    const baseUrl = useStreamingServer().selected?.transportUrl ?? null;
-    const toastRef = useRef(toast);
-    toastRef.current = toast;
+    const incoming = useIncoming();
+    const ref = useRef({ toast, t });
+    ref.current = { toast, t };
+    const unreachable = incoming?.unreachable === true;
+    const port = incoming?.listenPort ?? 0;
 
     useEffect(() => {
-        if (baseUrl === null || warned) {
-            return;
+        if (unreachable && !warned) {
+            warned = true;
+            ref.current.toast.show({ type: 'alert', title: ref.current.t('SMART_PLAY_PORT_UNREACHABLE', { port }), timeout: 15000 });
         }
-        const check = () => {
-            incoming(baseUrl).then((state) => {
-                if (warned || state === null || state.count > 0 || state.activeSince === null) {
-                    return;
-                }
-                if (Date.now() - Date.parse(state.activeSince) >= GRACE) {
-                    warned = true;
-                    toastRef.current.show({ type: 'alert', title: t('SMART_PLAY_PORT_UNREACHABLE', { port: state.listenPort }), timeout: 15000 });
-                }
-            });
-        };
-        check();
-        const timer = setInterval(check, POLL);
-        return () => clearInterval(timer);
-    }, [baseUrl, t]);
+    }, [unreachable, port]);
 
     return null;
 };

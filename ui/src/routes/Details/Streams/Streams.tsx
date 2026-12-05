@@ -57,7 +57,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const hasQualities = smartPlay.tiers.length > 0;
     // Manual downloads: the quality rows' ⬇.
     const show = useMemo(() => metaId !== null ? { id: metaId, type, name: title ?? '', poster: null } : null, [metaId, type, title]);
-    const episodeDownload = useEpisodeDownload({ show, video: video ?? null, tiers: smartPlay.tiers, enabled: hasQualities && video !== undefined && video !== null });
+    const episodeDownload = useEpisodeDownload({ show, video: video ?? null, tiers: smartPlay.tiers });
     const [allStreamsOpen, setAllStreamsOpen] = useState(false);
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;

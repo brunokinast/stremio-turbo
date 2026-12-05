@@ -1,0 +1,62 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// The engine's commands. The engine pushes each result through the state
+// feed right after; a caller that reads the store at once awaits sync()
+// first. Failures reject with an EngineError carrying the engine's code.
+
+import { getSnapshot } from './store';
+import type { Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
+
+class EngineError extends Error {
+    code: string;
+    status: number;
+    constructor(message: string, code: string, status: number) {
+        super(message);
+        this.code = code;
+        this.status = status;
+    }
+}
+
+const engineFetch = async <T>(path: string, init: RequestInit = {}, baseUrl = getSnapshot().baseUrl): Promise<T> => {
+    if (baseUrl === null) {
+        throw new EngineError('no streaming server', 'no_server', 0);
+    }
+    let response: Response;
+    try {
+        response = await fetch(new URL(path, baseUrl), init);
+    } catch (e) {
+        throw new EngineError(e instanceof Error ? e.message : 'unreachable', 'unreachable', 0);
+    }
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+        throw new EngineError(typeof body?.error === 'string' ? body.error : `${path}: ${response.status}`, typeof body?.code === 'string' ? body.code : 'internal', response.status);
+    }
+    return body as T;
+};
+
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// Records a file (kept by default: downloaded whole).
+const addDownload = (infoHash: string, fileIdx: number, sources: string[], request: DownloadRequest = {}, baseUrl?: string | null): Promise<Download> => {
+    return engineFetch<Download>('downloads', json('POST', { infoHash, fileIdx, sources, ...request }), baseUrl ?? undefined);
+};
+
+const patchDownload = async (infoHash: string, fileIdx: number, patch: DownloadPatch, baseUrl?: string | null): Promise<void> => {
+    await engineFetch(`downloads/${infoHash}/${fileIdx}`, json('PATCH', patch), baseUrl ?? undefined).catch(() => undefined);
+};
+
+const markWatched = (infoHash: string, fileIdx: number, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { watched: true }, baseUrl);
+const setDownloadMeta = (infoHash: string, fileIdx: number, meta: DownloadMeta, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { meta }, baseUrl);
+const setPaused = (infoHash: string, fileIdx: number, paused: boolean, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { paused }, baseUrl);
+
+// Deletes a record and its data: one file, an unkept file (by its path), or
+// a whole torrent's folder (fileIdx -1).
+const removeDownload = async (infoHash: string, fileIdx: number, path?: string, baseUrl?: string | null): Promise<void> => {
+    let target = fileIdx < 0 || path !== undefined ? `downloads/${infoHash}` : `downloads/${infoHash}/${fileIdx}`;
+    if (path !== undefined) {
+        target += `?path=${encodeURIComponent(path)}`;
+    }
+    await engineFetch(target, { method: 'DELETE' }, baseUrl ?? undefined).catch(() => undefined);
+};
+
+export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload };

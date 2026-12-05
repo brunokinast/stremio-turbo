@@ -128,7 +128,7 @@ const useNowWatch = ({ baseUrl, addons, meta, videoId, playingInfoHash, playingF
         busy.current = controller;
         try {
             const startFraction = ctx.time / ctx.duration;
-            const records = await listDownloads(base);
+            const records = await listDownloads();
             const tiers = await episodeTiers(ctx.addons, show.type, episode, records, new Set([current.infoHash]));
             const steps = qualitySteps(tiers, startQuality(show.id));
             if (steps.length === 0) {
@@ -189,7 +189,7 @@ const useNowWatch = ({ baseUrl, addons, meta, videoId, playingInfoHash, playingF
             if (!ctx.shell.active || busy.current !== null || current === null || ctx.baseUrl === null || ctx.time === null || ctx.duration === null || ctx.duration <= 0 || ctx.paused !== false || played.current < WATCH_AFTER || (ctx.duration - ctx.time) / 1000 < END_MARGIN) {
                 return;
             }
-            const records = await listDownloads(ctx.baseUrl);
+            const records = await listDownloads();
             const record = records?.find((d) => d.infoHash === current.infoHash && d.fileIdx === current.fileIdx);
             if (record === undefined || record.state === 'complete' || live.current.time === null) {
                 return;

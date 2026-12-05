@@ -42,13 +42,13 @@ describe('saved pictures', () => {
 
 describe('watch a download', () => {
     const episode = {
-        infoHash: 'ab', fileIdx: 3, kind: 'kept', state: 'complete', size: 10, bytesCompleted: 10,
+        infoHash: 'ab', fileIdx: 3, kind: 'kept', state: 'complete', phase: 'complete', size: 10, bytesCompleted: 10,
         meta: { metaId: 'tt1', videoId: 'tt1:6:4', type: 'series' },
     };
 
     it('needs some data, and a whole file offline', () => {
         expect(canWatch(episode, false)).toBe(true);
-        const partial = { ...episode, state: 'downloading', bytesCompleted: 4 };
+        const partial = { ...episode, state: 'downloading', phase: 'fetching', bytesCompleted: 4 };
         expect(canWatch(partial, true)).toBe(true);
         expect(canWatch(partial, false)).toBe(false);
         expect(canWatch({ ...partial, bytesCompleted: 0 }, true)).toBe(false);

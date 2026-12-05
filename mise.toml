@@ -33,6 +33,12 @@ run = "pwsh -NoProfile -File scripts/test.ps1 android"
 description = "bridge conformance in an app: test:contract windows|android (build the app first; Stremio Turbo closed)"
 run = "node scripts/contract.mjs"
 
+[tasks.gen]
+description = "regenerate ui/src/engine/generated.ts from the engine's Go types"
+dir = "engine"
+run = "go test -count=1 -run TestGeneratedTypesUpToDate ./internal/tsgen"
+env = { UPDATE_GENERATED = "1" }
+
 [tasks.test]
 description = "every folder's checks"
 run = "pwsh -NoProfile -File scripts/test.ps1"

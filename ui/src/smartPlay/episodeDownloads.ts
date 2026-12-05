@@ -10,11 +10,9 @@ import { downloadedSource } from './next';
 import { useDownloads } from './downloads';
 import type { Download } from './downloads';
 
-const POLL = 5000;
-
 // videoId -> its file on disk.
-const useEpisodeDownloads = (metaId: string | null, videoIds: string[], enabled: boolean) => {
-    const { downloads: records, remove: removeRecords } = useDownloads(POLL, enabled && metaId !== null);
+const useEpisodeDownloads = (metaId: string | null, videoIds: string[]) => {
+    const { downloads: records, remove: removeRecords } = useDownloads();
     const idsKey = videoIds.join(',');
 
     const downloads = useMemo(() => {

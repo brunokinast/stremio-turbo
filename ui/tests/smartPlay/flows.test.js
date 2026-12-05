@@ -23,6 +23,7 @@ const { RateMeter } = require('../../src/smartPlay/supply');
 const { qualitySteps } = require('../../src/smartPlay/candidates');
 const { planEpisode } = require('../../src/smartPlay/seasonPlan');
 const { startDownload, keepSource, retryElsewhere, takeEnded } = require('../../src/smartPlay/manualDownload');
+const { setBaseUrl, resetEngineStore } = require('../../src/engine/store');
 
 const GB = 1e9;
 const MB = 1e6;
@@ -38,6 +39,9 @@ class FakeEngine {
         this.t0 = Date.now();
         this.log = [];
         this.addonStreams = {};
+        this.rev = 0;
+        FakeEngine.boots = (FakeEngine.boots ?? 0) + 1;
+        this.bootId = `fake-${FakeEngine.boots}`;
     }
 
     at() {
@@ -56,6 +60,10 @@ class FakeEngine {
             return this.json({ streams: this.addonStreams[videoId] ?? [] });
         }
         const parts = url.pathname.split('/').filter(Boolean);
+        if (parts[0] === 'state' && method === 'GET') {
+            this.rev += 1;
+            return this.json({ bootId: this.bootId, rev: this.rev, state: { downloads: Object.fromEntries(this.records), disk: null, incoming: null } });
+        }
         if (parts[0] === 'downloads' && parts.length === 1 && method === 'GET') {
             return this.json(Array.from(this.records.values()));
         }
@@ -96,8 +104,13 @@ beforeEach(() => {
     store.clear();
     engine = new FakeEngine();
     global.fetch = jest.fn((input, init) => engine.fetch(input, init));
+    resetEngineStore();
+    setBaseUrl(BASE);
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+    resetEngineStore();
+    jest.useRealTimers();
+});
 
 const source = (infoHash, extra = {}) => ({ infoHash, fileIdx: 0, size: 10 * GB, seeders: 20, listedSeeders: null, onDisk: null, trackers: ['udp://t'], stream: { name: 'T\n4k', description: '' }, addonName: 'T', ...extra });
 const tier = (key, sources) => ({ key, label: key, sources, best: sources[0]?.seeders ?? null, weak: false, progress: null, disk: null });

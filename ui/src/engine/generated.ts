@@ -1,0 +1,170 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// Generated from engine/internal/types by engine/internal/tsgen. Do not edit:
+// change the Go types and run `mise run gen`.
+
+// DiskInfo is GET /downloads/disk: the cache volume's free and total bytes,
+// and the bytes the records' files occupy on disk.
+type DiskInfo = {
+    free: number,
+    total: number,
+    used: number,
+    // Low: free space is under 10% of the disk or 20 GB (the one rule every
+    // client warns by).
+    low: boolean,
+    // Spare is the free space a new download must leave (a season download
+    // that wouldn't is refused).
+    spare: number,
+    // SaveError is the last failed write of the downloads registry, empty
+    // while writes succeed.
+    saveError?: string,
+    // WriteError is the last failed write of downloaded data (disk full,
+    // drive gone), empty once every torrent it paused is resumed.
+    writeError?: string,
+};
+
+// Download is one record (GET /downloads).
+type Download = {
+    infoHash: string,
+    fileIdx: number,
+    kind: DownloadKind,
+    origins?: string[],
+    meta?: DownloadMeta,
+    name?: string,
+    size: number,
+    bytesCompleted: number,
+    // BytesOnDisk is the space the file's data occupies (allocated, so the
+    // holes of a sparse file don't count).
+    bytesOnDisk: number,
+    // bytes per second, over the last 5 s
+    rate: number,
+    state: DownloadState,
+    // Phase is the one reading of the record's state every client shows.
+    phase: DownloadPhase,
+    // Progress is BytesCompleted / Size (0 while the size is unknown).
+    progress: number,
+    // LastProgressAt is when a kept file still to fetch last gained bytes (as
+    // far as this engine run has watched it); StalledSince is set while its
+    // phase is stalled.
+    lastProgressAt?: string,
+    stalledSince?: string,
+    watched: boolean,
+    // PauseReason says why the engine paused the record ("" when the user
+    // did): PauseDisk after a write to disk failed.
+    pauseReason?: 'disk',
+    addedAt: string,
+    lastPlayed?: string,
+    // Path is an unkept file's path relative to its torrent's folder.
+    path?: string,
+    // Info is set on an unkept file whose torrent's file list isn't known:
+    // DownloadInfoPending or DownloadInfoMissing (Size is then 0).
+    info?: 'pending' | 'missing',
+    // Streaming is true while a reader has the file open (it's playing).
+    streaming?: boolean,
+    // Peers is the torrent's connected peers while it's loaded.
+    peers?: number,
+    // Order is the record's DownloadRequest.Order; First is true on the file
+    // of its torrent that downloads first.
+    order?: number,
+    first?: boolean,
+};
+
+// DownloadKind is what a record is kept for.
+type DownloadKind = 'kept' | 'temporary' | 'unkept';
+
+// DownloadMeta names the episode a file was added for (the client's ids).
+type DownloadMeta = {
+    metaId?: string,
+    videoId?: string,
+    type?: string,
+    // What a client shows for the file: the show's name and poster, and the
+    // episode's season, number and title.
+    name?: string,
+    poster?: string,
+    season?: number,
+    episode?: number,
+    title?: string,
+    // Runtime is the episode's length in seconds (a client shows bitrate).
+    runtime?: number,
+};
+
+// DownloadPatch changes a download (PATCH /downloads/:infoHash/:fileIdx); nil fields are kept.
+type DownloadPatch = {
+    paused?: boolean,
+    watched?: boolean,
+    // replaces the record's meta
+    meta?: DownloadMeta,
+};
+
+// DownloadPhase is a record's state as clients show it.
+type DownloadPhase = 'queued' | 'fetching' | 'waiting' | 'stalled' | 'paused' | 'complete' | 'testing' | 'partial' | 'unknown';
+
+// DownloadRequest is what a client asks for when adding a file (POST
+// /downloads): its kind (kept by default), why (origin), the episode, and
+// for a temporary file where playback would start (0-1).
+type DownloadRequest = {
+    kind?: DownloadKind,
+    origin?: string,
+    meta?: DownloadMeta,
+    startFraction?: number,
+    // Order ranks a kept file among its torrent's other kept files: the
+    // incomplete one with the lowest order downloads first (High priority),
+    // the rest take what it can't use. 0 is unranked (after ranked ones, by
+    // when they were added). Clients send season*1000 + episode.
+    order?: number,
+};
+
+// DownloadState is a download's progress state.
+type DownloadState = 'queued' | 'downloading' | 'paused' | 'complete' | 'idle';
+
+// EngineState is the one document every client reads the engine from (GET
+// /state, pushed by GET /state/stream): what is on disk and downloading, the
+// disk, and whether peers can reach the engine. Clients change it through
+// the REST commands; the feed then pushes the change.
+type EngineState = {
+    // Downloads are the records and unkept files, by DownloadStateKey.
+    // Null when the engine keeps no records (RAM-only cache).
+    downloads: Record<string, Download> | null,
+    // Disk is the cache volume (null without records).
+    disk: DiskInfo | null,
+    // Incoming is the peers that connected in (null when not counted).
+    incoming: IncomingStats | null,
+};
+
+// IncomingStats is GET /network-info's `incoming`: accepted incoming peer
+// connections since start (none after a while means the port is unreachable).
+type IncomingStats = {
+    count: number,
+    lastAt: string | null,
+    listenPort: number,
+    // ActiveSince is when the longest-loaded torrent was added; null when none is.
+    activeSince: string | null,
+    // Unreachable: torrents have been loaded for IncomingGrace and no peer
+    // ever connected in, so the listening port can't be reached (no router
+    // forward), which on small swarms costs most of the speed.
+    unreachable: boolean,
+};
+
+// PatchOp is one JSON Patch operation: add, remove or replace.
+type PatchOp = {
+    op: string,
+    path: string,
+    value?: unknown,
+};
+
+// StatePatch takes the document from Rev-1 to Rev (RFC 6902 operations).
+type StatePatch = {
+    bootId: string,
+    rev: number,
+    ops: PatchOp[] | null,
+};
+
+// StateSnapshot is the whole document at a revision. BootID changes when the
+// engine restarts; Rev grows by one with each change within a boot.
+type StateSnapshot = {
+    bootId: string,
+    rev: number,
+    state: EngineState,
+};
+
+export type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, StatePatch, StateSnapshot };

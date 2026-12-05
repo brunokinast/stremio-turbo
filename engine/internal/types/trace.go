@@ -12,7 +12,15 @@ type IncomingStats struct {
 	ListenPort int        `json:"listenPort"`
 	// ActiveSince is when the longest-loaded torrent was added; null when none is.
 	ActiveSince *time.Time `json:"activeSince"`
+	// Unreachable: torrents have been loaded for IncomingGrace and no peer
+	// ever connected in, so the listening port can't be reached (no router
+	// forward), which on small swarms costs most of the speed.
+	Unreachable bool `json:"unreachable"`
 }
+
+// IncomingGrace is how long torrents must have been loaded with no incoming
+// connection before the port counts as unreachable.
+const IncomingGrace = 5 * time.Minute
 
 // IncomingReporter is implemented by an engine manager that counts incoming
 // peer connections (GET /network-info's `incoming`).

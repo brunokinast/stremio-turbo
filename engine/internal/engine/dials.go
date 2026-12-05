@@ -210,6 +210,7 @@ func (m *manager) Incoming() types.IncomingStats {
 	}
 	if since := m.dials.activeSince(); !since.IsZero() {
 		st.ActiveSince = &since
+		st.Unreachable = st.Count == 0 && time.Since(since) >= types.IncomingGrace
 	}
 	return st
 }

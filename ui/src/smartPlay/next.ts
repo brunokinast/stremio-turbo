@@ -283,7 +283,7 @@ const useNextSlot = ({ baseUrl, addons, meta, videoId, playingInfoHash, playingF
                 trace({ skip: video === null ? 'no next episode' : 'cancelled', videoId: ctx.videoId });
                 return;
             }
-            const downloads = await listDownloads(ctx.baseUrl);
+            const downloads = await listDownloads();
             if (downloads === null || busy.current !== null) {
                 return;
             }

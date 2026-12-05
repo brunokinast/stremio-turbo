@@ -87,7 +87,7 @@ const Videos = ({
     const online = useOnline();
     // Smart play: episodes downloaded ahead, and how far each download is.
     const videoIds = useMemo(() => videos.map(({ id }) => id), [videos]);
-    const episodeDownloads = useEpisodeDownloads(metaItem?.id ?? null, videoIds, !hidden);
+    const episodeDownloads = useEpisodeDownloads(metaItem?.id ?? null, videoIds);
 
     const ready = metaItem !== null && !error && videos.length > 0;
     const onSelectVideo = useScrollMemory(listRef, scrollMemoryRef, `${metaItem?.id}:${selectedSeason}`, ready && !hidden);

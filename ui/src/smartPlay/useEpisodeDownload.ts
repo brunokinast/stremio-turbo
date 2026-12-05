@@ -12,13 +12,10 @@ import type { Job, Show } from './manualDownload';
 import { planEpisode } from './seasonPlan';
 import type { RankedSource, RankedTier } from './groupByQuality';
 
-const POLL = 5000;
-
 type Options = {
     show: Show | null,
     video: { id: string, season?: number, episode?: number, title?: string | null } | null,
     tiers: RankedTier[],
-    enabled: boolean,
 };
 
 type EpisodeDownloadState = {
@@ -30,8 +27,8 @@ type EpisodeDownloadState = {
     downloadSource: (source: RankedSource, tierKey: string) => void,
 };
 
-const useEpisodeDownload = ({ show, video, tiers, enabled }: Options): EpisodeDownloadState => {
-    const { downloads, baseUrl } = useDownloads(POLL, enabled && video !== null);
+const useEpisodeDownload = ({ show, video, tiers }: Options): EpisodeDownloadState => {
+    const { downloads, baseUrl } = useDownloads();
     const jobs = useManualDownloads();
     const videoId = video?.id ?? null;
     const record = useMemo(() => (downloads ?? []).find((d) => d.kind === 'kept' && d.state !== 'complete' && d.meta?.metaId === show?.id && d.meta?.videoId === videoId) ?? null, [downloads, show, videoId]);

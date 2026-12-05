@@ -81,22 +81,5 @@ const stats = (baseUrl: string, infoHash: string): Promise<TorrentStats | null> 
         .catch(() => null);
 };
 
-type Incoming = {
-    // Peers that connected in since the server started.
-    count: number,
-    listenPort: number,
-    // When a torrent became active (incoming is only expected then), or null.
-    activeSince: string | null,
-};
-
-// The server's incoming connections (is its listening port reachable?), or
-// null when it doesn't answer.
-const incoming = (baseUrl: string): Promise<Incoming | null> => {
-    return fetch(new URL('network-info', baseUrl))
-        .then((response) => response.ok ? response.json() as Promise<{ incoming?: Incoming }> : null)
-        .then((body) => body?.incoming ?? null)
-        .catch(() => null);
-};
-
-export type { Incoming, ScrapeResult, ScrapeTorrent, TorrentStats };
-export { incoming, isKnown, scrapeStream, stats };
+export type { ScrapeResult, ScrapeTorrent, TorrentStats };
+export { isKnown, scrapeStream, stats };

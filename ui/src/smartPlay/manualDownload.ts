@@ -11,7 +11,8 @@
 // chooser closes, and ManualDownloadToasts (mounted in App) says how it ended.
 
 import { useSyncExternalStore } from 'react';
-import { addDownload, hasKept, listDownloads, refreshDownloads, removeDownload } from './downloads';
+import { sync } from 'stremio/engine';
+import { addDownload, hasKept, listDownloads, removeDownload } from './downloads';
 import type { Download, DownloadMeta } from './downloads';
 import { episodeTiers, DEFAULT_QUALITY } from './addonStreams';
 import { stats } from './serverApi';
@@ -76,7 +77,7 @@ const finish = (id: number, change: (job: Job) => Job) => {
     update(id, (job) => ({ ...change(job), state: 'done' }));
     ended.push(id);
     emit();
-    refreshDownloads();
+    void sync();
 };
 
 const metaOf = (show: Show, planned: PlannedEpisode): DownloadMeta => ({
@@ -149,7 +150,7 @@ const startDownload = (baseUrl: string, show: Show, kind: Job['kind'], tierKey: 
     });
     emit();
     (async () => {
-        const before = await listDownloads(baseUrl);
+        const before = await listDownloads();
         // Only tests this job adds are removed: never a copy on disk or a
         // record that was already kept.
         const owns = (source: RankedSource) => source.onDisk === null && source.fileIdx !== null && !hasKept(before, source);
@@ -239,7 +240,7 @@ const retryElsewhere = async (baseUrl: string, addons: Addon[], record: Download
         return false;
     }
     const videoId = meta.videoId;
-    const records = await listDownloads(baseUrl);
+    const records = await listDownloads();
     const tiers = await episodeTiers(addons, meta.type, videoId, records);
     const current = tiers.find((tier) => tier.sources.some((source) => source.infoHash === record.infoHash && source.fileIdx === record.fileIdx));
     const others = tiers.map((tier) => ({ ...tier, sources: tier.sources.filter((source) => source.infoHash !== record.infoHash) }));
@@ -262,11 +263,11 @@ const retryElsewhere = async (baseUrl: string, addons: Addon[], record: Download
         check();
     });
     if (done?.state === 'done' && done.episodes.some((ep) => ep.state === 'queued')) {
-        const latest = (await listDownloads(baseUrl))?.find((d) => d.infoHash === record.infoHash && d.fileIdx === record.fileIdx);
+        const latest = (await listDownloads())?.find((d) => d.infoHash === record.infoHash && d.fileIdx === record.fileIdx);
         if (latest !== undefined && latest.state !== 'complete') {
             await removeDownload(baseUrl, record.infoHash, record.fileIdx);
         }
-        refreshDownloads();
+        void sync();
         return true;
     }
     return false;

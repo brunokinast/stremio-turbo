@@ -7,7 +7,7 @@
 
 import parseRelease, { resolutionRank } from 'stremio/smartPlay/parseRelease';
 import type { Quality } from 'stremio/smartPlay/parseRelease';
-import { isComplete, isLive, isStopped } from 'stremio/smartPlay/downloads';
+import { isComplete } from 'stremio/smartPlay/downloads';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { getEpisodeLabel } from 'stremio/routes/Details/format';
 
@@ -95,7 +95,8 @@ const toItem = (record: Download, runtimes: Runtimes): Item & { show: string | n
         bitrate: total !== null && runtime !== undefined && runtime > 0 ? (total * 8) / runtime : null,
         live: isLive(record),
         complete: isComplete(record),
-        stopped: isStopped(record),
+        // Part of it is on disk and nothing fetches the rest: resumable.
+        stopped: record.phase === 'paused' || record.phase === 'partial',
         show: meta.name ?? parsed.show,
         metaId: meta.metaId ?? null,
         poster: meta.poster ?? null,
@@ -129,6 +130,9 @@ const matchesFilter = (item: Item, filter: Filter) => {
             return true;
     }
 };
+
+// A file moving right now: downloading, queued to, or playing.
+const isLive = (d: Download) => d.state === 'downloading' || d.state === 'queued' || d.streaming === true;
 
 const groupDownloads = (records: Download[], filter: Filter, sort: Sort, runtimes: Runtimes = new Map()): Group[] => {
     const groups = new Map<string, Group>();

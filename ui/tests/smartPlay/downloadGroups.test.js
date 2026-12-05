@@ -9,7 +9,7 @@ jest.mock('../../src/smartPlay/downloads', () => ({
 
 const { groupDownloads } = require('../../src/routes/Downloads/groups');
 
-const record = (infoHash, fileIdx, extra = {}) => ({ infoHash, fileIdx, kind: 'kept', state: 'complete', size: 1e9, bytesCompleted: 1e9, bytesOnDisk: 1e9, rate: 0, origins: [], ...extra });
+const record = (infoHash, fileIdx, extra = {}) => ({ infoHash, fileIdx, kind: 'kept', state: 'complete', phase: 'complete', size: 1e9, bytesCompleted: 1e9, bytesOnDisk: 1e9, rate: 0, origins: [], ...extra });
 
 describe('groupDownloads', () => {
     it('groups by show, merging client-named and parsed records of the same name', () => {
@@ -24,8 +24,8 @@ describe('groupDownloads', () => {
 
     it('lists a temporary test only while it moves', () => {
         const groups = groupDownloads([
-            record('a', 0, { kind: 'temporary', state: 'idle', path: 'Show.S01E01.1080p.mkv' }),
-            record('b', 0, { kind: 'temporary', state: 'downloading', path: 'Show.S01E02.1080p.mkv' }),
+            record('a', 0, { kind: 'temporary', state: 'idle', phase: 'testing', path: 'Show.S01E01.1080p.mkv' }),
+            record('b', 0, { kind: 'temporary', state: 'downloading', phase: 'testing', path: 'Show.S01E02.1080p.mkv' }),
         ], 'all', 'size');
         expect(groups.flatMap((g) => g.items.map((item) => item.record.infoHash))).toEqual(['b']);
     });

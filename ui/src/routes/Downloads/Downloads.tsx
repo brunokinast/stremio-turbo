@@ -19,7 +19,6 @@ import { retryElsewhere } from 'stremio/smartPlay/manualDownload';
 import { useProfile } from 'stremio/common';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { cancelAhead } from 'stremio/smartPlay/next';
-import { isLowDisk } from 'stremio/smartPlay/DiskCheck';
 import { groupDownloads, recordKey } from './groups';
 import DownloadRow from './DownloadRow';
 import DownloadGroup from './DownloadGroup';
@@ -29,8 +28,6 @@ import type { Filter, Group, Item, Sort } from './groups';
 import styles from './Downloads.less';
 import { size as gb } from 'stremio/smartPlay/format';
 
-const POLL = 3000;
-
 // Shows and seasons the user collapsed, kept while the app runs.
 const collapsedMemory = new Set<string>();
 
@@ -39,7 +36,7 @@ type Pending = { mode: 'delete' | 'stop', items: Item[], bytes: number } | null;
 
 const Downloads = () => {
     const { t } = useTranslation();
-    const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads(POLL);
+    const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads();
     const online = useOnline();
     const watch = useWatchDownload(baseUrl, online);
     const profile = useProfile();
@@ -76,7 +73,7 @@ const Downloads = () => {
     const stoppedCount = useMemo(() => items.filter((item) => item.stopped).length, [items]);
     const selectedItems = useMemo(() => Array.from(selected).map((key) => byKey.get(key)).filter((item): item is Item => item !== undefined), [selected, byKey]);
     const selectedBytes = selectedItems.reduce((sum, item) => sum + item.onDisk, 0);
-    const low = disk !== null && isLowDisk(disk);
+    const low = disk?.low === true;
 
     const toggle = useCallback((keys: string[], on: boolean) => {
         setSelected((current) => {

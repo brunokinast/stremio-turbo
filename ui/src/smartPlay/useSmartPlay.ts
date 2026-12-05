@@ -72,7 +72,6 @@ const sourcesOf = (steps: Step[]) => (steps[0]?.sources ?? []).map((source) => `
 // (live counts can still reorder it).
 const PICK_DEBOUNCE = 2000;
 // How often the records are read for the on-disk marks.
-const DISK_POLL = 5000;
 // The background winner's test record is renewed while the page stays open.
 const RENEW = 30000;
 
@@ -86,7 +85,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
     const { tiers: liveTiers, settled } = useLiveSeeders(grouped, baseUrl);
     // Which sources are all on disk, from the server's records (the shared
     // poller): they play from disk, so they show "On disk" and play directly.
-    const { downloads: records } = useDownloads(DISK_POLL, enabled && videoId !== null);
+    const { downloads: records } = useDownloads();
     const tiers = useMemo(() => withDisk(liveTiers, records, videoId), [liveTiers, records, videoId]);
     const recordsRef = useRef(records);
     recordsRef.current = records;
