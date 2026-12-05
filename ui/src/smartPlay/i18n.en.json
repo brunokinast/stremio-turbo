@@ -43,6 +43,7 @@
     "SMART_PLAY_DOWNLOADS_LEGEND_MINE": "Downloads {{size}}",
     "SMART_PLAY_DOWNLOADS_LEGEND_OTHER": "Other files {{size}}",
     "SMART_PLAY_DOWNLOADS_LEGEND_FREE": "Free {{size}}",
+    "SMART_PLAY_DOWNLOADS_FOREGROUND": "Downloads continue only while the app is open.",
     "SMART_PLAY_DOWNLOADS_LOW_BANNER": "Low disk space: {{free}} free. Delete what you don't need anymore.",
     "SMART_PLAY_DOWNLOADS_DISK_PAUSED": "Paused: couldn't write to the disk",
     "SMART_PLAY_DOWNLOADS_DISK_PAUSED_HINT": "Writing this download failed (the disk is full or was removed), so it was paused. Free some space, then resume it",

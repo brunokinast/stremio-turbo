@@ -188,40 +188,6 @@ func TestDownloadsAPIRecord(t *testing.T) {
 	}
 }
 
-// TestExitWhenDoneAPI: POST /downloads/exit-when-done toggles drain mode.
-func TestExitWhenDoneAPI(t *testing.T) {
-	em := &fakeDownloadsEM{fakeEM: newFakeEM(), entries: map[string]types.Download{}}
-	h := New(em, &fakeSS{}, &fakeProber{}, types.Config{HTTPPort: 11470, AppPath: t.TempDir()})
-	if rec := doDL(t, h, http.MethodPost, "/downloads/exit-when-done", `{"on":true}`, true); rec.Code != http.StatusOK || em.exitWhenDone == nil || !*em.exitWhenDone {
-		t.Fatalf("on = %d %s", rec.Code, rec.Body)
-	}
-	if rec := doDL(t, h, http.MethodPost, "/downloads/exit-when-done", `{}`, true); rec.Code != http.StatusBadRequest {
-		t.Fatalf("empty body = %d; want 400", rec.Code)
-	}
-	if rec := doDL(t, h, http.MethodPost, "/downloads/exit-when-done", `{"on":false}`, false); rec.Code != http.StatusForbidden {
-		t.Fatalf("remote = %d; want 403", rec.Code)
-	}
-	if rec := doDL(t, h, http.MethodGet, "/downloads/exit-when-done", "", true); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET = %d; want 405", rec.Code)
-	}
-}
-
-func TestDownloadsOwnerAPI(t *testing.T) {
-	em := &fakeDownloadsEM{fakeEM: newFakeEM(), entries: map[string]types.Download{}}
-	h := New(em, &fakeSS{}, &fakeProber{}, types.Config{HTTPPort: 11470, AppPath: t.TempDir()})
-	if rec := doDL(t, h, http.MethodPost, "/downloads/owner", `{"pid":1234}`, true); rec.Code != http.StatusOK || em.owner == nil || *em.owner != 1234 {
-		t.Fatalf("set = %d %s", rec.Code, rec.Body)
-	}
-	for _, body := range []string{`{}`, `{"pid":-1}`, `{"pid":999999}`} {
-		if rec := doDL(t, h, http.MethodPost, "/downloads/owner", body, true); rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s = %d; want 400", body, rec.Code)
-		}
-	}
-	if rec := doDL(t, h, http.MethodPost, "/downloads/owner", `{"pid":1}`, false); rec.Code != http.StatusForbidden {
-		t.Fatalf("remote = %d; want 403", rec.Code)
-	}
-}
-
 // TestDownloadsAPIUnsupported: an engine manager without downloads answers 501.
 func TestDownloadsAPIUnsupported(t *testing.T) {
 	h := newHandler(t)

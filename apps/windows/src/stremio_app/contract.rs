@@ -15,6 +15,8 @@ struct Setting {
 #[derive(Deserialize)]
 struct EngineDefaults {
     env: Vec<Setting>,
+    app: Vec<Setting>,
+    dev: Vec<Setting>,
 }
 
 #[derive(Deserialize)]
@@ -31,11 +33,35 @@ fn player_defaults() -> PlayerDefaults {
     serde_json::from_str(PLAYER_DEFAULTS).expect("apps/contract/player-defaults.json is invalid")
 }
 
-/// The environment every app starts the engine with, before its own platform values.
-pub fn engine_env() -> Vec<(String, String)> {
-    let defaults: EngineDefaults =
-        serde_json::from_str(ENGINE_DEFAULTS).expect("apps/contract/engine-defaults.json is invalid");
-    pairs(defaults.env)
+fn engine_defaults() -> EngineDefaults {
+    serde_json::from_str(ENGINE_DEFAULTS).expect("apps/contract/engine-defaults.json is invalid")
+}
+
+/// The environment the engine starts with: the shared values, this app's (`app`, with its
+/// placeholders filled from `values`; an entry with an unknown placeholder is left out) and, for
+/// a development UI, `dev`.
+pub fn engine_env(values: &[(&str, String)], dev: bool) -> Vec<(String, String)> {
+    let defaults = engine_defaults();
+    let fill = |value: &str| -> Option<String> {
+        let mut out = value.to_string();
+        for (key, v) in values {
+            out = out.replace(&format!("{{{key}}}"), v);
+        }
+        (!out.contains('{')).then_some(out)
+    };
+    let mut env = pairs(defaults.env);
+    env.extend(defaults.app.into_iter().filter_map(|s| fill(&s.value).map(|v| (s.name, v))));
+    if dev {
+        env.extend(pairs(defaults.dev));
+    }
+    env
+}
+
+/// The engine's URL, from the contract's address and port.
+pub fn engine_url() -> String {
+    let env = pairs(engine_defaults().env);
+    let get = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
+    format!("http://{}:{}", get("BIND_ADDRESS"), get("HTTP_PORT"))
 }
 
 /// mpv options applied before the user's mpv.conf.
@@ -65,16 +91,32 @@ mod tests {
     // The values this app used before they moved to apps/contract: moving them changed nothing.
     #[test]
     fn engine_env_is_unchanged() {
-        assert_eq!(
-            engine_env(),
-            owned(&[
-                ("BIND_ADDRESS", "127.0.0.1"),
-                ("HTTP_PORT", "11470"),
-                ("HTTPS_PORT", "0"),
-                ("BT_LISTEN_PORT", "49881"),
-                ("RIVULET_SPEED_LIMITS", "0"),
-            ])
-        );
+        let values = [("dataDir", "C:/data".to_string()), ("webuiDir", "C:/app/web".to_string()), ("ownerPid", "42".to_string())];
+        let shared = [
+            ("BIND_ADDRESS", "127.0.0.1"),
+            ("HTTP_PORT", "11470"),
+            ("HTTPS_PORT", "0"),
+            ("BT_LISTEN_PORT", "49881"),
+            ("RIVULET_SPEED_LIMITS", "0"),
+            ("APP_PATH", "C:/data"),
+            ("RIVULET_LOG_FILE", "C:/data/rivulet.log"),
+            ("RIVULET_WEBUI_DIR", "C:/app/web"),
+            ("RIVULET_OWNER_PID", "42"),
+        ];
+        assert_eq!(engine_env(&values, false), owned(&shared));
+        let mut dev = shared.to_vec();
+        dev.extend([("RIVULET_ALLOWED_ORIGINS", "http://127.0.0.1:8080"), ("RIVULET_PPROF", "127.0.0.1:6060")]);
+        assert_eq!(engine_env(&values, true), owned(&dev));
+        // No owner: left out.
+        assert!(!engine_env(&values[..2], false).iter().any(|(n, _)| n == "RIVULET_OWNER_PID"));
+    }
+
+    // The app's engine URL is the contract's.
+    #[test]
+    fn engine_url_is_the_contracts() {
+        use crate::stremio_app::constants::{DEV_ENDPOINT, WEB_ENDPOINT};
+        assert_eq!(DEV_ENDPOINT, engine_url());
+        assert_eq!(WEB_ENDPOINT, format!("{}/web/", engine_url()));
     }
 
     #[test]

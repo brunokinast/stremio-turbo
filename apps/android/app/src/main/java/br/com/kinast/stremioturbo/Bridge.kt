@@ -84,7 +84,10 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         private const val INIT = 3
         private const val INVOKE = 6
 
-        /** The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent. */
+        /**
+         * The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent. No
+         * backgroundDownloads: the engine runs in this process and stops with it.
+         */
         fun handshake(version: String, streamingServerUrl: String): String {
             fun prop(name: String, value: String) = JSONArray().put("").put(name).put("").put(value)
             val properties = JSONArray().put(JSONArray())

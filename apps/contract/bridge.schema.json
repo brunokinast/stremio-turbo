@@ -18,6 +18,7 @@
     "mpvConfig": { "type": "string", "required": false, "description": "capability (present = supported): the user's mpv.conf path; pick-mpv-config and reset-mpv-config work" },
     "audioPassthrough": { "type": "boolean", "required": false, "description": "capability: audio-spdif passthrough works" },
     "softwareDolbyVision5": { "type": "boolean", "required": false, "description": "capability: Dolby Vision profile 5 plays only with software decoding here (battery, heat), so smart play prefers releases with an HDR10 base layer" },
+    "backgroundDownloads": { "type": "boolean", "required": false, "description": "capability: the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Without it downloads stop with the app, and the Downloads screen says so" },
     "fullscreenPlayer": { "type": "boolean", "required": false, "description": "capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle" }
   },
   "methods": {

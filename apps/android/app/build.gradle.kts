@@ -33,13 +33,12 @@ android {
 }
 
 /**
- * The shared files the app ships as assets: apps/contract/player-defaults.json and, when built,
+ * The UI the app ships as assets (the apps/contract JSON files come with the engine module): when built,
  * the UI (ui/build without source maps) under web/, with web.stamp (a hash of every file shipped:
  * the UI's script folder is named after the commit, not the content, so an uncommitted rebuild
  * must still change it) so the app re-extracts it only when it changed.
  */
 abstract class SharedAssets : DefaultTask() {
-    @get:InputFile abstract val playerDefaults: RegularFileProperty
     @get:Internal abstract val ui: DirectoryProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -51,7 +50,6 @@ abstract class SharedAssets : DefaultTask() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
         out.mkdirs()
-        playerDefaults.get().asFile.copyTo(out.resolve("player-defaults.json"))
         val ui = ui.get().asFile
         val index = ui.resolve("index.html")
         if (!index.exists()) {
@@ -71,7 +69,6 @@ abstract class SharedAssets : DefaultTask() {
     }
 }
 val sharedAssets = tasks.register<SharedAssets>("sharedAssets") {
-    playerDefaults.set(rootProject.layout.projectDirectory.file("../contract/player-defaults.json"))
     ui.set(rootProject.layout.projectDirectory.dir("../../ui/build"))
 }
 extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->

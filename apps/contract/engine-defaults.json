@@ -1,10 +1,20 @@
 {
-  "$comment": "The environment every app starts the engine (engine/) with, before its own platform values (data paths, owner process, web UI folder). Read by apps/windows (stremio_server/server.rs) and apps/android (EngineService).",
+  "$comment": "How every app starts the engine (engine/). env: the same everywhere. app: each app's own values, with placeholders it fills ({dataDir}: the engine's data folder, {webuiDir}: the unpacked UI, {ownerPid}: the app process the engine lives for); an entry whose placeholder an app has no value for is left out (Android runs the engine in its own process: no owner). dev: added for a development UI (scripts/dev.ps1, or an app given another web UI URL). Read by apps/windows (contract.rs), apps/android (Engine.kt) and scripts/dev.ps1; both apps test that their engine URL is BIND_ADDRESS:HTTP_PORT.",
   "env": [
     { "name": "BIND_ADDRESS", "value": "127.0.0.1", "why": "the API is unauthenticated: loopback only" },
     { "name": "HTTP_PORT", "value": "11470", "why": "the port Stremio's UI and core expect" },
     { "name": "HTTPS_PORT", "value": "0", "why": "no HTTPS listener" },
     { "name": "BT_LISTEN_PORT", "value": "49881", "why": "a fixed peer port, so it can be forwarded on the router" },
     { "name": "RIVULET_SPEED_LIMITS", "value": "0", "why": "no download throttles: the official speed cap and soft limit stopped 4K streams at 11-17 peers (research/findings/42)" }
+  ],
+  "app": [
+    { "name": "APP_PATH", "value": "{dataDir}", "why": "downloads, the registry and caches" },
+    { "name": "RIVULET_LOG_FILE", "value": "{dataDir}/rivulet.log", "why": "the engine's log, beside its data" },
+    { "name": "RIVULET_WEBUI_DIR", "value": "{webuiDir}", "why": "the engine serves the bundled UI at /web/" },
+    { "name": "RIVULET_OWNER_PID", "value": "{ownerPid}", "why": "the engine exits after the app (finishing downloads first)" }
+  ],
+  "dev": [
+    { "name": "RIVULET_ALLOWED_ORIGINS", "value": "http://127.0.0.1:8080", "why": "the webpack dev server may write to the engine" },
+    { "name": "RIVULET_PPROF", "value": "127.0.0.1:6060", "why": "goroutine dumps if the engine hangs (loopback only)" }
   ]
 }

@@ -153,7 +153,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
             main.post { showError(getString(R.string.no_ui)) }
             return@Thread
         }
-        Engine.start(this, mapOf("RIVULET_WEBUI_DIR" to webDir.path))
+        Engine.start(this, webDir)
         val until = System.currentTimeMillis() + 30_000
         while (System.currentTimeMillis() < until) {
             val ok = runCatching {

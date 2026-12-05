@@ -15,6 +15,7 @@ import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremi
 import { useDownloads } from 'stremio/smartPlay/downloads';
 import { canWatch, useWatchDownload } from 'stremio/smartPlay/watchDownload';
 import useOnline from 'stremio/smartPlay/useOnline';
+import { usePlatform } from 'stremio/common/Platform';
 import { newId, startJob, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
@@ -34,6 +35,7 @@ type Pending = { mode: 'delete' | 'stop', items: Item[], bytes: number } | null;
 
 const Downloads = () => {
     const { t } = useTranslation();
+    const { shell } = usePlatform();
     const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads();
     const online = useOnline();
     const watch = useWatchDownload(baseUrl, online);
@@ -184,6 +186,16 @@ const Downloads = () => {
                                     <span className={styles['legend-item']}><span className={styles['key']} />{t('SMART_PLAY_DOWNLOADS_LEGEND_FREE', { size: gb(disk.free) })}</span>
                                 </div>
                             </React.Fragment>
+                            :
+                            null
+                    }
+                    {
+                        // This app stops the engine when it closes (capability backgroundDownloads).
+                        shell.active && !shell.capabilities.backgroundDownloads && items.some(isMoving) ?
+                            <div className={styles['banner']}>
+                                <Icon className={styles['banner-icon']} name={'download'} />
+                                {t('SMART_PLAY_DOWNLOADS_FOREGROUND')}
+                            </div>
                             :
                             null
                     }

@@ -98,6 +98,12 @@ impl RPCResponse {
                         ],
                         vec![
                             "".to_string(),
+                            "backgroundDownloads".to_string(),
+                            "".to_string(),
+                            "true".to_string(),
+                        ],
+                        vec![
+                            "".to_string(),
                             "nativeInterfaceScale".to_string(),
                             "".to_string(),
                             "true".to_string(),

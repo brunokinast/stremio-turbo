@@ -1,0 +1,28 @@
+package br.com.kinast.stremioturbo
+
+import br.com.kinast.stremioturbo.engine.Engine
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.io.File
+
+/** The engine's start against apps/contract/engine-defaults.json. */
+class EngineContractTest {
+    private val defaults = JSONObject(File("../../contract/engine-defaults.json").readText())
+
+    @Test fun urlIsTheContractsAddressAndPort() {
+        val env = Engine.environment(defaults, emptyMap())
+        assertEquals("http://${env.getString("BIND_ADDRESS")}:${env.getString("HTTP_PORT")}/", Engine.URL)
+    }
+
+    @Test fun placeholdersAreFilledAndUnknownOnesLeftOut() {
+        val env = Engine.environment(defaults, mapOf("dataDir" to "/data/engine", "webuiDir" to "/data/web"))
+        assertEquals("/data/engine", env.getString("APP_PATH"))
+        assertEquals("/data/engine/rivulet.log", env.getString("RIVULET_LOG_FILE"))
+        assertEquals("/data/web", env.getString("RIVULET_WEBUI_DIR"))
+        assertFalse(env.has("RIVULET_OWNER_PID"))
+        assertFalse(env.has("RIVULET_ALLOWED_ORIGINS"))
+        assertEquals("0", env.getString("RIVULET_SPEED_LIMITS"))
+    }
+}

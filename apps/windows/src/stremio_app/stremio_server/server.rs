@@ -57,7 +57,7 @@ fn adopt() -> bool {
         return false;
     };
     client
-        .post(format!("{DEV_ENDPOINT}/downloads/owner"))
+        .post(format!("{DEV_ENDPOINT}/lifecycle"))
         .json(&serde_json::json!({ "pid": std::process::id() }))
         .send()
         .is_ok_and(|response| response.status().is_success())
@@ -85,16 +85,17 @@ fn server_command() -> Result<Command, String> {
         path.push(";");
         path.push(rest);
     }
+    // A development web UI (`--webui-url=...`) gets the contract's dev values.
+    let dev = env::args().any(|arg| arg.starts_with("--webui-url"));
+    let values = [
+        ("dataDir", data.to_string_lossy().into_owned()),
+        ("webuiDir", dir.join("web").to_string_lossy().into_owned()),
+        ("ownerPid", std::process::id().to_string()),
+    ];
     let mut command = Command::new(dir.join("rivulet-engine.exe"));
     command
-        // Loopback only, the ports, no speed limits: shared by every app (apps/contract).
-        .envs(crate::stremio_app::contract::engine_env())
-        .env("APP_PATH", &data)
-        .env("RIVULET_WEBUI_DIR", dir.join("web"))
-        .env("RIVULET_OWNER_PID", std::process::id().to_string())
-        .env("RIVULET_LOG_FILE", data.join("rivulet.log"))
-        // The development web UI (`--development --webui-url=...`).
-        .env("RIVULET_ALLOWED_ORIGINS", "http://127.0.0.1:8080")
+        // Shared by every app (apps/contract/engine-defaults.json).
+        .envs(crate::stremio_app::contract::engine_env(&values, dev))
         .env("PATH", path)
         // Outside the shell's job, so it can finish downloads after the app exits.
         .creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);

@@ -30,6 +30,7 @@ type ShellCapabilities = {
     audioPassthrough: boolean;
     fullscreenPlayer: boolean;
     softwareDolbyVision5: boolean;
+    backgroundDownloads: boolean;
 };
 
 type ShellState = {

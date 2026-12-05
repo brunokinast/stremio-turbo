@@ -25,7 +25,6 @@ if (-not $Shell) {
     if (-not $Shell) { throw 'no shell: build it (scripts/build.ps1) or install Stremio Turbo' }
 }
 if (-not (Test-Path $Rivulet)) { throw "no Rivulet at ${Rivulet}: run scripts/build.ps1 -SkipWeb -SkipShell" }
-$api = 'http://127.0.0.1:11470'
 $dataDir = Join-Path $env:LOCALAPPDATA 'rivulet-engine'
 New-Item -ItemType Directory -Force $dataDir | Out-Null
 
@@ -33,15 +32,13 @@ New-Item -ItemType Directory -Force $dataDir | Out-Null
 Get-Process stremio-turbo, stremio-shell-ng, stremio-runtime, rivulet-engine -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 1
 
-# The same settings the app gives its bundled server (apps/windows/src/stremio_app/stremio_server/server.rs).
-$env:BIND_ADDRESS = '127.0.0.1'
-$env:HTTP_PORT = '11470'
-$env:HTTPS_PORT = '0'
-$env:BT_LISTEN_PORT = '49881'
-$env:APP_PATH = $dataDir
-$env:RIVULET_LOG_FILE = Join-Path $dataDir 'rivulet.log'
-$env:RIVULET_ALLOWED_ORIGINS = 'http://127.0.0.1:8080'
-$env:RIVULET_PPROF = '127.0.0.1:6060' # goroutine dumps if the server hangs (loopback only)
+# The engine's environment from the contract every app uses (apps/contract/engine-defaults.json):
+# env, app (no web UI folder: the dev server serves it) and dev. RIVULET_OWNER_PID is set below.
+$contract = Get-Content (Join-Path $root 'apps/contract/engine-defaults.json') -Raw | ConvertFrom-Json
+foreach ($setting in @($contract.env) + @($contract.app) + @($contract.dev)) {
+    $value = $setting.value.Replace('{dataDir}', $dataDir)
+    if ($value -notmatch '\{') { Set-Item "env:$($setting.name)" $value }
+}
 $ffmpeg = Split-Path $Shell
 if (Test-Path (Join-Path $ffmpeg 'ffmpeg.exe')) { $env:PATH = "$ffmpeg;$env:PATH" }
 elseif (Test-Path (Join-Path $root 'out\stage\ffmpeg.exe')) { $env:PATH = "$(Join-Path $root 'out\stage');$env:PATH" }
