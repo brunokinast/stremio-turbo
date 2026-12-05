@@ -19,10 +19,10 @@ A folder is merged with a subtree merge, which keeps the upstream history and la
 
 ```
 git fetch up-web development
-git merge -s subtree -Xsubtree=web up-web/development
+git merge -s subtree -Xsubtree=ui up-web/development
 ```
 
-The shell goes through the filter first; `sync-upstreams.ps1` does it (it needs `pip install git-filter-repo`).
+Remotes are `up-web` (`ui/`), `up-server` (`engine/`), `up-torrent` and `up-utp` (`scripts/Upstreams.psm1`). The shell goes through the filter first; `sync-upstreams.ps1` does it (it needs `pip install git-filter-repo`).
 
 ## Sending a change back upstream
-`git subtree split --prefix=server -b server-only` gives a branch with only that folder's history, at the original project's paths. Push it to a fork of the original project and open a pull request from there.
+`git subtree split --prefix=engine -b engine-only` gives a branch with only that folder's history, at the original project's paths. Push it to a fork of the original project and open a pull request from there.

@@ -17,8 +17,8 @@ Where two findings disagree, the higher number wins.
 
 **Start-up: only the player's bytes are urgent**
 - [14](findings/14-startup-reads.md) start-up reads · [15](findings/15-critical-chunks.md) short queues and critical chunks · [16](findings/16-play-path.md) the real Play path, warm DHT
-- [17](findings/17-race-rules.md) race rules · [18](findings/18-preload-resume.md) preload and resume · [19](findings/19-dial-rate.md) the dial rate limiter
-- [20](findings/20-source-choice.md) the best picture that keeps up · [21](findings/21-start-buffer.md) the start buffer · [22](findings/22-board-warmup.md) Continue Watching warm-up · [23](findings/23-rate-memory.md) rate memory · [24](findings/24-mpv-config.md) mpv config
+- [17](findings/17-race-rules.md) race rules · [18](findings/18-preload-resume.md) preload and resume (17 and 18 superseded by 36) · [19](findings/19-dial-rate.md) the dial rate limiter
+- [20](findings/20-source-choice.md) the best picture that keeps up · [21](findings/21-start-buffer.md) the start buffer · [22](findings/22-board-warmup.md) Continue Watching warm-up (superseded by 36) · [23](findings/23-rate-memory.md) rate memory · [24](findings/24-mpv-config.md) mpv config
 
 **Downloads**
 - [25](findings/25-download-intent.md) download intent · [26](findings/26-download-budget.md) budget and eviction · [27](findings/27-download-ahead-web.md) download ahead · [28](findings/28-keep-alive.md) finishing after the app closes · [29](findings/29-episode-markers.md) episode markers
