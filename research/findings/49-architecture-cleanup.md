@@ -90,3 +90,16 @@ Dropped from the plan, with the reason:
 | `Downloader` folded into `EngineManager` | Upstream's optional-interface pattern keeps merges easy. |
 | Cache the unkept walk | A view measured 11–15 ms. |
 | Fold the API's `trackersFromSources` into ours | It is upstream code. Ours (`requestTrackers`) now covers the torrent JSON too. |
+
+## Part 2: the state feed and generated types
+
+- **Engine.** `GET /state` and `GET /state/stream` (SSE) serve one document: downloads keyed `infoHash:fileIdx` or `u:infoHash:path`, the disk, and incoming peers with an `unreachable` rule.
+  - It is rebuilt every 1 s while something downloads or plays, every 5 s otherwise, and at once after a command.
+  - Changes go out as RFC 6902 patches with `bootId:rev` event ids. A reconnect resumes from the last 64 patches.
+  - Show name, poster and runtime come from the engine's saved shows, with one runtime rule.
+- **Codegen.** `internal/tsgen` writes `ui/src/engine/generated.ts` from `internal/types` and keeps the Go doc comments. Its test fails when the file is stale, so CI checks it; `mise run gen` rewrites it. It goes straight from Go to TS with no JSON Schema step, so no new dependency was needed.
+- **UI.** `ui/src/engine/` is the one store: the SSE stream, a 5 s poll fallback on the same code path, structural sharing for patches, and a typed `EngineError`.
+  - The downloads poller, the movement tracking and the `isLive`/`isStopped`/`isStalled` rules are gone, along with `stall.ts`, DiskCheck's thresholds, PortCheck's interval and the runtime fetch.
+  - A download paused because the disk failed now says so, on its row and in a toast.
+- **Results.** The flow tests' choices and lifecycle calls are unchanged. The Downloads screen shows live data over SSE. Resume took 1.56 s and the quality row 1.61 s (medians of 6), unchanged.
+- **Deferred to Part 3:** `listDownloads` (now a read through the store) stays until next/nowWatch/manualDownload move into the engine; the name search for unnamed records, and the shared error-toast helper, go with the session toasts.
