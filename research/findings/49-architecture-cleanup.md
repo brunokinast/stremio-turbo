@@ -161,3 +161,41 @@ Smart play's decisions moved into `engine/internal/play`. The UI forwards core's
 - **Deferred to the casting plan:** the rich capability report (containers, codecs, HDR, DV, passthrough). Today only `softwareDolbyVision5` uses such a fact, and casting targets are what need the full report, so it is designed there with them.
 - **Timing** (installed app with this build, Peaky Blinders S6E1 from disk, 4K HDR, muted): quality row → first frame 1.53 s median of 6 (2.24, 1.57, 1.58, 0.76, 1.50, 1.53), against 1.54 s at Part 0. No regression.
 - **Seen in passing, a later improvement.** On House of the Dragon S2E1 the "4k HDR" row's two top sources had no peers. The race waited the full 20 s step timeout at 0 B/s before it widened, and then found three healthy sources at once (5.9, 4.3 and 0.7 MB/s), so the first frame came after 28–53 s. The timeout is the same as the pre-cleanup picker's (`STEP_TIMEOUT = 20000`), so this is not a regression. Widening early when no candidate moves at all (for example after 6–8 s with zero bytes) would cut this case by about 12 s.
+
+## Part 6: starting the engine, once
+- `apps/contract/engine-defaults.json` holds the whole launch: `env`, `app` (placeholders each app fills: data folder, log, web UI folder, owner process) and `dev` (origins, pprof). Windows, Android and `dev.ps1` read it; dev runs now get the speed limits off.
+- Windows adopts a running engine through `/lifecycle`; the `/downloads/owner` and `/downloads/exit-when-done` aliases are gone. Checked live: adopted, and the engine exited 1 s after the app.
+- `backgroundDownloads` capability (Windows only). Android's Downloads screen says downloads continue only while the app is open.
+- Android packages every `apps/contract/*.json` from the engine module; the native library loads lazily.
+
+## Part 7: tooling and guardrails
+- CI: one toolchain action reads mise's `min_version` and Inno Setup's version from `mise.toml`; `ci-passed.ps1` reads `ci.yml`'s ignore list.
+- Checks: `tsc` (no error in our folders; upstream's 36 may not grow), lint ceiling 287 → 253, `mise run gen` regenerates the TS types, the README fixture and `bridge.md`'s tables, each compared in tests.
+- `smartPlay/` split into `autoplay`, `downloads`, `offline`, `notices`, `settings`, imported only through their indexes (eslint `no-restricted-imports`); one `<SmartPlayServices/>` mount.
+- One DevTools helper (`scripts/cdp.mjs`) for the README captures and `appplay.mjs`.
+- **Decided not to do:**
+  - knip and Go deadcode as permanent gates: both are new tools to install and pin, for a codebase that just had its dead code removed; measure once when needed.
+  - the package job as a reusable workflow: the toolchain action already removed the duplication, and Release can't be tested without releasing.
+  - Release attaching the APK: waits for the owner's keystore secret.
+
+## Part 8: knowledge
+- `UPSTREAMS.md` subtree prefixes fixed; findings 17, 18 and 22 marked superseded by 36; an architecture section in the root `CLAUDE.md`; `bridge.md`'s tables generated from the schema; the Android roadmap redated (casting Sun 6 – Tue 8 on the player adapter, then torrent speed).
+- "Race" stays as the name: it is what the engine does now (`play` sessions race a step's sources) and what the UI shows.
+
+## Before and after (finding 48's counts, re-measured 2026-12-05)
+| What | Before (`pre-cleanup`) | After |
+|---|---|---|
+| UI timers against the engine | 11 | 0 (one SSE feed, poll only as its fallback); the 11 left are a keepalive per play and season session, the start hold's cap and touch gestures |
+| UI fetch sites | ~12 | 3: the engine client, the store, and two upstream-shaped ones (show info, required add-ons' manifests) |
+| Hand-written type copies | 3 | 1 (Go types; TS and the README fixture generated) |
+| Rate estimators | 4 | 1 (the engine's) plus its persisted rate memory |
+| Race implementations | 3 | 1 (engine `play`) |
+| Started/stalled definitions | ~6 | 2: the engine's session states and the player's facts (`buffering`, `buffered`) |
+| localStorage memories of engine facts | 4 | 1 (remembered quality, waiting on Part 4); the rest are UI-only (camera area, notices seen, debug) |
+| Capability declarations | 4 | 1 schema, checked by tests in the UI and both apps |
+| Engine launch definitions | 3 | 1 (`engine-defaults.json`) |
+| Show-info fetchers | 3 | 1 (the engine's `shows` store, plus the Downloads screen's reader of it) |
+| Our UI code (`smartPlay`, `engine`, `player`, `phonePlayer`, `routes/Downloads`) | 5,825 lines | 4,740 lines |
+| Engine non-test Go (`internal/`) | 44,182 lines | 49,955 lines (the decisions moved here, with Go tests) |
+| Disk play, quality row → first frame (4K HDR, median of 6) | 1.54 s | 1.53 s |
+| Conformance | 15/15 (Windows) | 17/17 on Windows and Android |
