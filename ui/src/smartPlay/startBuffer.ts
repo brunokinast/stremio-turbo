@@ -12,7 +12,7 @@
 // lifts.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSmartPlayState, setState } from './session';
+import { playCommand, usePlayback } from 'stremio/engine';
 
 // Buffer ahead of the position (ms) a held start waits for.
 const START_BUFFER_MS = 4000;
@@ -49,18 +49,34 @@ const useStartBuffer = (video: Video) => {
 
     const cancel = useCallback(() => setHolding(false), []);
 
+    // The engine's play session handed this file over (exactly this
+    // torrent file): the player tells it the file opened, and holds the
+    // start when the session says so.
     const url = video.state.stream?.url;
+    const playback = usePlayback();
+    const handled = useRef<string | null>(null);
     useEffect(() => {
-        const { handoff } = getSmartPlayState();
-        if (typeof url !== 'string' || handoff === null || !url.includes(handoff.infoHash)) {
+        if (typeof url !== 'string' || playback === null) {
             return;
         }
-        setState({ handoff: null });
-        if (shouldHold(handoff.rate, handoff.needed)) {
+        let path: string;
+        try {
+            path = new URL(url).pathname;
+        } catch (_e) {
+            return;
+        }
+        const session = Object.values(playback).find(({ state, result }) => state === 'handoff' && result !== undefined && result.source.fileIdx !== null && path.endsWith(`/${result.source.infoHash}/${result.source.fileIdx}`));
+        if (session === undefined || session.result === undefined || handled.current === session.id) {
+            return;
+        }
+        handled.current = session.id;
+        const { infoHash, fileIdx } = session.result.source;
+        playCommand(session.id, { action: 'opened', infoHash, fileIdx: fileIdx ?? 0 }).catch(() => undefined);
+        if (session.result.hold) {
             videoRef.current.setPaused(true);
             setHolding(true);
         }
-    }, [url]);
+    }, [url, playback]);
 
     const { time, buffered } = video.state;
     useEffect(() => {

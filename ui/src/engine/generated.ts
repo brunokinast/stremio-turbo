@@ -3,6 +3,29 @@
 // Generated from engine/internal/types by engine/internal/tsgen. Do not edit:
 // change the Go types and run `mise run gen`.
 
+type BehaviorHints = {
+    videoSize?: number,
+};
+
+// CandidateView is one source in a race. Ratio is rate / need (null while
+// unknown, and for a file on disk, whose need is 0).
+type CandidateView = {
+    id: string,
+    infoHash: string,
+    fileIdx: number | null,
+    size: number | null,
+    seeders: number | null,
+    need: number | null,
+    rate: number | null,
+    ratio: number | null,
+    // measured now, not remembered
+    live: boolean,
+};
+
+type DeepLinks = {
+    player?: string,
+};
+
 // DiskInfo is GET /downloads/disk: the cache volume's free and total bytes,
 // and the bytes the records' files occupy on disk.
 type DiskInfo = {
@@ -129,6 +152,8 @@ type EngineState = {
     disk: DiskInfo | null,
     // Incoming is the peers that connected in (null when not counted).
     incoming: IncomingStats | null,
+    // Playback is smart play's sessions, by id (null without records).
+    playback: Record<string, PlaySession> | null,
 };
 
 // IncomingStats is GET /network-info's `incoming`: accepted incoming peer
@@ -150,6 +175,121 @@ type PatchOp = {
     op: string,
     path: string,
     value?: unknown,
+};
+
+type PlayAction = 'play' | 'leader' | 'cancel' | 'opened';
+
+// PlayCommand is a user's action on a session (POST /play/{id}).
+type PlayCommand = {
+    action: PlayAction,
+    // play: the quality
+    tier?: string,
+    // play: a healthy pick of exactly this quality becomes the remembered one.
+    remember?: boolean,
+    // opened: the file the player opened.
+    infoHash?: string,
+    fileIdx?: number,
+};
+
+// PlayEvent is something a client says out loud (a toast).
+type PlayEvent = {
+    seq: number,
+    kind: 'step-down' | 'weak' | 'on-disk',
+    // step-down: from and to; weak: the step played.
+    from?: string,
+    to?: string,
+    best?: number,
+    size?: number,
+    ratio?: number,
+};
+
+// PlayRequest is a page's input to its session (PUT /play/{id}): the
+// episode, core's streams for it, and where and in which quality it would
+// start.
+type PlayRequest = {
+    metaId: string,
+    videoId: string,
+    groups: StreamGroup[] | null,
+    // every add-on has answered
+    streamsDone?: boolean,
+    startFraction?: number,
+    // seconds
+    runtime?: number,
+    // The likely quality (the show's remembered one, else the last played).
+    quality?: string,
+    avoidDV5?: boolean,
+    meta?: DownloadMeta,
+    // Race the likely quality in the background, so Play is instant.
+    background?: boolean,
+};
+
+// PlayResult is the source a session plays.
+type PlayResult = {
+    source: RankedSource,
+    step: string,
+    label: string,
+    // null on disk or unmeasured
+    ratio: number | null,
+    // No quality had a healthy source: the healthiest seen plays.
+    weak: boolean,
+    // The user's quality, played: it becomes the remembered one.
+    remember: boolean,
+    // Start held until a buffer builds (it only just keeps up).
+    hold: boolean,
+};
+
+// PlaySession is one episode page's smart play.
+type PlaySession = {
+    id: string,
+    metaId: string,
+    videoId: string,
+    state: PlayState,
+    // The qualities, ranked by live seeders, with the copies on disk.
+    tiers: RankedTier[],
+    // Every live count has come in.
+    settled: boolean,
+    // The quality the likely one resolved to (the closest offered).
+    likely?: string,
+    // while picking
+    race?: RaceView,
+    // from handoff
+    result?: PlayResult,
+    error?: string,
+    // What a client says out loud, oldest first (the last few).
+    events: PlayEvent[],
+};
+
+// PlayState is where a session is.
+type PlayState = 'idle' | 'picking' | 'handoff' | 'playing' | 'failed';
+
+// RaceView is a race the user waits on.
+type RaceView = {
+    tier: string,
+    label: string,
+    steps: StepView[],
+    candidates: CandidateView[],
+    // a candidate's id
+    leader?: string,
+};
+
+// RankedSource is a source with what the engine knows of it.
+type RankedSource = StreamSource & {
+    // live, nil while unknown
+    seeders: number | null,
+    // its size when all of it is on disk
+    onDisk: number | null,
+};
+
+// RankedTier is a quality's sources ordered by live seeders.
+type RankedTier = {
+    key: string,
+    label: string,
+    sources: RankedSource[],
+    best: number | null,
+    weak: boolean,
+    progress: number | null,
+    // the largest source all on disk
+    disk: RankedSource | null,
 };
 
 // ScrapeRequest is one torrent to scrape: its info hash plus the trackers the
@@ -189,4 +329,51 @@ type StateSnapshot = {
     state: EngineState,
 };
 
-export type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot };
+type StepView = {
+    key: string,
+    label: string,
+    result: 'testing' | 'healthy' | 'too-slow',
+    best: number | null,
+};
+
+// Stream is the part of a Stremio stream object smart play reads.
+type Stream = {
+    name?: string,
+    title?: string,
+    description?: string,
+    infoHash?: string,
+    fileIdx?: number,
+    announce?: string[],
+    behaviorHints?: BehaviorHints,
+    deepLinks?: DeepLinks,
+    progress?: number,
+};
+
+type StreamAddon = {
+    manifest: StreamAddonManifest,
+};
+
+type StreamAddonManifest = {
+    name: string,
+};
+
+// StreamGroup is one add-on's streams (core's shape; only the add-on's name
+// is read).
+type StreamGroup = {
+    addon: StreamAddon,
+    streams: Stream[] | null,
+};
+
+// StreamSource is one torrent file a quality offers.
+type StreamSource = {
+    stream: Stream,
+    addonName: string,
+    infoHash: string,
+    fileIdx: number | null,
+    trackers: string[],
+    // the add-on's (often stale) figure
+    listedSeeders: number | null,
+    size: number | null,
+};
+
+export type { BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, IncomingStats, PatchOp, PlayAction, PlayCommand, PlayEvent, PlayRequest, PlayResult, PlaySession, PlayState, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource };

@@ -17,6 +17,8 @@ type EngineState struct {
 	Disk *DiskInfo `json:"disk"`
 	// Incoming is the peers that connected in (null when not counted).
 	Incoming *IncomingStats `json:"incoming"`
+	// Playback is smart play's sessions, by id (null without records).
+	Playback map[string]PlaySession `json:"playback"`
 }
 
 // StateSnapshot is the whole document at a revision. BootID changes when the

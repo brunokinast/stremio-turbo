@@ -19,7 +19,7 @@ import (
 )
 
 // Roots are the types generated, with every type they reference.
-var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult"}
+var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult", "PlayRequest", "PlayCommand"}
 
 type pkg struct {
 	types  map[string]*ast.TypeSpec
@@ -148,10 +148,11 @@ func (g *gen) need(name string) {
 				jsonName = f.Names[0].Name
 			}
 			ts := g.tsType(f.Type)
-			if override := tag(f, "ts"); override != "" {
-				ts = override
+			override := tag(f, "ts")
+			if override != "" {
+				ts = override // as written: a slice tagged "T[]" is never null
 			}
-			nullable := !omit && nilable(f.Type)
+			nullable := !omit && override == "" && nilable(f.Type)
 			if nullable {
 				ts += " | null"
 			}

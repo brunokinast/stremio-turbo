@@ -70,6 +70,10 @@ func (s *server) buildState() (types.EngineState, bool) {
 		st.Incoming = &stats
 		active = active || stats.ActiveSince != nil
 	}
+	if s.play != nil {
+		st.Playback = s.play.Snapshot()
+		active = active || len(st.Playback) > 0
+	}
 	return st, active
 }
 

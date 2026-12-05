@@ -42,6 +42,7 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/dvr"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+	"github.com/rivulet-kodi/rivulet-engine/internal/play"
 	"github.com/rivulet-kodi/rivulet-engine/internal/shows"
 	"github.com/rivulet-kodi/rivulet-engine/internal/streamproxy"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
@@ -105,6 +106,7 @@ type server struct {
 	shows     *shows.Store
 	showWants atomic.Pointer[[]shows.Want] // the latest list syncShows read
 	feed      *stateFeed                   // GET /state, /state/stream (state.go)
+	play      *play.Service                // /play (play.go)
 }
 
 // New returns the HTTP handler for the streaming server.
@@ -149,6 +151,7 @@ func New(em types.EngineManager, ss types.SettingsStore, prober types.MediaProbe
 		shows:       newShows(cfg),
 	}
 	s.feed = newStateFeed(s.buildState)
+	s.play = s.newPlay()
 	s.syncShows()
 	if m, err := newDVR(cfg); err != nil {
 		s.dvrInitErr = err.Error()
@@ -781,6 +784,12 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.feed.kick()
 	case "state":
 		s.handleState(w, r)
+	case "play":
+		if firstSep < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		s.handlePlay(w, r, path[firstSep+1:])
 	case "generate_url":
 		s.sp.HandleGenerateURL(w, r)
 	case "get-https":
@@ -2423,6 +2432,9 @@ func rfc5987Encode(s string) string {
 // segment-cache janitor). Safe to call more than once.
 func (s *server) Close() error {
 	s.sp.Close()
+	if s.play != nil {
+		s.play.Close()
+	}
 	if s.dvr != nil {
 		_ = s.dvr.Close() // stops active recordings gracefully so the files stay playable
 	}

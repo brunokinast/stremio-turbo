@@ -2,6 +2,8 @@
 // kept as JSON (vectorFile.js) so the engine's port (cleanup plan Part 3)
 // replays the same tables. Names are synthetic.
 
+jest.mock('stremio/core', () => ({ useCore: () => null }));
+
 const { need, healthRatio, isHealthy } = require('../../src/smartPlay/health');
 const { decide } = require('../../src/smartPlay/pickDecision');
 const { qualitySteps } = require('../../src/smartPlay/candidates');

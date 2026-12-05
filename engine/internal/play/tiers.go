@@ -7,76 +7,30 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 // WeakSeeders: a tier is weak when its best source has fewer live seeders.
 const WeakSeeders = 10
 
-// Stream is the part of a Stremio stream object smart play reads.
-type Stream struct {
-	Name          string         `json:"name,omitempty"`
-	Title         string         `json:"title,omitempty"`
-	Description   string         `json:"description,omitempty"`
-	InfoHash      *string        `json:"infoHash,omitempty"`
-	FileIdx       *int           `json:"fileIdx,omitempty"`
-	Announce      []string       `json:"announce,omitempty"`
-	BehaviorHints *BehaviorHints `json:"behaviorHints,omitempty"`
-	DeepLinks     *DeepLinks     `json:"deepLinks,omitempty"`
-	Progress      *float64       `json:"progress,omitempty"`
-}
-
-type BehaviorHints struct {
-	VideoSize *float64 `json:"videoSize,omitempty"`
-}
-
-type DeepLinks struct {
-	Player string `json:"player,omitempty"`
-}
-
-// StreamGroup is one add-on's streams.
-type StreamGroup struct {
-	Addon struct {
-		Manifest struct {
-			Name string `json:"name"`
-		} `json:"manifest"`
-	} `json:"addon"`
-	Streams []Stream `json:"streams"`
-}
-
-// Source is one torrent file a tier offers.
-type Source struct {
-	Stream        Stream   `json:"stream"`
-	AddonName     string   `json:"addonName"`
-	InfoHash      string   `json:"infoHash"`
-	FileIdx       *int     `json:"fileIdx"`
-	Trackers      []string `json:"trackers"`
-	ListedSeeders *int     `json:"listedSeeders"` // the add-on's (often stale) figure
-	Size          *float64 `json:"size"`
-}
+// The data types live in internal/types (they are published in the state
+// feed and generated for the UI).
+type (
+	Stream        = types.Stream
+	BehaviorHints = types.BehaviorHints
+	DeepLinks     = types.DeepLinks
+	StreamGroup   = types.StreamGroup
+	Source        = types.StreamSource
+	RankedSource  = types.RankedSource
+	RankedTier    = types.RankedTier
+)
 
 // Tier is a quality label's sources (the 2nd line of stream.name).
 type Tier struct {
 	Key     string    `json:"key"`
 	Label   string    `json:"label"`
 	Sources []*Source `json:"sources"`
-}
-
-// RankedSource is a source with what the engine knows of it.
-type RankedSource struct {
-	Source
-	Seeders *int     `json:"seeders"` // live, nil while unknown
-	OnDisk  *float64 `json:"onDisk"`  // its size when all of it is on disk
-}
-
-// RankedTier is a tier ordered by live seeders.
-type RankedTier struct {
-	Key      string          `json:"key"`
-	Label    string          `json:"label"`
-	Sources  []*RankedSource `json:"sources"`
-	Best     *int            `json:"best"`
-	Weak     bool            `json:"weak"`
-	Progress *float64        `json:"progress"`
-	Disk     *RankedSource   `json:"disk"`
 }
 
 var (
@@ -199,7 +153,7 @@ func RankTiers(tiers []*Tier, live Live) []*RankedTier {
 	for _, t := range tiers {
 		rt := &RankedTier{Key: t.Key, Label: t.Label}
 		for _, s := range t.Sources {
-			rs := &RankedSource{Source: *s}
+			rs := &RankedSource{StreamSource: *s}
 			if n, ok := live[s.InfoHash]; ok {
 				n := n
 				rs.Seeders = &n
@@ -309,4 +263,47 @@ func dolbyVision5Last(sources []*RankedSource, avoid bool) []*RankedSource {
 		return sources
 	}
 	return append(rest, dv5...)
+}
+
+// WithDisk marks each source whose file is all on disk (complete records)
+// and each tier's largest such source. A source without a file index
+// matches the record named for this episode.
+func WithDisk(tiers []*RankedTier, records []types.Download, videoID string) []*RankedTier {
+	var complete []types.Download
+	for _, d := range records {
+		if d.Phase == types.DownloadPhaseComplete {
+			complete = append(complete, d)
+		}
+	}
+	if len(complete) == 0 {
+		return tiers
+	}
+	sizeOnDisk := func(s *RankedSource) *float64 {
+		for _, d := range complete {
+			if d.InfoHash != s.InfoHash {
+				continue
+			}
+			if (s.FileIdx != nil && d.FileIdx == *s.FileIdx) || (s.FileIdx == nil && d.Meta != nil && d.Meta.VideoID == videoID) {
+				v := float64(d.Size)
+				return &v
+			}
+		}
+		return nil
+	}
+	out := make([]*RankedTier, len(tiers))
+	for i, t := range tiers {
+		nt := *t
+		nt.Sources = make([]*RankedSource, len(t.Sources))
+		nt.Disk = nil
+		for j, s := range t.Sources {
+			ns := *s
+			ns.OnDisk = sizeOnDisk(s)
+			nt.Sources[j] = &ns
+			if ns.OnDisk != nil && (nt.Disk == nil || *ns.OnDisk > *nt.Disk.OnDisk) {
+				nt.Disk = &ns
+			}
+		}
+		out[i] = &nt
+	}
+	return out
 }

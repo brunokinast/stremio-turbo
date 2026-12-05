@@ -11219,7 +11219,7 @@
       "get": {
         "operationId": "getState",
         "summary": "The engine's state document",
-        "description": "Downloads (records and unkept files, keyed infoHash:fileIdx or u:infoHash:path), the disk and incoming peers, at a revision. Types: ui/src/engine/generated.ts (from internal/types/state.go).",
+        "description": "Downloads (records and unkept files, keyed infoHash:fileIdx or u:infoHash:path), the disk, incoming peers and smart-play sessions, at a revision. Types: ui/src/engine/generated.ts (from internal/types/state.go).",
         "tags": [
           "Downloads"
         ],
@@ -11281,6 +11281,89 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/play/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The session id the client chose ([A-Za-z0-9_-], up to 64).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "putPlaySession",
+        "summary": "Create or update a smart-play session",
+        "description": "An episode page's streams (core's groups), start point, runtime and likely quality (types.PlayRequest, internal/types/play.go). The engine ranks the sources by live seeders, marks copies on disk and races the likely quality in the background. Sessions are published in the state feed under playback.",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.PlayRequest"
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Invalid body or id"
+          }
+        }
+      },
+      "post": {
+        "operationId": "commandPlaySession",
+        "summary": "A user's action on a session",
+        "description": "types.PlayCommand: play a quality, play the race's leader now, cancel, or report that the player opened the result.",
+        "tags": [
+          "Downloads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "types.PlayCommand"
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "404": {
+            "description": "No such session (code no_session)"
+          },
+          "409": {
+            "description": "Not possible now (quality not offered, no leader yet)"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endPlaySession",
+        "summary": "End a session (the page is gone)",
+        "description": "Cancels its races and deletes its tests; a handed-off session stays until its player opens the file.",
+        "tags": [
+          "Downloads"
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
           }
         }
       }

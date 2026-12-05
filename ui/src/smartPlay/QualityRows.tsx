@@ -9,7 +9,7 @@ import ProgressBar from 'stremio/components/ProgressBar';
 import StreamCard from 'stremio/routes/Details/Streams/Stream';
 import { LISTED_SEEDERS, WEAK_SEEDERS } from './groupByQuality';
 import type { RankedSource, RankedTier } from './groupByQuality';
-import type { Candidate } from './picker';
+import type { CandidateView as Candidate } from 'stremio/engine';
 import type { Picking } from './useSmartPlay';
 import type { EpisodeDownloadState } from './useEpisodeDownload';
 import styles from './QualityRows.less';
@@ -179,8 +179,8 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
     };
 
     if (picking !== null) {
-        const progress = picking.progress;
-        const steps = progress?.steps ?? [];
+        const race = picking.race;
+        const steps = race.steps;
         const passed = steps.filter(({ result }) => result === 'too-slow');
         const current = steps.filter(({ result }) => result !== 'too-slow');
         return (
@@ -191,16 +191,16 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                     {
                         passed.length > 0 ?
                             <div className={styles['passed']}>
-                                {passed.map(({ step, best }) => `${step.label} · ${t('SMART_PLAY_STEP_TOO_SLOW', { ratio: timesX(best) })}`).join('  →  ')}
+                                {passed.map(({ label, best }) => `${label} · ${t('SMART_PLAY_STEP_TOO_SLOW', { ratio: timesX(best) })}`).join('  →  ')}
                             </div>
                             :
                             null
                     }
                     {
-                        current.map(({ step, result, best }, index) => (
-                            <div key={step.key + index} className={classNames(styles['step'], styles[result])}>
+                        current.map(({ key, label, result, best }, index) => (
+                            <div key={key + index} className={classNames(styles['step'], styles[result])}>
                                 <div className={styles['step-head']}>
-                                    <span className={styles['step-label']}>{step.label}</span>
+                                    <span className={styles['step-label']}>{label}</span>
                                     <span className={styles['step-result']}>
                                         {
                                             result === 'testing' ? t('SMART_PLAY_STEP_TESTING') : t('SMART_PLAY_STEP_HEALTHY', { ratio: timesX(best) })
@@ -208,15 +208,15 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                                     </span>
                                 </div>
                                 {
-                                    result === 'testing' && progress !== null ?
+                                    result === 'testing' ?
                                         <div className={styles['racers']}>
                                             {
-                                                progress.candidates.map((candidate) => {
+                                                race.candidates.map((candidate) => {
                                                     const status = candidateStatus(candidate);
                                                     return (
-                                                        <div key={`${candidate.source.infoHash}:${candidate.source.fileIdx}`} className={classNames(styles['racer'], { [styles['leader']]: progress.leader === candidate })} title={status.full}>
-                                                            <span className={styles['racer-size']}>{candidate.source.size !== null ? `${gb(candidate.source.size)} GB` : UNKNOWN}</span>
-                                                            <span className={styles['racer-seeders']}>{candidate.need === 0 ? null : renderSeeders(candidate.source.seeders)}</span>
+                                                        <div key={candidate.id} className={classNames(styles['racer'], { [styles['leader']]: race.leader === candidate.id })} title={status.full}>
+                                                            <span className={styles['racer-size']}>{candidate.size !== null ? `${gb(candidate.size)} GB` : UNKNOWN}</span>
+                                                            <span className={styles['racer-seeders']}>{candidate.need === 0 ? null : renderSeeders(candidate.seeders)}</span>
                                                             {renderRaceBar(candidate)}
                                                             <span className={classNames(styles['racer-status'], { [styles['pending']]: candidate.ratio === null && candidate.need !== 0 })}>{status.short}</span>
                                                         </div>
@@ -233,7 +233,7 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                 </div>
                 <div className={styles['racing-buttons']}>
                     {
-                        progress?.leader ?
+                        race.leader !== undefined ?
                             <Button className={styles['racing-lead']} onClick={onPlayLeader}>{t('SMART_PLAY_PLAY_LEADER')}</Button>
                             :
                             null

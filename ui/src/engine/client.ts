@@ -5,7 +5,7 @@
 // first. Failures reject with an EngineError carrying the engine's code.
 
 import { getSnapshot } from './store';
-import type { Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
+import type { PlayCommand, PlayRequest, Download, DownloadMeta, DownloadPatch, DownloadRequest } from './generated';
 
 class EngineError extends Error {
     code: string;
@@ -59,4 +59,16 @@ const removeDownload = async (infoHash: string, fileIdx: number, path?: string, 
     await engineFetch(target, { method: 'DELETE' }, baseUrl ?? undefined).catch(() => undefined);
 };
 
-export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload };
+// Smart play's sessions (the engine's play service): a page's input, a
+// user's action, and the page leaving.
+const putPlay = async (id: string, request: PlayRequest): Promise<void> => {
+    await engineFetch(`play/${id}`, json('PUT', request));
+};
+const playCommand = async (id: string, command: PlayCommand): Promise<void> => {
+    await engineFetch(`play/${id}`, json('POST', command));
+};
+const endPlay = async (id: string): Promise<void> => {
+    await engineFetch(`play/${id}`, { method: 'DELETE' }).catch(() => undefined);
+};
+
+export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay };

@@ -94,7 +94,7 @@ const (
 
 func src(ih string, size float64, onDisk *float64) *RankedSource {
 	idx, seeders := 0, 20
-	return &RankedSource{Source: Source{InfoHash: ih, FileIdx: &idx, Size: &size, Trackers: []string{"udp://t"}}, Seeders: &seeders, OnDisk: onDisk}
+	return &RankedSource{StreamSource: Source{InfoHash: ih, FileIdx: &idx, Size: &size, Trackers: []string{"udp://t"}}, Seeders: &seeders, OnDisk: onDisk}
 }
 
 type raceScenario struct {
