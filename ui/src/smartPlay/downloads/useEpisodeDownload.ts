@@ -11,7 +11,7 @@ import { newId, startJob, useJobs } from 'stremio/engine';
 import type { DownloadJob } from 'stremio/engine';
 import { useDownloads } from './downloads';
 import type { Download } from './downloads';
-import type { RankedSource } from './tiers';
+import type { RankedSource } from '../tiers';
 
 type Options = {
     // The page's smart play session.

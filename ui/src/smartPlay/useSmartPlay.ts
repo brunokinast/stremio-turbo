@@ -19,10 +19,9 @@ import { usePlatform } from 'stremio/common/Platform';
 import { holdNextStart } from 'stremio/player/target';
 import useToast from 'stremio/common/Toast/useToast';
 import type { StreamGroup } from 'stremio/routes/Details/Streams/useStreamsByAddon';
-import { offersQuality } from './tiers';
 import type { RankedSource, RankedTier } from './tiers';
-import { getLastQuality, getQuality, qualityLabel, setQuality } from './qualityMemory';
-import { getSmartPlayState, setState, useSmartPlayState } from './session';
+import { getLastQuality, getQuality, qualityLabel, setQuality } from './settings/qualityMemory';
+import { getSmartPlayState, setState, useSmartPlayState } from './autoplay/session';
 import { gb, parseRuntime, times } from './format';
 
 type Options = {
@@ -255,22 +254,5 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
     return { session: id, tiers, settled, picking, remembered, play, playLeader, cancel };
 };
 
-// Asks the streams list of a video to autoplay its remembered quality.
-const requestAutoplay = (metaId: string, videoId: string): boolean => {
-    if (getQuality(metaId) === null) {
-        return false;
-    }
-    setState({ autoplay: { metaId, videoId } });
-    return true;
-};
-
-const hasRememberedQuality = (metaId: string) => getQuality(metaId) !== null;
-
-const offersRememberedQuality = (metaId: string, videoId: string, streams: MetaDetails['streams']) => {
-    const quality = getQuality(metaId);
-    return quality !== null && offersQuality(streams, videoId, quality);
-};
-
 export type { Picking };
-export { requestAutoplay, hasRememberedQuality, offersRememberedQuality };
 export default useSmartPlay;

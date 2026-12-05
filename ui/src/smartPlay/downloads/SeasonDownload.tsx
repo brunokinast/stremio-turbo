@@ -15,11 +15,11 @@ import Button from 'stremio/components/Button';
 import ModalDialog from 'stremio/components/ModalDialog';
 import { endSeason, newId, putSeason, startJob, useJobs, useSeasonView } from 'stremio/engine';
 import type { DownloadJob, SeasonRequest, SeasonRow } from 'stremio/engine';
-import { WEAK_SEEDERS } from './tiers';
+import { WEAK_SEEDERS } from '../tiers';
 import { isComplete, useDownloads } from './downloads';
-import { getQuality } from './qualityMemory';
+import { getQuality } from '../settings/qualityMemory';
 import styles from './SeasonDownload.less';
-import { gb, stepDowns } from './format';
+import { gb, stepDowns } from '../format';
 
 // Free space kept spare after a download.
 const SPARE = 10e9;

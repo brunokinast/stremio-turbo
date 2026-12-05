@@ -1,10 +1,12 @@
 // The Downloads screen's grouping: by show (client-named and parsed records
 // merge by name), unknown files last, temporary tests only while they move.
 
-jest.mock('../../src/smartPlay/downloads', () => ({
-    isLive: (d) => d.state === 'downloading' || d.state === 'queued' || d.streaming === true,
+jest.mock('stremio/smartPlay', () => {
+    const release = jest.requireActual('../../src/smartPlay/parseRelease');
+    return { parseRelease: release.default, resolutionRank: release.resolutionRank };
+});
+jest.mock('stremio/smartPlay/downloads', () => ({
     isComplete: (d) => d.state === 'complete',
-    isStopped: (d) => d.state === 'paused' || d.state === 'idle',
 }));
 
 const { groupDownloads } = require('../../src/routes/Downloads/groups');

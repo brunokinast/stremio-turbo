@@ -7,7 +7,7 @@ const { createPath, useLocation, useNavigate } = require('react-router');
 const { useCore } = require('stremio/core');
 const { Routes, useGoBack } = require('stremio-router');
 const { Chromecast, ServicesProvider, GamepadProvider } = require('stremio/services');
-const { PortCheck, DiskCheck, ManualDownloadToasts, RequiredAddons } = require('stremio/smartPlay');
+const { SmartPlayServices } = require('stremio/smartPlay/notices');
 const { EngineConnector } = require('stremio/engine');
 const { FullscreenProvider, ToastProvider, TooltipProvider, ShortcutsProvider, DiscordProvider, CONSTANTS, useBinaryState, useProfile, withCoreSuspender, usePlatform } = require('stremio/common');
 const ServicesToaster = require('./ServicesToaster');
@@ -182,10 +182,7 @@ const App = () => {
                                     }
                                     <ServicesToaster />
                                     <EngineConnector />
-                                    <PortCheck />
-                                    <DiskCheck />
-                                    <ManualDownloadToasts />
-                                    <RequiredAddons />
+                                    <SmartPlayServices />
                                     <SearchParamsHandler />
                                     <DeepLinkHandler />
                                     <ShellOpenHandler />

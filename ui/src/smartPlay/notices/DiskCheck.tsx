@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import useToast from 'stremio/common/Toast/useToast';
 import { useDisk } from 'stremio/engine';
-import { gb } from './format';
+import { gb } from '../format';
 
 // The old "data found" notice's memory (that data is now listed as stopped
 // files): removed once.

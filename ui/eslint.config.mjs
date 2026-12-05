@@ -102,5 +102,19 @@ export default [
         rules: {
             'react/display-name': 'off',
         }
-    }
+    },
+    // Smart play (fork code) is used through its public indexes: stremio/smartPlay or one
+    // folder's index, never a file inside (require() calls aren't covered by this rule).
+    {
+        files: ['src/**/*.{js,ts,tsx}'],
+        ignores: ['src/smartPlay/**'],
+        rules: {
+            'no-restricted-imports': ['error', {
+                patterns: [{
+                    group: ['stremio/smartPlay/*', '!stremio/smartPlay/autoplay', '!stremio/smartPlay/downloads', '!stremio/smartPlay/offline', '!stremio/smartPlay/notices', '!stremio/smartPlay/settings'],
+                    message: 'import smart play from stremio/smartPlay or a folder index (autoplay, downloads, offline, notices, settings)',
+                }],
+            }],
+        },
+    },
 ];

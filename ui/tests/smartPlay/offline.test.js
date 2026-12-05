@@ -4,9 +4,9 @@
 jest.mock('stremio/core', () => ({ useCore: () => ({}) }));
 jest.mock('react-router', () => ({ useNavigate: () => () => undefined }));
 
-const { requiredAddons, missingAddons, backUpAddons, BACKUP_KEY } = require('../../src/smartPlay/turboAddons');
-const { setImageServer, savedImageUrl } = require('../../src/smartPlay/savedImages');
-const { canWatch, watchPath } = require('../../src/smartPlay/watchDownload');
+const { requiredAddons, missingAddons, backUpAddons, BACKUP_KEY } = require('../../src/smartPlay/notices/turboAddons');
+const { setImageServer, savedImageUrl } = require('../../src/smartPlay/offline/savedImages');
+const { canWatch, watchPath } = require('../../src/smartPlay/downloads/watchDownload');
 
 const SERVER = 'http://127.0.0.1:11470/';
 const TURBO = 'http://127.0.0.1:11470/turbo-addon/manifest.json';

@@ -5,8 +5,8 @@
 // in season and episode order; files that match no show in an Unknown group,
 // last.
 
-import parseRelease, { resolutionRank } from 'stremio/smartPlay/parseRelease';
-import type { Quality } from 'stremio/smartPlay/parseRelease';
+import { parseRelease, resolutionRank } from 'stremio/smartPlay';
+import type { Quality } from 'stremio/smartPlay';
 import { isComplete } from 'stremio/smartPlay/downloads';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { getEpisodeLabel } from 'stremio/routes/Details/format';

@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import useToast from 'stremio/common/Toast/useToast';
 import { useJobs } from 'stremio/engine';
-import { episodeRuns, gb } from './format';
+import { episodeRuns, gb } from '../format';
 
 const ManualDownloadToasts = () => {
     const { t } = useTranslation();

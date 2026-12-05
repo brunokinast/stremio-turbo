@@ -11,7 +11,7 @@ import { LISTED_SEEDERS, WEAK_SEEDERS } from './tiers';
 import type { RankedSource, RankedTier } from './tiers';
 import type { CandidateView as Candidate } from 'stremio/engine';
 import type { Picking } from './useSmartPlay';
-import type { EpisodeDownloadState } from './useEpisodeDownload';
+import type { EpisodeDownloadState } from './downloads/useEpisodeDownload';
 import styles from './QualityRows.less';
 import { gb, times, UNKNOWN } from './format';
 

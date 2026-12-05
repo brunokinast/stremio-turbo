@@ -8,7 +8,7 @@ import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Checkbox } from 'stremio/components';
 import type { Download } from 'stremio/smartPlay/downloads';
-import { size as gb } from 'stremio/smartPlay/format';
+import { size as gb } from 'stremio/smartPlay';
 import { isBetter } from './groups';
 import type { Group, Item } from './groups';
 import { isMoving, Own, pressable } from './shared';

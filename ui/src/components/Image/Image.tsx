@@ -1,7 +1,7 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { savedImageUrl } from 'stremio/smartPlay/savedImages';
+import { savedImageUrl } from 'stremio/smartPlay/offline';
 
 type Props = React.ImgHTMLAttributes<HTMLImageElement> & {
     className?: string,

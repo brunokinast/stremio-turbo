@@ -14,8 +14,8 @@ import { endPlay, putPlayer, useEngineUrl, usePlaySession } from 'stremio/engine
 import type { PlayerFacts } from 'stremio/engine';
 import { getEpisodeLabel } from 'stremio/routes/Details/format';
 import { useNotify } from './notify';
-import { isAheadEnabled } from './next';
-import { startQuality } from './qualityMemory';
+import { isAheadEnabled } from './settings/next';
+import { startQuality } from './settings/qualityMemory';
 import { trackFor } from './tracks';
 import debugTrace from './debugTrace';
 import { canReplace, replaceFile } from 'stremio/player/target';

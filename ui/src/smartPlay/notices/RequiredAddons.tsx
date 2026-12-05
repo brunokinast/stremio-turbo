@@ -10,7 +10,7 @@ import useProfile from 'stremio/common/useProfile';
 import { useEngineUrl } from 'stremio/engine';
 import useToast from 'stremio/common/Toast/useToast';
 import { backUpAddons, missingAddons } from './turboAddons';
-import { setImageServer } from './savedImages';
+import { setImageServer } from '../offline/savedImages';
 
 // Tried once per session each: a failed fetch (engine still starting) is
 // retried at the next start.

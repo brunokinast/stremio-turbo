@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Checkbox, Image } from 'stremio/components';
-import { size as gb } from 'stremio/smartPlay/format';
+import { size as gb } from 'stremio/smartPlay';
 import type { Group, Item } from './groups';
 import { Own, pressable } from './shared';
 import styles from './Downloads.less';

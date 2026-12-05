@@ -13,8 +13,8 @@ import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremio/components';
 import { useDownloads } from 'stremio/smartPlay/downloads';
-import { canWatch, useWatchDownload } from 'stremio/smartPlay/watchDownload';
-import useOnline from 'stremio/smartPlay/useOnline';
+import { canWatch, useWatchDownload } from 'stremio/smartPlay/downloads';
+import { useOnline } from 'stremio/smartPlay/offline';
 import { usePlatform } from 'stremio/common/Platform';
 import { newId, startJob, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
@@ -25,7 +25,7 @@ import { isMoving } from './shared';
 import useShowInfo from './useShowInfo';
 import type { Filter, Group, Item, Sort } from './groups';
 import styles from './Downloads.less';
-import { size as gb } from 'stremio/smartPlay/format';
+import { size as gb } from 'stremio/smartPlay';
 
 // Shows and seasons the user collapsed, kept while the app runs.
 const collapsedMemory = new Set<string>();

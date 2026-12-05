@@ -10,7 +10,7 @@ const { default: getMetaDetailsHref } = require('stremio/common/getMetaDetailsHr
 const MetaItem = require('stremio/components/MetaItem');
 const { t } = require('i18next');
 const routesRegexp = require('stremio/common/routesRegexp');
-const { requestAutoplay } = require('stremio/smartPlay/useSmartPlay');
+const { requestAutoplay } = require('stremio/smartPlay/autoplay');
 
 const LibItem = ({ _id, removable, notifications, watched, detailsVideosFirst, ...props }) => {
     const navigate = useNavigate();
