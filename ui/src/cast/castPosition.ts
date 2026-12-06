@@ -3,6 +3,8 @@
 // Where the TV is while casting. DLNA reports H:MM:SS; the local player and
 // core's library count milliseconds.
 
+import { castRequest } from './castHelp';
+
 type CastStatus = { state?: string, relTime?: string, trackDuration?: string, format?: string };
 
 // "01:02:03" or "1:02:03.500" → ms; null when it isn't a UPnP time.
@@ -26,12 +28,8 @@ const fetchCastStatus = async (baseUrl: string, device: string): Promise<CastSta
 };
 
 // Asks the engine for the next format down for the TV ("Try another way").
-const retryCast = async (baseUrl: string, device: string): Promise<{ format?: string }> => {
-    const response = await fetch(new URL(`cast/retry?device=${encodeURIComponent(device)}`, baseUrl), { method: 'POST' });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.error ?? `cast/retry: ${response.status}`);
-    return body;
-};
+const retryCast = (baseUrl: string, device: string) =>
+    castRequest<{ format?: string }>(baseUrl, `cast/retry?device=${encodeURIComponent(device)}`, { method: 'POST' });
 
 export { upnpTimeToMs, castPositionMs, fetchCastStatus, retryCast };
 export type { CastStatus };

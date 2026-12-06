@@ -30,6 +30,11 @@ func TestVariantArgs(t *testing.T) {
 	if a = strings.Join(v.FFmpegArgs("x", 0, "libx264", ""), " "); !strings.Contains(a, "-vf scale=-2:'min(1080,ih)',format=yuv420p ") || strings.Contains(a, "bt709") {
 		t.Fatal("SDR source:", a)
 	}
+	r := httptest.NewRequest(http.MethodGet, "/x?t=2400", nil)
+	r.Header.Set("TimeSeekRange.dlna.org", "npt=300-")
+	if s := variantStart(r); s != 2700 {
+		t.Fatal("a TV seek inside a copy that starts at 40:00:", s)
+	}
 	if s, ok := parseNPT("0:01:30.5"); !ok || s != 90.5 {
 		t.Fatal(s, ok)
 	}

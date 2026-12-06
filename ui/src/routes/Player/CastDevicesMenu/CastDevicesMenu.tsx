@@ -16,11 +16,13 @@ type Props = {
     devices: CastDevice[],
     loading: boolean,
     onDeviceSelected: (deviceId: string) => void,
+    // Turbo: shown instead of the TV list (this stream can't go to a TV; mirroring still can).
+    message?: string | null,
     // Turbo: the sheet's own rows (cast/CastSheetExtras) below the TVs.
     children?: React.ReactNode,
 };
 
-const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, devices, loading, onDeviceSelected, children }, ref) => {
+const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, devices, loading, onDeviceSelected, message, children }, ref) => {
     const { t } = useTranslation();
 
     const onMouseDown = React.useCallback((event: MouseEvent) => {
@@ -45,7 +47,7 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
                     :
                     <div className={styles['message']}>
                         {
-                            loading ?
+                            message ? message : loading ?
                                 t('CAST_SEARCHING')
                                 :
                                 t('PLAYER_NO_CAST_DEVICES_FOUND')

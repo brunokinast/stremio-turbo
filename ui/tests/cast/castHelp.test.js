@@ -14,3 +14,12 @@ describe('castHelp', () => {
         expect(probeFindings({ host: 'x', services: {}, dlna: null })).toEqual([]);
     });
 });
+
+describe('castErrorKey', () => {
+    const { castErrorKey, CastError } = require('../../src/cast/castHelp');
+    it('shows the engine code as the sheet\'s own text, anything else as a generic failure', () => {
+        expect(castErrorKey(new CastError('ladder_end', 'no other format left'))).toBe('CAST_ERROR_LADDER_END');
+        expect(castErrorKey(new CastError('something_new', 'x'))).toBe('CAST_ERROR_FAILED');
+        expect(castErrorKey(new TypeError('Failed to fetch'))).toBe('CAST_ERROR_FAILED');
+    });
+});

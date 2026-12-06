@@ -29,38 +29,47 @@ const probeFindings = (probe: CastProbe): string[] => {
     return found;
 };
 
-const getJson = async <T>(baseUrl: string, path: string): Promise<T> => {
-    const response = await fetch(new URL(path, baseUrl));
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.error ?? `${path}: ${response.status}`);
+// The engine's casting errors carry a code; the sheet shows each one's own text.
+const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host'];
+
+class CastError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
+// The i18n key for a failed cast request: the engine's code, or a generic one.
+const castErrorKey = (e: unknown): string => {
+    const code = e instanceof CastError && CAST_ERROR_CODES.includes(e.code) ? e.code : 'failed';
+    return `CAST_ERROR_${code.toUpperCase()}`;
+};
+
+const castRequest = async <T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> => {
+    const response = await fetch(new URL(path, baseUrl), init);
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new CastError(body?.code ?? 'failed', body?.error ?? `${path}: ${response.status}`);
     return body as T;
 };
 
+const getJson = <T>(baseUrl: string, path: string) => castRequest<T>(baseUrl, path);
+
 // Opens the TV-browser page; its address is what to type on the TV.
-const openBrowserPage = async (baseUrl: string): Promise<{ url: string, deviceId: string }> => {
-    const response = await fetch(new URL('cast/browser', baseUrl), { method: 'POST' });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.error ?? `cast/browser: ${response.status}`);
-    return body;
-};
+const openBrowserPage = (baseUrl: string) => castRequest<{ url: string, deviceId: string }>(baseUrl, 'cast/browser', { method: 'POST' });
 
 type MediaItem = { source: string, title: string, subtitlesSrc: string | null, subtitlesDelay: number };
 
 // Lists the item on the engine's DLNA media server ("Stremio Turbo").
-const startMediaServer = async (baseUrl: string, item: MediaItem): Promise<{ name: string, items: string[] }> => {
-    const response = await fetch(new URL('cast/mediaserver', baseUrl), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...item, time: 0 }),
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body?.error ?? `cast/mediaserver: ${response.status}`);
-    return body;
-};
+const startMediaServer = (baseUrl: string, item: MediaItem) => castRequest<{ name: string, items: string[] }>(baseUrl, 'cast/mediaserver', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...item, time: 0 }),
+});
 
 const checkNetwork = (baseUrl: string) => getJson<CastNetwork>(baseUrl, 'cast/network');
 const probeHost = (baseUrl: string, host: string) => getJson<CastProbe>(baseUrl, `cast/probe?host=${encodeURIComponent(host.trim())}`);
 
-export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer };
+export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer, castRequest, castErrorKey, CastError };
 export type { MediaItem };
 export type { CastNetwork, CastProbe, Verdict };

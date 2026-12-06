@@ -224,7 +224,7 @@ const Player = () => {
         toast.show({ type: 'info', title: t('CAST_CONVERTED_TITLE'), message: t(`CAST_FORMAT_${format.toUpperCase().replace(/-/g, '_')}`), timeout: 6000 });
     }, [toast, t]);
     const castingDevice = streamingServer.casting?.status.type === 'Playing' ? streamingServer.casting.device : null;
-    useCastPosition(streamingServer.baseUrl, castingDevice, video.setTime, onCastFormat);
+    const castLadder = useCastPosition(streamingServer.baseUrl, castingDevice, video.setTime, onCastFormat);
     const onCastDeviceSelected = (deviceId) => {
         castToDevice(deviceId);
         closeCastDevicesMenu();
@@ -1210,11 +1210,12 @@ const Player = () => {
             <Transition when={castDevicesMenuOpen} name={'fade'}>
                 <CastDevicesMenu
                     className={classnames(styles['layer'], styles['menu-layer'])}
-                    devices={castDevices}
-                    loading={castDevicesLoading}
+                    devices={castStreamingUrl !== null ? castDevices : []}
+                    loading={castStreamingUrl !== null && castDevicesLoading}
+                    message={castStreamingUrl !== null ? null : t('CAST_NO_STREAM')}
                     onDeviceSelected={onCastDeviceSelected}
                 >
-                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} castingDevice={castingDevice} mediaItem={castStreamingUrl !== null ? { source: castStreamingUrl, title: player.title ?? '', ...castSubtitles } : null} />
+                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} castingDevice={castLadder ? castingDevice : null} mediaItem={castStreamingUrl !== null ? { source: castStreamingUrl, title: player.title ?? '', ...castSubtitles } : null} />
                 </CastDevicesMenu>
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>

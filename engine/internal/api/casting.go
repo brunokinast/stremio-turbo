@@ -226,11 +226,8 @@ func newCasting(inner http.Handler, cfg types.Config) *casting {
 // pass through). A Samsung subtitle sidecar in ?subtitles= is published too.
 func (c *casting) publish(deviceID, raw string) (string, error) {
 	c.mu.Lock()
-	tok, ok := c.tokens[deviceID]
-	if !ok {
-		tok = c.gateway.NewToken()
-		c.tokens[deviceID] = tok
-	}
+	tok := c.gateway.Renew(c.tokens[deviceID])
+	c.tokens[deviceID] = tok
 	c.mu.Unlock()
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -542,8 +539,7 @@ type castLoad struct {
 	subtitlesDelay int       // ms
 	start          float64   // s, where it started: the position while the TV still loads
 	at             time.Time // when it was loaded
-	rung           int       // the format ladder rung to start from ("Try another way")
-	format         string    // the format it plays: "original" or a cast.Variant
+	format         string    // the format it plays, or starts the ladder from: "original" or a cast.Variant
 	offset         float64   // s: a variant starts the stream here, so the TV's time is relative to it
 }
 
@@ -581,14 +577,13 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 	if s.canVariant(load.source) {
 		formats = ladder(s.cast.sinkList(dev), didlMime(mediaURI), s.cast.gateway.VariantNames())
 	}
-	rung := min(max(load.rung, 0), len(formats)-1)
+	// By name: the list grows when the H.264 check finishes after start.
+	from := max(slices.Index(formats, load.format), 0)
 	var lastErr error
-	for ; rung < len(formats); rung++ {
-		l := load
-		l.rung = rung
-		resp, status, err := s.dlnaLoadFormat(client, dev, l, startSecs, formats[rung], mediaURI, subsURI)
+	for rung := from; rung < len(formats); rung++ {
+		resp, status, err := s.dlnaLoadFormat(client, dev, load, startSecs, formats[rung], mediaURI, subsURI)
 		if err == nil {
-			if rung > load.rung {
+			if rung > from {
 				resp["stepped"] = true // the TV refused the better formats: the UI says so
 			}
 			resp["formats"] = formats

@@ -4,9 +4,10 @@
 // position: every 2 s it reads the TV, and every 30 s (and when the cast
 // ends) it moves the paused player there, so core's resume point follows the
 // TV and stopping resumes where the TV was. When the TV plays a converted
-// copy (the format ladder), onFormat says which, once per change.
+// copy (the format ladder), onFormat says which, once per change. Returns
+// whether this TV has a format ladder (DLNA: its status says the format).
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { castPositionMs, fetchCastStatus } from './castPosition';
 
 const POLL_MS = 2000;
@@ -18,8 +19,10 @@ const useCastPosition = (baseUrl: string | null, device: string | null, setTime:
     setTimeRef.current = setTime;
     const onFormatRef = useRef(onFormat);
     onFormatRef.current = onFormat;
+    const [ladder, setLadder] = useState(false);
 
     useEffect(() => {
+        setLadder(false);
         if (!baseUrl || !device) return;
         last.current = null;
         let synced = 0;
@@ -32,6 +35,7 @@ const useCastPosition = (baseUrl: string | null, device: string | null, setTime:
             try {
                 const status = await fetchCastStatus(baseUrl, device);
                 if (!active) return;
+                setLadder(status.format !== undefined);
                 if (status.format && status.format !== format) {
                     format = status.format;
                     if (format !== 'original') onFormatRef.current?.(format);
@@ -55,6 +59,7 @@ const useCastPosition = (baseUrl: string | null, device: string | null, setTime:
             sync();
         };
     }, [baseUrl, device]);
+    return ladder;
 };
 
 export default useCastPosition;

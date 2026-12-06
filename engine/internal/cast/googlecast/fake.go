@@ -105,7 +105,15 @@ func (f *Fake) serve(c net.Conn) {
 				"applications": []any{map[string]any{"appId": DefaultMediaReceiver, "transportId": "web-5", "sessionId": "s1"}},
 			}})
 		case m.namespace == nsMedia && m.destination == "web-5":
-			write("web-5", m.source, nsMedia, f.answer(p, id))
+			answer := f.answer(p, id)
+			if p["type"] == "LOAD" && answer["type"] == "MEDIA_STATUS" {
+				// Real receivers answer a LOAD more than once (BUFFERING, then PLAYING).
+				for range 2 {
+					write("web-5", m.source, nsMedia, map[string]any{"type": "MEDIA_STATUS", "requestId": id, "status": []any{
+						map[string]any{"mediaSessionId": 7.0, "playerState": "BUFFERING", "currentTime": 0.0}}})
+				}
+			}
+			write("web-5", m.source, nsMedia, answer)
 		}
 	}
 }

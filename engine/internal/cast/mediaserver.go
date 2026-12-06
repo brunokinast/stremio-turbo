@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
@@ -73,9 +74,7 @@ func (g *Gateway) MediaServer() *MediaServer {
 func (m *MediaServer) Token() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.token == "" {
-		m.token = m.g.NewToken()
-	}
+	m.token = m.g.Renew(m.token)
 	return m.token
 }
 
@@ -284,9 +283,8 @@ func (m *MediaServer) control(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	body := make([]byte, 16<<10)
-	n, _ := r.Body.Read(body)
-	req := string(body[:n])
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+	req := string(body)
 	act := soapActionRe.FindStringSubmatch(strings.TrimSpace(r.Header.Get("SOAPACTION")))
 	if act == nil {
 		soapFault(w, 401, "Invalid Action")

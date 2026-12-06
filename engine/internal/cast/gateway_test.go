@@ -124,10 +124,23 @@ func TestTokensExpireAndTheListenerCloses(t *testing.T) {
 	if _, err := g.Publish("http://127.0.0.1:11470/"+ih+"/0", tok); err != nil {
 		t.Fatal(err)
 	}
+	if g.Renew(tok) != tok {
+		t.Fatal("a live token is kept")
+	}
 	now = now.Add(TokenTTL + time.Minute)
 	if g.use(tok) {
 		t.Fatal("expired token still works")
 	}
+	if fresh := g.Renew(tok); fresh == tok || !g.use(fresh) {
+		t.Fatal("an expired token is replaced by a working one")
+	}
+	g.mu.Lock()
+	for k := range g.tokens {
+		if k != tok {
+			delete(g.tokens, k)
+		}
+	}
+	g.mu.Unlock()
 	g.mu.Lock()
 	g.expireLocked()
 	if len(g.tokens) == 0 {
@@ -155,5 +168,42 @@ func TestListenerServesOverTCP(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || string(body) != "127.0.0.1:11470 /"+ih+"/2" {
 		t.Fatalf("%d %q", res.StatusCode, body)
+	}
+}
+
+func TestPickLAN(t *testing.T) {
+	cidr := func(s string) net.Addr { ip, n, _ := net.ParseCIDR(s); n.IP = ip; return n }
+	hotspot := []net.Addr{cidr("127.0.0.1/8"), cidr("100.71.4.9/30"), cidr("192.168.94.1/24")}
+	for _, c := range []struct {
+		route net.IP
+		addrs []net.Addr
+		want  string
+	}{
+		{net.ParseIP("192.168.0.20"), hotspot, "192.168.0.20"}, // on Wi-Fi: the route's address
+		{net.ParseIP("100.71.4.9"), hotspot, "192.168.94.1"},   // sharing mobile data: the hotspot's
+		{nil, hotspot, "192.168.94.1"},                         // hotspot without mobile data
+		{net.ParseIP("100.71.4.9"), nil, "100.71.4.9"},         // no private address anywhere
+		{nil, nil, "<nil>"},
+	} {
+		if got := pickLAN(c.route, c.addrs).String(); got != c.want {
+			t.Errorf("route %v: %s, want %s", c.route, got, c.want)
+		}
+	}
+}
+
+func TestListenerFollowsTheNetwork(t *testing.T) {
+	g := newTestGateway()
+	defer g.Close()
+	tok := g.NewToken()
+	ip := net.IPv4(127, 0, 0, 1)
+	g.lanIP = func() (net.IP, error) { return ip, nil }
+	first, err := g.Publish("http://127.0.0.1:11470/"+ih+"/0", tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip = net.IPv4(127, 0, 0, 2)
+	second, err := g.Publish("http://127.0.0.1:11470/"+ih+"/0", tok)
+	if err != nil || !strings.HasPrefix(second, "http://127.0.0.2:") || first == second {
+		t.Fatalf("%s then %s %v", first, second, err)
 	}
 }

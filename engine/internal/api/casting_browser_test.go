@@ -150,3 +150,11 @@ func TestLG_ViaItsBrowser(t *testing.T) {
 		t.Fatalf("browser target not loaded: %+v", st)
 	}
 }
+
+func TestLGNameNeedsAWord(t *testing.T) {
+	for name, want := range map[string]bool{"[LG] webOS TV OLED55C1": true, "LG TV": true, "webOS 6": true, "Kodi (Olga's room)": false, "Bulgarian box": false} {
+		if lgName.MatchString(name) != want {
+			t.Errorf("%q: want %v", name, want)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,12 +156,13 @@ func (s *server) handleCastRetry(w http.ResponseWriter, r *http.Request) {
 	if s.canVariant(last.source) {
 		formats = ladder(s.cast.sinkList(dev), didlMime(last.source), s.cast.gateway.VariantNames())
 	}
-	if last.rung+1 >= len(formats) {
+	at := max(slices.Index(formats, last.format), 0)
+	if at+1 >= len(formats) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no other format left for this TV", "code": "ladder_end"})
 		return
 	}
 	next := last
-	next.rung++
+	next.format = formats[at+1]
 	next.start = pos
 	resp, status := s.dlnaLoad(client, dev, next, pos)
 	writeJSON(w, status, resp)

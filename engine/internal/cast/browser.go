@@ -76,9 +76,7 @@ func (g *Gateway) Browser() *Browser {
 // Arm opens the page's address and returns it (http://<lan ip>:<port>/).
 func (b *Browser) Arm() (string, error) {
 	b.mu.Lock()
-	if b.token == "" {
-		b.token = b.g.NewToken()
-	}
+	b.token = b.g.Renew(b.token)
 	b.armedUntil = b.g.now().Add(BrowserIdle)
 	b.mu.Unlock()
 	base, err := b.g.open()

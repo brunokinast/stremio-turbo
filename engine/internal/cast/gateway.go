@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+	"github.com/wlynxg/anet"
 )
 
 // TokenTTL is how long a cast's token keeps working after its last use: a
@@ -69,20 +70,44 @@ func NewGateway(inner http.Handler, selfURL string, port int) *Gateway {
 func (g *Gateway) UseAddress(f func() (net.IP, error)) { g.lanIP = f }
 
 // LANAddress is this device's address on its local network: the source
-// address the OS picks for a route to a public IP. No packet is sent (UDP
-// "connect" only picks the route), and it works where net.Interfaces is
-// blocked (Android 11+).
+// address the OS picks for a route to a public IP (no packet is sent: UDP
+// "connect" only picks the route). When that isn't a private address (a
+// phone sharing its mobile data as a hotspot routes out through the
+// carrier), it's the device's private address on another interface: the
+// hotspot's. anet lists interfaces where net.Interfaces is blocked (Android 11+).
 func LANAddress() (net.IP, error) {
-	c, err := net.Dial("udp4", "192.0.2.1:9") // TEST-NET-1: never answered, never sent
-	if err != nil {
-		return nil, fmt.Errorf("no network route: %w", err)
+	var route net.IP
+	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil { // TEST-NET-1: never answered, never sent
+		route = c.LocalAddr().(*net.UDPAddr).IP
+		_ = c.Close()
 	}
-	defer c.Close()
-	ip := c.LocalAddr().(*net.UDPAddr).IP
-	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
-		return nil, errors.New("no LAN address")
+	var addrs []net.Addr
+	if route == nil || !route.IsPrivate() {
+		addrs, _ = anet.InterfaceAddrs()
 	}
-	return ip, nil
+	if ip := pickLAN(route, addrs); ip != nil {
+		return ip, nil
+	}
+	return nil, errors.New("no LAN address")
+}
+
+// pickLAN is LANAddress's choice: the route's address when private, else
+// the first private IPv4 among addrs, else the route's address if usable.
+func pickLAN(route net.IP, addrs []net.Addr) net.IP {
+	if route != nil && route.IsPrivate() {
+		return route
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip := n.IP.To4(); ip != nil && ip.IsPrivate() {
+				return ip
+			}
+		}
+	}
+	if route == nil || route.IsLoopback() || route.IsUnspecified() {
+		return nil
+	}
+	return route
 }
 
 // NewToken returns a fresh token, valid for TokenTTL after its last use.
@@ -94,6 +119,22 @@ func (g *Gateway) NewToken() string {
 	g.tokens[t] = g.now()
 	g.mu.Unlock()
 	return t
+}
+
+// Renew keeps token alive and returns it, or a new token when it expired
+// (TokenTTL without use) or is "": holders of a long-lived token (a TV,
+// the browser page, the media server) call it before handing it out again.
+func (g *Gateway) Renew(token string) string {
+	g.mu.Lock()
+	last, ok := g.tokens[token]
+	if ok && g.now().Sub(last) <= TokenTTL {
+		g.tokens[token] = g.now()
+		g.mu.Unlock()
+		return token
+	}
+	delete(g.tokens, token)
+	g.mu.Unlock()
+	return g.NewToken()
 }
 
 // Publish returns the URL a TV can fetch for raw, under token: an engine URL
@@ -178,10 +219,15 @@ func isInfoHash(s string) bool {
 func (g *Gateway) open() (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.ln != nil {
-		return g.base, nil
-	}
 	ip, err := g.lanIP()
+	if g.ln != nil {
+		if err != nil || ip.Equal(g.ln.Addr().(*net.TCPAddr).IP) {
+			return g.base, nil
+		}
+		// Another network (Wi-Fi changed, hotspot turned on): listen there instead.
+		logging.For("cast").Info("network changed, moving the listener", "from", g.base, "to", ip)
+		g.closeLocked()
+	}
 	if err != nil {
 		return "", err
 	}

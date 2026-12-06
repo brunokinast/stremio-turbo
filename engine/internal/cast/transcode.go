@@ -271,6 +271,18 @@ func parseNPT(s string) (float64, bool) {
 	return secs, true
 }
 
+// variantStart is where in the file ffmpeg starts: the URL's ?t= (the copy's
+// 0:00), plus the TV's own seek (TimeSeekRange npt, on the copy's timeline).
+func variantStart(r *http.Request) float64 {
+	start, _ := strconv.ParseFloat(r.URL.Query().Get("t"), 64)
+	if m := nptStart.FindStringSubmatch(r.Header.Get("TimeSeekRange.dlna.org")); m != nil {
+		if s, ok := parseNPT(m[1]); ok {
+			start += s
+		}
+	}
+	return start
+}
+
 // serveVariant streams variant name of the file at path (after the token).
 // The TV may ask for another start with DLNA's TimeSeekRange header; ffmpeg
 // restarts there.
@@ -283,11 +295,10 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 		http.NotFound(w, r)
 		return
 	}
-	start, _ := strconv.ParseFloat(r.URL.Query().Get("t"), 64)
+	start := variantStart(r)
 	h := w.Header()
 	if m := nptStart.FindStringSubmatch(r.Header.Get("TimeSeekRange.dlna.org")); m != nil {
 		if s, ok := parseNPT(m[1]); ok {
-			start = s
 			h.Set("TimeSeekRange.dlna.org", "npt="+strconv.FormatFloat(s, 'f', 3, 64)+"-")
 		}
 	}

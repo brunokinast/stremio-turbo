@@ -87,3 +87,36 @@ func TestDLNALoad_StepsDownTheLadder(t *testing.T) {
 		t.Fatalf("retry: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// The ladder is followed by format name: when the H.264 check finishes after
+// a cast stepped down (the list grows), a seek keeps the format it plays.
+func TestDLNALoad_FormatSurvivesTheLadderGrowing(t *testing.T) {
+	rec := &soapRecorder{fail: map[string]int{"SetAVTransportURI": 1}, reply: map[string]string{
+		"GetPositionInfo": "<Track>1</Track><TrackDuration>00:14:48</TrackDuration><TrackMetaData></TrackMetaData><TrackURI></TrackURI><RelTime>00:00:05</RelTime><AbsTime></AbsTime><RelCount>0</RelCount><AbsCount>0</AbsCount>",
+	}}
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	dev := CastingDevice{ID: "dev-grow", Name: "TV", Type: "dlna"}
+	seedCastingDevice(dev, client)
+	s := newCastingTestServer(t)
+	s.cast.gateway.UseFFmpeg("ffmpeg", "") // the H.264 check is still running
+	ih := "0123456789abcdef0123456789abcdef01234567"
+	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0","time":0}`)
+	s.handlePlayerControl(httptest.NewRecorder(), req, castingSeg(req))
+	w := httptest.NewRecorder()
+	s.handleCast(w, httptest.NewRequest(http.MethodPost, "/cast/retry?device="+dev.ID, nil), []string{"cast", "retry"})
+	if !strings.Contains(w.Body.String(), `"format":"mpeg2-ps"`) {
+		t.Fatalf("retry: %d %s", w.Code, w.Body.String())
+	}
+	s.cast.gateway.UseFFmpeg("ffmpeg", "libx264") // ts-h264 joins the ladder
+	req = newCastingPlayerRequest(dev.ID+"/seek", `{"time":"120"}`)
+	req.URL.Path = "/casting/" + dev.ID + "/player/seek"
+	req.URL.RawQuery = "time=120"
+	s.handlePlayerControl(httptest.NewRecorder(), req, castingSeg(req))
+	rec.mu.Lock()
+	body := rec.body["SetAVTransportURI"]
+	rec.mu.Unlock()
+	if !strings.Contains(body, "/tx/mpeg2-ps/") {
+		t.Fatalf("seek switched format: %s", body)
+	}
+}

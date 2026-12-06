@@ -224,7 +224,10 @@ func (c *Conn) read() {
 			ch := c.waiters[int64(id)]
 			c.mu.Unlock()
 			if ch != nil {
-				ch <- payload
+				select {
+				case ch <- payload:
+				default: // a second answer to the same request (BUFFERING then PLAYING): the first counts
+				}
 				continue
 			}
 		}

@@ -50,7 +50,7 @@ func (s *server) castDevices() []CastingDevice {
 
 const lgType = "lg"
 
-var lgName = regexp.MustCompile(`(?i)LG|webos`)
+var lgName = regexp.MustCompile(`(?i)\bLG\b|webos`)
 
 // handleLG runs a command on an LG TV through its browser: a load opens the
 // page there by SSAP (pairing the first time), then plays on the browser
