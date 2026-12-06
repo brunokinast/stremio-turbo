@@ -1,0 +1,49 @@
+# 50. Casting: every method, measured where it could be
+
+2026-12-06. Built in one overnight run (`docs/roadmap/casting-plans/part-1..7.md` hold each part's plan and Done section). The reports behind the choices: `research/reports/TV casting options for Turbo.md` and `research/reports/TV casting coverage at any quality.md`. No real TV was available. Kodi 21 stood in for a DLNA TV and a DLNA media-server client; headless Edge stood in for a TV browser. Google Cast and LG SSAP were tested against fakes written from the protocols.
+
+## Architecture
+- **One LAN gateway** (`engine/internal/cast/gateway.go`):
+  - A media-only listener on the Wi-Fi address (port 11471), so the API stays on 127.0.0.1.
+  - Paths carry a random per-device token. Only GET/HEAD reach a torrent's file, `/hlsv2`, subtitles and the format variants. It closes 6 h after the last use.
+  - The browser page and the media server use it too (their own tokens).
+- **Every target is a `/casting` device**, so core and the upstream cast UI drive them unchanged:
+  - `dlna`; `googlecast` (our own CASTV2 sender, Default Media Receiver);
+  - `browser` (the TV's browser page);
+  - `lg` (an LG TV via SSAP → its browser).
+  - Status uses DLNA's state names for all of them; the UI's `useCastPosition` keeps the resume point at the TV's position.
+- **Format ladder** (DLNA): original → `ts-remux` (video copied, AC-3) → `ts-h264` (1080p) → `mpeg2-ps`. Chosen from the TV's Sink list, stepped down on refusal or by "Try another way". It needs ffmpeg, which only the Windows app has.
+
+## Measurements (this PC, Kodi as the TV, Sintel from the swarm)
+| What | Result |
+|---|---|
+| DLNA discovery (SSDP) | 2 s |
+| DLNA load → playing at the resume point | ~4 s |
+| Seek while paused (play → seek → pause) | 4/4 landed |
+| Subtitles (SRT sidecar) on Kodi-as-renderer | shown as "External" |
+| HLS through the gateway: first picture / seek | ~8 s / <3 s |
+| "Can't find your TV?" probe, nothing answering | 3 s |
+| TV-browser page (Edge): opened → playing at resume point | 3 s, subtitles shown |
+| Seek → pause → play to the page | all applied, in order |
+| Ladder: ts-remux / ts-h264 first frame | immediate / ~10 s |
+| Media server: Kodi's UPnP browser lists "Stremio Turbo" | 3 s after turning it on |
+
+## Bugs found by measuring
+- Windows' own SSDP service holds UDP 1900, so a unicast SSDP probe can't reach a TV on the same PC. Fix: also try the known description URLs (`:9197/dmr`, `:52323/dmr.xml`, …).
+- Kodi refuses Seek while paused (501), and a Pause sent mid-seek toggles the wrong way. Fix: wait for PLAYING, then seek, settle 300 ms, then pause.
+- A subtitle change right after a load went to the previous item's position. Fix: use the load's own start for 10 s.
+- The browser page's single "last command" lost a seek sent just before a pause. Fix: a short command queue.
+- Desktop Edge says "maybe" to HLS and fails; the start position was lost on the fallback. Fix: applied on whichever source loads.
+- A converted copy starts its stream at the resume point, so the TV counts from 0. Fix: the status adds the offset.
+
+## Not verified (needs real hardware)
+- Google Cast on a real device (Default Media Receiver, HLS fallback, WebVTT).
+- Samsung/LG/Sony DLNA quirks and their Sink lists.
+- Real TV browsers (native HLS expected).
+- LG SSAP pairing; Roku Media Player against the media server; Wi-Fi Direct sink discovery on the S25.
+- The mirror buttons on the S25 (the system picker opened on the emulator; Win+K opened on Windows).
+
+## Gaps
+- **No ffmpeg on Android:** the ladder, the media server's copies and Google Cast's HLS route are Windows-only for now. Path: an LGPL NDK build in CI, shipped in the APK.
+- `ts-h264` doesn't tone-map HDR.
+- Kodi's UPnP client ignored the media server's SRT sidecar.

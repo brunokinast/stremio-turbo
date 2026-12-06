@@ -23,6 +23,20 @@ Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
 9. **Format ladders, and "Try another way".** DLNA: original → remux to TS with AC-3 audio → H.264 1080p/720p TS with AC-3/AAC → MPEG-2 PS, chosen from the TV's `GetProtocolInfo` Sink list; transcoded streams advertise time seek and restart ffmpeg on `TimeSeekRange`. Cast: remux → H.264 1080p + AAC (plays on every Cast device). Needs an LGPL ffmpeg build for arm64 in the APK.
 10. **Help for hidden TVs.** Manual IP entry (probe DLNA, Cast and LG ports directly), a check that says whether the network isolates devices, and the hotspot guide (the TV joins the phone's hotspot; Samsung's "Wi-Fi sharing" keeps the phone on the rental's Wi-Fi).
 
+## Status (2026-12-06, overnight build; details in `casting-plans/part-N.md`, measurements in research/findings/50)
+| # | Method | Built | Verified here | Needs a real device |
+|---|---|---|---|---|
+| 1 | mpv on the external display | yes (Part 0) | emulator overlay display | S25 + HDMI / Smart View |
+| 2 | Mirror screen button | yes | emulator settings screen; Win+K panel | S25 Smart View |
+| 3 | DLNA push | yes, on by default | Kodi: load, resume, seek (also paused), subtitles | Samsung/LG/Sony quirks |
+| 4 | Google Cast | yes (own CASTV2 sender) | fake device | any Chromecast / Google TV |
+| 5 | Wi-Fi Direct TVs in the list | yes (Android) | unit tests | S25 near a Miracast TV |
+| 6 | TV's browser | yes | headless Edge: resume, subtitles, controls | a TV browser |
+| 7 | LG via SSAP | yes | fake TV | an LG TV (one "Allow") |
+| 8 | TV's media app (DLNA server) | yes | Kodi's UPnP browser | Roku, TV media menus |
+| 9 | Format ladder + Try another way | yes (Windows; Android has no ffmpeg) | Kodi: all 4 rungs | real Sink lists |
+| 10 | Can't find your TV? | yes | probe and network check on this LAN | an isolating network |
+
 ## Later, only if measured worth it
 - On-phone video transcoding (MediaCodec decode → OpenGL scale and tone map → H.264 encode): would let methods 6 and 9 play any source. Native app code; measure fps, heat and battery for an hour on the S25 first.
 - Sony Bravia `webappruntime?url=` (authenticated control API; Google TV Bravias already have Cast).

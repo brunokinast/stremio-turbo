@@ -37,6 +37,7 @@ Where two findings disagree, the higher number wins.
 **Architecture**
 - [48](findings/48-architecture-review.md) architecture review: the engine owns the facts but the UI makes the decisions; one truth per behaviour
 - [49](findings/49-architecture-cleanup.md) architecture cleanup (finding 48's fix plan): safety net, timing baseline, spikes, then before/after
+- [50](findings/50-casting.md) casting: every method behind one LAN gateway, measured with Kodi and Edge as stand-in TVs; what still needs real hardware
 
 ## Lab
 - [`lab/bench`](lab/bench): the benchmark behind the README's numbers (Turbo, official Stremio and qBittorrent on the same torrent, fresh each run), its README runs published anonymised in [`docs/readme/bench-runs.json`](../docs/readme/bench-runs.json); and `ceiling.py`, one connection from a local libtorrent seeder with an optional delay.
