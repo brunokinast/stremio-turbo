@@ -311,7 +311,7 @@ func verifyEncoder(codec string, preInput, preEncode []string) bool {
 //   - RIVULET_HWACCEL=nvenc|qsv|vaapi|…            → explicit; listed encoder used
 //     without the verify step (user accepts responsibility)
 //   - RIVULET_HWACCEL="" or "auto" (default)       → auto; only verified encoders
-//     chosen; priority: NVENC > QSV > VideoToolbox > VAAPI > V4L2M2M > libx264
+//     chosen; priority: NVENC > QSV > VideoToolbox > VAAPI > V4L2M2M > MediaCodec > libx264
 func selectEncoder(driDevice string) hwEncoder {
 	sw := hwEncoder{codec: "libx264"} // software fallback
 
@@ -350,6 +350,11 @@ func selectEncoder(driDevice string) hwEncoder {
 			return hwEncoder{codec: "h264_v4l2m2m", isHW: true}
 		}
 		return sw
+	case "mediacodec", "android":
+		if listed("h264_mediacodec") {
+			return hwEncoder{codec: "h264_mediacodec", isHW: true}
+		}
+		return sw
 		// "" / "auto" / anything else: fall through to auto-detect.
 	}
 
@@ -383,6 +388,10 @@ func selectEncoder(driDevice string) hwEncoder {
 	// V4L2 Memory-to-Memory (ARM / Raspberry Pi)
 	if listed("h264_v4l2m2m") && verifyEncoder("h264_v4l2m2m", nil, nil) {
 		return hwEncoder{codec: "h264_v4l2m2m", isHW: true}
+	}
+	// Android MediaCodec (the app's bundled ffmpeg has no libx264)
+	if listed("h264_mediacodec") && verifyEncoder("h264_mediacodec", nil, []string{"-vf", "scale=320:240,format=yuv420p"}) { // phone encoders refuse tiny frames
+		return hwEncoder{codec: "h264_mediacodec", isHW: true}
 	}
 
 	return sw // no working hardware encoder found
@@ -1991,6 +2000,16 @@ func videoEncodeArgs(codec string, highBitDepth bool, outW, outH int, scaled boo
 		}
 		a = append(a,
 			"-c:v", "h264_videotoolbox", "-realtime", "1",
+			"-g", gopStr,
+			"-b:v", tc.videoBitrate, "-maxrate", tc.videoMaxrate, "-bufsize", tc.videoBufsize,
+		)
+
+	case "h264_mediacodec":
+		// Android's hardware encoder (its ffmpeg is LGPL: no libx264). It
+		// takes 8-bit frames only, so 10-bit inputs always convert.
+		a = append(a,
+			"-vf", buildVideoFilter(codec, true, outW, outH, scaled, tm),
+			"-c:v", "h264_mediacodec", "-bitrate_mode", "vbr",
 			"-g", gopStr,
 			"-b:v", tc.videoBitrate, "-maxrate", tc.videoMaxrate, "-bufsize", tc.videoBufsize,
 		)

@@ -114,4 +114,33 @@ function Get-MediaBinaries {
     }
 }
 
-Export-ModuleMember -Function Get-UpstreamHead, Get-UpstreamBehind, Get-CoreWebVersions, Get-MediaBinaries, Invoke-Git -Variable Upstreams
+# The Android app's ffmpeg and ffprobe (binaries.json's android: our LGPL build from
+# scripts/ffmpeg-android.sh, published by the ffmpeg-android workflow), downloaded once into
+# out/cache and unpacked as libffmpeg.so / libffprobe.so into the engine module's jniLibs.
+function Get-AndroidMediaBinaries {
+    $cache = Join-Path $script:root 'out/cache'
+    New-Item -ItemType Directory -Force $cache | Out-Null
+    $pin = (Get-Content (Join-Path $PSScriptRoot 'binaries.json') -Raw | ConvertFrom-Json).android
+    $zip = Join-Path $cache "ffmpeg-android-$($pin.sha256.Substring(0, 12)).zip"
+    $ok = (Test-Path $zip) -and ((Get-FileHash $zip -Algorithm SHA256).Hash -eq $pin.sha256)
+    if (-not $ok) {
+        Write-Host "download $($pin.url)"
+        Invoke-WebRequest -Uri $pin.url -OutFile $zip -MaximumRetryCount 4 -RetryIntervalSec 5
+        $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+        if ($hash -ne $pin.sha256) {
+            Remove-Item $zip
+            throw "$($pin.url): sha256 $hash, expected $($pin.sha256)"
+        }
+    }
+    $jni = Join-Path $script:root 'apps/android/engine/src/main/jniLibs'
+    $tmp = Join-Path $cache 'ffmpeg-android'
+    if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+    Expand-Archive $zip $tmp
+    foreach ($abi in 'arm64-v8a', 'x86_64') {
+        New-Item -ItemType Directory -Force (Join-Path $jni $abi) | Out-Null
+        Copy-Item (Join-Path $tmp "$abi/*.so") (Join-Path $jni $abi)
+    }
+    Remove-Item -Recurse -Force $tmp
+}
+
+Export-ModuleMember -Function Get-UpstreamHead, Get-UpstreamBehind, Get-CoreWebVersions, Get-MediaBinaries, Get-AndroidMediaBinaries, Invoke-Git -Variable Upstreams

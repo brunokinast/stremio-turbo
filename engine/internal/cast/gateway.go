@@ -47,6 +47,7 @@ type Gateway struct {
 	base    string   // http://<lan ip>:<port>, while listening
 	browser *Browser // the TV-browser target (Browser)
 	ffmpeg  string   // the binary format variants run ("" for none)
+	h264    string   // its H.264 encoder (H264Encoders; "" for none)
 	media   *MediaServer
 }
 

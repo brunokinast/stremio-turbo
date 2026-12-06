@@ -1,5 +1,5 @@
 {
-  "$comment": "How every app starts the engine (engine/). env: the same everywhere. app: each app's own values, with placeholders it fills ({dataDir}: the engine's data folder, {webuiDir}: the unpacked UI, {ownerPid}: the app process the engine lives for); an entry whose placeholder an app has no value for is left out (Android runs the engine in its own process: no owner). dev: added for a development UI (scripts/dev.ps1, or an app given another web UI URL). Read by apps/windows (contract.rs), apps/android (Engine.kt) and scripts/dev.ps1; both apps test that their engine URL is BIND_ADDRESS:HTTP_PORT.",
+  "$comment": "How every app starts the engine (engine/). env: the same everywhere. app: each app's own values, with placeholders it fills ({dataDir}: the engine's data folder, {webuiDir}: the unpacked UI, {ownerPid}: the app process the engine lives for, {binDir}: Android's folder of ffmpeg and ffprobe, {tmpDir}: Android's cache folder); an entry whose placeholder an app has no value for is left out (Android runs the engine in its own process: no owner). dev: added for a development UI (scripts/dev.ps1, or an app given another web UI URL). Read by apps/windows (contract.rs), apps/android (Engine.kt) and scripts/dev.ps1; both apps test that their engine URL is BIND_ADDRESS:HTTP_PORT.",
   "env": [
     { "name": "BIND_ADDRESS", "value": "127.0.0.1", "why": "the API is unauthenticated: loopback only" },
     { "name": "HTTP_PORT", "value": "11470", "why": "the port Stremio's UI and core expect" },
@@ -12,7 +12,9 @@
     { "name": "APP_PATH", "value": "{dataDir}", "why": "downloads, the registry and caches" },
     { "name": "RIVULET_LOG_FILE", "value": "{dataDir}/rivulet.log", "why": "the engine's log, beside its data" },
     { "name": "RIVULET_WEBUI_DIR", "value": "{webuiDir}", "why": "the engine serves the bundled UI at /web/" },
-    { "name": "RIVULET_OWNER_PID", "value": "{ownerPid}", "why": "the engine exits after the app (finishing downloads first)" }
+    { "name": "RIVULET_OWNER_PID", "value": "{ownerPid}", "why": "the engine exits after the app (finishing downloads first)" },
+    { "name": "TMPDIR", "value": "{tmpDir}", "why": "Android: the engine's work files (HLS segments, archive extraction) in the app's cache; Go's default there, /data/local/tmp, isn't writable by apps" },
+    { "name": "PATH", "value": "{binDir}:/system/bin", "why": "Android: the app's own ffmpeg and ffprobe (casting's TV-friendly copies, Google Cast's HLS); on the PC they come with the app's folder" }
   ],
   "dev": [
     { "name": "RIVULET_ALLOWED_ORIGINS", "value": "http://127.0.0.1:8080", "why": "the webpack dev server may write to the engine" },

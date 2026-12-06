@@ -27,11 +27,11 @@ func TestLadder_FromSinkList(t *testing.T) {
 		{"MP4 only: still try the original", []string{"http-get:*:video/mp4:*"}, "video/x-matroska", all[:1]},
 	}
 	for _, c := range cases {
-		if got := ladder(c.sink, c.src, true); !reflect.DeepEqual(got, c.want) {
+		if got := ladder(c.sink, c.src, all[1:]); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	if got := ladder(nil, "video/x-matroska", false); !reflect.DeepEqual(got, all[:1]) {
+	if got := ladder(nil, "video/x-matroska", nil); !reflect.DeepEqual(got, all[:1]) {
 		t.Errorf("no ffmpeg: %v", got)
 	}
 }
@@ -47,7 +47,7 @@ func TestDLNALoad_StepsDownTheLadder(t *testing.T) {
 	dev := CastingDevice{ID: "dev-ladder", Name: "TV", Type: "dlna"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
-	s.cast.gateway.UseFFmpeg("ffmpeg")
+	s.cast.gateway.UseFFmpeg("ffmpeg", "libx264")
 	ih := "0123456789abcdef0123456789abcdef01234567"
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0","time":600000}`)
 	w := httptest.NewRecorder()

@@ -54,5 +54,10 @@
       "path": "bin/vcruntime140_1.dll",
       "sha256": "a651fb28a2006ade78f57fb7e192c25a6e0ceed1146d3504744d76e65f96493c"
     }
-  ]
+  ],
+  "android": {
+    "_comment": "The Android app's ffmpeg and ffprobe: our LGPL build (scripts/ffmpeg-android.sh), published by the ffmpeg-android workflow. Rebuild with that workflow and update both fields when the script changes.",
+    "url": "https://github.com/brunokinast/stremio-turbo/releases/download/ffmpeg-android-n9.1-r4/ffmpeg-android.zip",
+    "sha256": "D195FF6D36411C1FE090F53503B3CF1524603A2C87BF4DD2ABD3B79E489EAB67"
+  }
 }

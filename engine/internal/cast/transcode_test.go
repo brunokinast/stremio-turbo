@@ -9,9 +9,15 @@ import (
 
 func TestVariantArgs(t *testing.T) {
 	v, _ := VariantByName("ts-remux")
-	a := strings.Join(v.FFmpegArgs("http://127.0.0.1:11470/x/0", 90), " ")
+	a := strings.Join(v.FFmpegArgs("http://127.0.0.1:11470/x/0", 90, ""), " ")
 	if !strings.Contains(a, "-ss 90.000 -i http://127.0.0.1:11470/x/0") || !strings.Contains(a, "-c:v copy -c:a ac3") || !strings.HasSuffix(a, "-f mpegts pipe:1") {
 		t.Fatal(a)
+	}
+	v, _ = VariantByName("ts-h264")
+	for enc, want := range map[string]string{"libx264": "-c:v libx264 -preset veryfast", "h264_mediacodec": "-c:v h264_mediacodec -bitrate_mode vbr -b:v 12M"} {
+		if a := strings.Join(v.FFmpegArgs("x", 0, enc), " "); !strings.Contains(a, want+" ") || strings.Contains(a, h264Slot) {
+			t.Fatal(a)
+		}
 	}
 	if s, ok := parseNPT("0:01:30.5"); !ok || s != 90.5 {
 		t.Fatal(s, ok)
@@ -26,7 +32,14 @@ func TestPublishVariant(t *testing.T) {
 	if _, err := g.PublishVariant("http://127.0.0.1:11470/"+ih+"/0", "ts-remux", tok, 0); err == nil {
 		t.Fatal("variant without ffmpeg")
 	}
-	g.UseFFmpeg("ffmpeg")
+	g.UseFFmpeg("ffmpeg", "")
+	if got := g.VariantNames(); strings.Join(got, ",") != "ts-remux,mpeg2-ps" {
+		t.Fatalf("no H.264 encoder: %v", got)
+	}
+	if _, err := g.PublishVariant("http://127.0.0.1:11470/"+ih+"/0", "ts-h264", tok, 0); err == nil {
+		t.Fatal("ts-h264 without an H.264 encoder")
+	}
+	g.UseFFmpeg("ffmpeg", "h264_mediacodec")
 	u, err := g.PublishVariant("http://127.0.0.1:11470/"+ih+"/0?subtitles=x", "ts-h264", tok, 12)
 	if err != nil || u != g.Base()+"/c/"+tok+"/tx/ts-h264/"+ih+"/0?t=12.0" {
 		t.Fatalf("%q %v", u, err)

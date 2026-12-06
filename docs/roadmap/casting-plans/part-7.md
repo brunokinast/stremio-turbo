@@ -71,5 +71,5 @@
 - **Unverified / gaps:**
   - Kodi's UPnP *client* didn't attach the SRT sidecar (Kodi as a renderer does). Samsung/LG read `CaptionInfoEx`; untested.
   - `ts-h264` of an HDR source is not tone-mapped (washed-out colours). The HLS transcoder's tone-map chain could be reused if it matters.
-  - **Android ffmpeg:** not built. This PC has no make/WSL, and installing WSL needs UAC. Proposed path: a CI job builds an LGPL arm64/x86_64 ffmpeg with the NDK (`--disable-gpl --enable-mediacodec`, no x264; use `h264_mediacodec` for the H.264 rung) and the APK ships it as `libffmpeg.so`. Until then, Android casts originals only and the ladder buttons do nothing there.
+  - **Android ffmpeg:** built later in part 9. At the time: not built. This PC has no make/WSL, and installing WSL needs UAC. Proposed path: a CI job builds an LGPL arm64/x86_64 ffmpeg with the NDK (`--disable-gpl --enable-mediacodec`, no x264; use `h264_mediacodec` for the H.264 rung) and the APK ships it as `libffmpeg.so`. Until then, Android casts originals only and the ladder buttons do nothing there.
   - Real TVs' Sink lists (Samsung, LG, Sony): the parser is tested on representative strings only.

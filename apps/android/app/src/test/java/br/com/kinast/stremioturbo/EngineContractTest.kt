@@ -24,5 +24,12 @@ class EngineContractTest {
         assertFalse(env.has("RIVULET_OWNER_PID"))
         assertFalse(env.has("RIVULET_ALLOWED_ORIGINS"))
         assertEquals("0", env.getString("RIVULET_SPEED_LIMITS"))
+        assertFalse(env.has("PATH")) // no ffmpeg in this APK
+    }
+
+    @Test fun bundledFfmpegIsOnPath() {
+        val env = Engine.environment(defaults, mapOf("dataDir" to "/d", "binDir" to "/data/bin", "tmpDir" to "/data/cache"))
+        assertEquals("/data/bin:/system/bin", env.getString("PATH"))
+        assertEquals("/data/cache", env.getString("TMPDIR"))
     }
 }

@@ -205,9 +205,16 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 func newCasting(inner http.Handler, cfg types.Config) *casting {
 	c := &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
 		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}}
-	// Format variants need ffmpeg (Windows has it; Android doesn't yet).
+	// Format variants need ffmpeg (the PC's, or the one the Android app
+	// puts on PATH); finding its H.264 encoder runs a test encode, so it
+	// happens off the start path.
 	if p, err := exec.LookPath("ffmpeg"); err == nil {
-		c.gateway.UseFFmpeg(p)
+		c.gateway.UseFFmpeg(p, "")
+		go func() {
+			enc := cast.ProbeH264(p)
+			c.gateway.UseFFmpeg(p, enc)
+			logging.For("casting").Info("ffmpeg for TV-friendly copies", "path", p, "h264", enc)
+		}()
 	}
 	return c
 }
@@ -569,7 +576,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 	}
 	formats := []string{formatOriginal}
 	if s.canVariant(load.source) {
-		formats = ladder(s.cast.sinkList(dev), didlMime(mediaURI), true)
+		formats = ladder(s.cast.sinkList(dev), didlMime(mediaURI), s.cast.gateway.VariantNames())
 	}
 	rung := min(max(load.rung, 0), len(formats)-1)
 	var lastErr error

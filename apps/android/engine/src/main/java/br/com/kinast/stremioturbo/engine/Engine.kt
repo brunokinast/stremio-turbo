@@ -1,6 +1,7 @@
 package br.com.kinast.stremioturbo.engine
 
 import android.content.Context
+import android.system.Os
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -50,13 +51,36 @@ object Engine {
         if (thread?.isAlive == true) return
         val defaults = context.assets.open("engine-defaults.json").bufferedReader().use { JSONObject(it.readText()) }
         val data = File(context.filesDir, "engine").apply { mkdirs() }
-        val env = environment(defaults, listOfNotNull("dataDir" to data.path, webuiDir?.let { "webuiDir" to it.path }).toMap())
+        val env = environment(defaults, listOfNotNull("dataDir" to data.path, webuiDir?.let { "webuiDir" to it.path },
+            "tmpDir" to context.cacheDir.path, binDir(context)?.let { "binDir" to it.path }).toMap())
         val log = env.getString("RIVULET_LOG_FILE")
         native
         thread = Thread({
             val code = nativeStart(log, env.toString())
             Log.i("Engine", "stopped: $code")
         }, "engine").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * ffmpeg and ffprobe for the engine (casting's TV-friendly copies, Google Cast's HLS, probing):
+     * the APK ships them as lib<name>.so, the only files Android lets an app run, unpacked in
+     * nativeLibraryDir; the engine runs them by name, so they're linked by name into a folder it gets
+     * on PATH. Relinked each start (an update moves nativeLibraryDir). Null when the APK has none.
+     */
+    private fun binDir(context: Context): File? {
+        val lib = File(context.applicationInfo.nativeLibraryDir)
+        val bin = File(context.filesDir, "bin").apply { mkdirs() }
+        var linked = false
+        for (name in listOf("ffmpeg", "ffprobe")) {
+            val target = File(lib, "lib$name.so")
+            val link = File(bin, name)
+            link.delete()
+            if (target.exists()) {
+                runCatching { Os.symlink(target.path, link.path); linked = true }
+                    .onFailure { Log.w("Engine", "can't link $name", it) }
+            }
+        }
+        return if (linked) bin else null
     }
 
     fun stop() {

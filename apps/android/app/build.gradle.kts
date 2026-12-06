@@ -28,6 +28,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    // Native libraries unpacked on install: ffmpeg and ffprobe ship as lib*.so and are run as
+    // programs (Engine.binDir), which needs them as files in nativeLibraryDir.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     buildFeatures { buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }

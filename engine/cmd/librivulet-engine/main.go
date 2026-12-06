@@ -229,6 +229,7 @@ func openLogFile(path string, warn io.Writer) (io.Writer, func()) {
 // lifetime, so the value holds for every exec made while it runs.
 var osGetenvKeys = []string{
 	"PATH",
+	"TMPDIR", // os.TempDir: Go's Android default, /data/local/tmp, isn't writable by apps
 	"RIVULET_LOG_LEVEL",
 	"RIVULET_LOG_FORMAT",
 	"RIVULET_HWACCEL",

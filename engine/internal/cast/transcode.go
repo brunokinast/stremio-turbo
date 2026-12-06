@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 )
@@ -24,7 +25,29 @@ import (
 type Variant struct {
 	Name string
 	Mime string
-	args []string // ffmpeg output arguments
+	args []string // ffmpeg output arguments; h264Slot stands for the H.264 encoder's
+}
+
+// h264Slot in a variant's arguments is replaced by the H.264 encoder's.
+const h264Slot = "{h264}"
+
+// H264Encoders, best first: libx264 (the PC's ffmpeg), then the phone's
+// hardware encoder through MediaCodec (Android's ffmpeg is LGPL: no x264).
+var H264Encoders = []struct {
+	Name string
+	args []string
+}{
+	{"libx264", []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "15M", "-bufsize", "30M"}},
+	{"h264_mediacodec", []string{"-c:v", "h264_mediacodec", "-bitrate_mode", "vbr", "-b:v", "12M"}},
+}
+
+func h264Args(name string) []string {
+	for _, e := range H264Encoders {
+		if e.Name == name {
+			return e.args
+		}
+	}
+	return nil
 }
 
 // Variants, in ladder order after the original.
@@ -37,7 +60,7 @@ var Variants = []Variant{
 	// For TVs without HEVC/10-bit: H.264 up to 1080p.
 	{Name: "ts-h264", Mime: "video/mpeg", args: []string{
 		"-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:'min(1080,ih)',format=yuv420p",
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "15M", "-bufsize", "30M", "-g", "48",
+		h264Slot, "-g", "48",
 		"-c:a", "ac3", "-b:a", "384k", "-ac", "6", "-f", "mpegts",
 	}},
 	// The last rung: what every DLNA TV since 2008 reads.
@@ -58,36 +81,95 @@ func VariantByName(name string) (Variant, bool) {
 	return Variant{}, false
 }
 
-// FFmpegArgs is the command line for v of input, starting at start seconds.
-func (v Variant) FFmpegArgs(input string, start float64) []string {
+// usesH264 reports whether v needs an H.264 encoder.
+func (v Variant) usesH264() bool {
+	for _, a := range v.args {
+		if a == h264Slot {
+			return true
+		}
+	}
+	return false
+}
+
+// FFmpegArgs is the command line for v of input, starting at start seconds,
+// with h264 the H.264 encoder (H264Encoders) for the variants that need one.
+func (v Variant) FFmpegArgs(input string, start float64, h264 string) []string {
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if start > 0 {
 		a = append(a, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	a = append(a, "-i", input, "-sn", "-dn")
-	a = append(a, v.args...)
+	for _, arg := range v.args {
+		if arg == h264Slot {
+			a = append(a, h264Args(h264)...)
+		} else {
+			a = append(a, arg)
+		}
+	}
 	return append(a, "pipe:1")
 }
 
-// UseFFmpeg sets the ffmpeg binary variants run ("" turns them off: Android
-// has none yet).
-func (g *Gateway) UseFFmpeg(path string) {
+// UseFFmpeg sets the ffmpeg binary variants run ("" turns them off) and its
+// H.264 encoder (ProbeH264; "" leaves out the variants that need one).
+func (g *Gateway) UseFFmpeg(path, h264 string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.ffmpeg = path
+	g.ffmpeg, g.h264 = path, h264
 }
 
 // HasVariants reports whether variants can be served.
 func (g *Gateway) HasVariants() bool {
+	return len(g.VariantNames()) > 0
+}
+
+// VariantNames is the variants this gateway can serve, in ladder order.
+func (g *Gateway) VariantNames() []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.ffmpeg != ""
+	var out []string
+	for _, v := range Variants {
+		if g.ffmpeg != "" && (!v.usesH264() || h264Args(g.h264) != nil) {
+			out = append(out, v.Name)
+		}
+	}
+	return out
+}
+
+func (g *Gateway) hasVariant(name string) bool {
+	for _, n := range g.VariantNames() {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// ProbeH264 finds the best H.264 encoder ffmpeg has that works here
+// (H264Encoders; "" for none): listed in -encoders, then a one-frame test
+// encode, since a listed hardware encoder may still fail to open.
+func ProbeH264(ffmpeg string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-encoders").Output()
+	if err != nil {
+		return ""
+	}
+	for _, e := range H264Encoders {
+		if !strings.Contains(string(out), " "+e.Name+" ") {
+			continue
+		}
+		args := append([]string{"-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-frames:v", "5", "-pix_fmt", "yuv420p"}, e.args...)
+		if exec.CommandContext(ctx, ffmpeg, append(args, "-f", "null", "-")...).Run() == nil {
+			return e.Name
+		}
+	}
+	return ""
 }
 
 // PublishVariant publishes raw (an engine file URL) as variant: the TV's
 // URL, starting at start seconds.
 func (g *Gateway) PublishVariant(raw, variant, token string, start float64) (string, error) {
-	if _, ok := VariantByName(variant); !ok || !g.HasVariants() {
+	if !g.hasVariant(variant) {
 		return "", fmt.Errorf("no %s variant here", variant)
 	}
 	u, err := url.Parse(raw)
@@ -134,10 +216,10 @@ func parseNPT(s string) (float64, bool) {
 // restarts there.
 func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, filePath string) {
 	g.mu.Lock()
-	ffmpeg := g.ffmpeg
+	ffmpeg, h264 := g.ffmpeg, g.h264
 	g.mu.Unlock()
 	v, ok := VariantByName(name)
-	if !ok || ffmpeg == "" || !isFilePath(filePath) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+	if !ok || !g.hasVariant(name) || !isFilePath(filePath) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		http.NotFound(w, r)
 		return
 	}
@@ -159,7 +241,7 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start)...)
+	cmd := exec.CommandContext(ctx, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

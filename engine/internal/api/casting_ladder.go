@@ -19,7 +19,6 @@ import (
 	"github.com/huin/goupnp"
 	av1 "github.com/huin/goupnp/dcps/av1"
 
-	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 )
 
@@ -29,14 +28,10 @@ const formatOriginal = "original"
 var tsMimes = []string{"video/mpeg", "video/mp2t", "video/vnd.dlna.mpeg-tts", "video/x-mpeg"}
 
 // ladder is the formats to try, best first, for a source of srcMime on a
-// TV whose Sink list is sink (nil when unknown: try everything).
-func ladder(sink []string, srcMime string, variants bool) []string {
-	all := []string{formatOriginal}
-	if variants {
-		for _, v := range cast.Variants {
-			all = append(all, v.Name)
-		}
-	}
+// TV whose Sink list is sink (nil when unknown: try everything), with the
+// variants the gateway can serve.
+func ladder(sink []string, srcMime string, variants []string) []string {
+	all := append([]string{formatOriginal}, variants...)
 	if len(sink) == 0 {
 		return all
 	}
@@ -158,7 +153,7 @@ func (s *server) handleCastRetry(w http.ResponseWriter, r *http.Request) {
 	}
 	formats := []string{formatOriginal}
 	if s.canVariant(last.source) {
-		formats = ladder(s.cast.sinkList(dev), didlMime(last.source), true)
+		formats = ladder(s.cast.sinkList(dev), didlMime(last.source), s.cast.gateway.VariantNames())
 	}
 	if last.rung+1 >= len(formats) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no other format left for this TV", "code": "ladder_end"})

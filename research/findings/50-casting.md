@@ -44,6 +44,6 @@
 - The mirror buttons on the S25 (the system picker opened on the emulator; Win+K opened on Windows).
 
 ## Gaps
-- **No ffmpeg on Android:** the ladder, the media server's copies and Google Cast's HLS route are Windows-only for now. Path: an LGPL NDK build in CI, shipped in the APK.
+- **Android ffmpeg (fixed, docs/roadmap/casting-plans/part-9.md):** the APK ships an LGPL ffmpeg 9.1 (no x264), so H.264 goes through the phone's MediaCodec encoder. On the emulator, 8 s of 4K HEVC 10-bit HDR became the TS remux in 0.4 s, the 1080p H.264 copy in 6.2 s and MPEG-2 in 4.2 s; HLS segments (4 s) took 1.2–2 s, seeking included. The S25 has hardware codecs, so it should be faster; unmeasured.
 - `ts-h264` doesn't tone-map HDR.
 - Kodi's UPnP client ignored the media server's SRT sidecar.
