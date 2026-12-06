@@ -32,7 +32,7 @@ git clone -q --depth 1 --branch "$ZIMG_TAG" --recurse-submodules --shallow-submo
 components=(
   --disable-everything
   --enable-protocol=file,http,tcp,pipe
-  --enable-demuxer=matroska,mov,mpegts,mpegps,avi,flv,ogg,wav,aac,ac3,eac3,dts,truehd,mp3,flac,h264,hevc,srt,ass,webvtt,concat,hls
+  --enable-demuxer=matroska,mov,mpegts,mpegps,mpegvideo,avi,flv,ogg,wav,aac,ac3,eac3,dts,truehd,mp3,flac,h264,hevc,srt,ass,webvtt,concat,hls
   --enable-muxer=mpegts,mpeg2vob,mp4,mov,matroska,hls,segment,webvtt,srt,ass,null,adts,ac3
   --enable-decoder=h264,hevc,vp8,vp9,av1,mpeg1video,mpeg2video,mpeg4,msmpeg4v3,vc1,wmv3,h263,mjpeg,png,aac,aac_latm,ac3,eac3,dca,truehd,mlp,opus,vorbis,flac,mp3,mp2,alac,wmav2,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_bluray,pcm_dvd,subrip,ass,ssa,webvtt,mov_text,text,wrapped_avframe,rawvideo
   --enable-decoder=h264_mediacodec,hevc_mediacodec,vp9_mediacodec,av1_mediacodec
@@ -40,7 +40,7 @@ components=(
   --enable-parser=h264,hevc,vp8,vp9,av1,mpegvideo,mpeg4video,vc1,aac,aac_latm,ac3,dca,mlp,opus,vorbis,flac,mpegaudio,png,mjpeg
   --enable-bsfs
   --enable-indev=lavfi
-  --enable-filter=scale,format,aformat,aresample,pan,null,anull,copy,setpts,asetpts,trim,atrim,fps,testsrc2,zscale,tonemap,setparams,colorspace,split,concat,pad,crop,select,anullsrc,volume,amix
+  --enable-filter=scale,format,aformat,aresample,apad,pan,null,anull,copy,setpts,asetpts,trim,atrim,fps,testsrc2,zscale,tonemap,setparams,colorspace,split,concat,pad,crop,select,anullsrc,volume,amix
 )
 
 build_abi() {
