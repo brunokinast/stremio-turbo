@@ -580,6 +580,7 @@
   "incoming": null,
   "playback": null,
   "seasons": null,
-  "jobs": null
+  "jobs": null,
+  "keepAlive": null
  }
 }

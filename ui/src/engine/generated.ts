@@ -204,6 +204,11 @@ type EngineState = {
     seasons: Record<string, SeasonView> | null,
     // Jobs is the download jobs running or recently ended, by id.
     jobs: Record<string, DownloadJob> | null,
+    // KeepAlive is why the engine needs its device to keep it running even
+    // with the app in the background: "cast" (a TV fetches from it),
+    // "downloads" (files are being fetched). Empty when it may be suspended;
+    // the Android app runs a foreground service while it isn't.
+    keepAlive: string[] | null,
 };
 
 // Episode is a video of a series, as a client names it.

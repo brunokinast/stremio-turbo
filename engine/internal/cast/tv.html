@@ -21,7 +21,7 @@
 (function () {
   var poll = {{.Poll}};
   var v = document.getElementById('v'), note = document.getElementById('note'), msg = document.getElementById('msg'), go = document.getElementById('go');
-  var seq = 0, cmdSeq = -1, media = null, startAt = 0;
+  var seq = 0, cmdSeq = -1, media = null, startAt = 0, stall = null;
   var hls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
 
   function show(text, button) { msg.textContent = text; go.hidden = !button; note.hidden = false; if (button) go.focus(); }
@@ -37,6 +37,10 @@
     while (v.firstChild) v.removeChild(v.firstChild);
     if (!m) { v.removeAttribute('src'); v.load(); show('Stopped. Pick “TV’s browser” again in Stremio Turbo to play here.', false); return; }
     v.src = (hls && m.hls) || m.direct || m.hls;
+    // A browser can say "maybe" to HLS and then never load it, without an
+    // error (desktop Edge): no picture in 20 s, and the file itself is next.
+    clearTimeout(stall);
+    if (v.src === m.hls && m.direct) stall = setTimeout(fallBack, 20000);
     if (m.subtitles) {
       var t = document.createElement('track');
       t.kind = 'subtitles'; t.src = m.subtitles; t.default = true; t.label = 'Subtitles';
@@ -80,16 +84,22 @@
     x.send();
   }
   // Where to start, applied once the source (or its fallback) has loaded.
+  function fallBack() {
+    if (media && v.src !== media.direct && media.direct) {
+      if (v.currentTime > 1) startAt = v.currentTime;
+      v.src = media.direct; play(); return true;
+    }
+    return false;
+  }
   v.addEventListener('loadedmetadata', function () {
+    clearTimeout(stall);
     if (startAt > 0) { v.currentTime = startAt; startAt = 0; }
     if (v.textTracks[0]) v.textTracks[0].mode = 'showing';
   });
   v.addEventListener('error', function () {
-    // A browser that said "maybe" to HLS but can't (desktop Edge): the file itself.
-    if (media && v.src !== media.direct && media.direct) {
-      if (v.currentTime > 1) startAt = v.currentTime;
-      v.src = media.direct; play(); return;
-    }
+    // A browser that said "maybe" to HLS but can't: the file itself.
+    clearTimeout(stall);
+    if (fallBack()) return;
     show('This TV can\'t play this video. Try another way in Stremio Turbo.', false);
   });
   tick();

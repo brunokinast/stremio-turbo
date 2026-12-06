@@ -207,3 +207,33 @@ func TestListenerFollowsTheNetwork(t *testing.T) {
 		t.Fatalf("%s then %s %v", first, second, err)
 	}
 }
+
+func TestUsableIPv4ForTheSearch(t *testing.T) {
+	cidr := func(s string) net.Addr { ip, n, _ := net.ParseCIDR(s); n.IP = ip; return n }
+	got := usableIPv4([]net.Addr{cidr("127.0.0.1/8"), cidr("169.254.3.4/16"), cidr("fe80::1/64"), cidr("192.168.0.169/24"), cidr("192.168.94.1/24")})
+	if len(got) != 2 || got[0].String() != "192.168.0.169" || got[1].String() != "192.168.94.1" {
+		t.Fatal(got)
+	}
+}
+
+func TestUsedWithin(t *testing.T) {
+	g := newTestGateway()
+	defer g.Close()
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	g.now = func() time.Time { return now }
+	if g.UsedWithin(time.Hour) {
+		t.Fatal("used before any cast")
+	}
+	tok := g.NewToken()
+	if _, err := g.Publish("http://127.0.0.1:11470/"+ih+"/0", tok); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	if g.UsedWithin(2*time.Minute) || !g.UsedWithin(time.Hour) {
+		t.Fatal("five minutes after the TV's last request")
+	}
+	g.use(tok)
+	if !g.UsedWithin(2 * time.Minute) {
+		t.Fatal("not used right after a request")
+	}
+}

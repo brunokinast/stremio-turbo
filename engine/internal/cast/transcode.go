@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -144,29 +143,19 @@ func (g *Gateway) UseTonemap(algo string) {
 }
 
 // tonemapFor is the tone-mapping filter chain for the file at filePath
-// ("" for SDR, or when off or the probe fails), probed once per file.
-func (g *Gateway) tonemapFor(ctx context.Context, ffmpeg, filePath string) string {
+// ("" for SDR, or when off or the probe fails).
+func (g *Gateway) tonemapFor(ctx context.Context, filePath string) string {
 	g.mu.Lock()
 	algo := g.tonemap
-	chain, ok := g.hdr[filePath]
 	g.mu.Unlock()
-	if algo == "" || ok {
-		return chain
-	}
-	ffprobe := filepath.Join(filepath.Dir(ffmpeg), strings.Replace(filepath.Base(ffmpeg), "ffmpeg", "ffprobe", 1))
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-print_format", "json", "-show_streams",
-		"-select_streams", "v:0", "http://"+g.selfHost+filePath).Output()
-	if err != nil {
-		logging.For("cast").Warn("probe for tone mapping failed; sending the colours as they are", "err", err)
+	if algo == "" {
 		return ""
 	}
-	chain = media.TonemapFilter(algo, out, 1080)
-	g.mu.Lock()
-	g.hdr[filePath] = chain
-	g.mu.Unlock()
-	return chain
+	info, ok := g.Probe(ctx, filePath)
+	if !ok {
+		return "" // logged by Probe: the colours go as they are
+	}
+	return media.TonemapFilter(algo, info.JSON, 1080)
 }
 
 // UseFFmpeg sets the ffmpeg binary variants run ("" turns them off) and its
@@ -312,7 +301,7 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 	}
 	var tonemap string
 	if v.Reencodes() {
-		tonemap = g.tonemapFor(r.Context(), ffmpeg, filePath)
+		tonemap = g.tonemapFor(r.Context(), filePath)
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()

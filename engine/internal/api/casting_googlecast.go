@@ -55,18 +55,28 @@ func googleCastList(ctx context.Context) []CastingDevice {
 	return out
 }
 
-// directForCast reports whether the Default Media Receiver plays a URL as is
-// (MP4/WebM); anything else (MKV, AVI, TS) goes through the HLS transcoder.
-func directForCast(raw string) bool {
+// directForCast reports whether a browser or the Default Media Receiver plays
+// raw as is, and its content type; anything else (MKV, AVI, TS, HEVC) goes
+// through the HLS transcoder. By extension when the URL has one; a torrent
+// file's URL (/<infoHash>/<index>) has none, so the gateway probes it.
+func (s *server) directForCast(raw string) (bool, string) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return false
+		return false, ""
 	}
-	switch strings.ToLower(path.Ext(u.Path)) {
+	switch ext := strings.ToLower(path.Ext(u.Path)); ext {
 	case ".mp4", ".m4v", ".webm", ".mov":
-		return true
+		return true, didlMime(raw)
+	case "":
+		if strings.HasPrefix(raw, strings.TrimSuffix(s.cfg.SelfURL, "/")+"/") {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if info, ok := s.cast.gateway.Probe(ctx, u.EscapedPath()); ok && info.PlaysDirect() {
+				return true, "video/mp4"
+			}
+		}
 	}
-	return false
+	return false, ""
 }
 
 func newHLSID() string {
@@ -78,9 +88,9 @@ func newHLSID() string {
 // googleCastMedia builds what the receiver loads: the source as is, or
 // through the engine's HLS transcoder (H.264 + AAC, every Chromecast), and
 // WebVTT subtitles; all published on the LAN gateway.
-func (s *server) googleCastMedia(dev *CastingDevice, load castLoad, viaHLS bool) (googlecast.Media, error) {
+func (s *server) googleCastMedia(dev *CastingDevice, load castLoad, viaHLS bool, contentType string) (googlecast.Media, error) {
 	self := strings.TrimSuffix(s.cfg.SelfURL, "/")
-	src, contentType := load.source, didlMime(load.source)
+	src := load.source
 	if viaHLS {
 		src = self + "/hlsv2/" + newHLSID() + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
 		contentType = "application/x-mpegurl"
@@ -140,13 +150,14 @@ func (s *server) googleCastLoad(dev *CastingDevice, load castLoad) (map[string]a
 	if err != nil {
 		return map[string]any{"error": "can't reach the TV: " + err.Error()}, http.StatusBadGateway
 	}
-	viaHLS := !directForCast(load.source)
-	media, err := s.googleCastMedia(dev, load, viaHLS)
+	direct, mime := s.directForCast(load.source)
+	viaHLS := !direct
+	media, err := s.googleCastMedia(dev, load, viaHLS, mime)
 	if err == nil {
 		err = sess.Load(media)
 		if errors.Is(err, googlecast.ErrLoadFailed) && !viaHLS {
 			viaHLS = true
-			if media, err = s.googleCastMedia(dev, load, true); err == nil {
+			if media, err = s.googleCastMedia(dev, load, true, ""); err == nil {
 				err = sess.Load(media)
 			}
 		}

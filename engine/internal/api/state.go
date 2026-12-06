@@ -57,13 +57,22 @@ func (s *server) buildState() (types.EngineState, bool) {
 	active := false
 	if dl, ok := s.em.(types.Downloader); ok {
 		st.Downloads = map[string]types.Download{}
+		fetching := false
 		for _, d := range dl.Downloads() {
 			s.withShowInfo(&d)
 			st.Downloads[types.DownloadStateKey(d)] = d
-			active = active || d.State == types.DownloadDownloading || d.State == types.DownloadQueued || d.Streaming
+			fetching = fetching || d.State == types.DownloadDownloading || d.State == types.DownloadQueued
+			active = active || fetching || d.Streaming
+		}
+		if fetching {
+			st.KeepAlive = append(st.KeepAlive, "downloads")
 		}
 		disk := dl.Disk()
 		st.Disk = &disk
+	}
+	if s.cast != nil && s.cast.busy() {
+		st.KeepAlive = append(st.KeepAlive, "cast")
+		active = true
 	}
 	if in, ok := s.em.(types.IncomingReporter); ok {
 		stats := in.Incoming()

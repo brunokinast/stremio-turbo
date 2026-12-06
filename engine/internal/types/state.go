@@ -23,6 +23,11 @@ type EngineState struct {
 	Seasons map[string]SeasonView `json:"seasons"`
 	// Jobs is the download jobs running or recently ended, by id.
 	Jobs map[string]DownloadJob `json:"jobs"`
+	// KeepAlive is why the engine needs its device to keep it running even
+	// with the app in the background: "cast" (a TV fetches from it),
+	// "downloads" (files are being fetched). Empty when it may be suspended;
+	// the Android app runs a foreground service while it isn't.
+	KeepAlive []string `json:"keepAlive"`
 }
 
 // StateSnapshot is the whole document at a revision. BootID changes when the

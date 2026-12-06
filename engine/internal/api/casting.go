@@ -203,13 +203,16 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 	return l, ok
 }
 
+// lookFFmpeg finds the ffmpeg format variants run (tests: none).
+var lookFFmpeg = exec.LookPath
+
 func newCasting(inner http.Handler, cfg types.Config) *casting {
 	c := &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
 		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}}
 	// Format variants need ffmpeg (the PC's, or the one the Android app
 	// puts on PATH); finding its H.264 encoder runs a test encode, so it
 	// happens off the start path.
-	if p, err := exec.LookPath("ffmpeg"); err == nil {
+	if p, err := lookFFmpeg("ffmpeg"); err == nil {
 		c.gateway.UseFFmpeg(p, "")
 		go func() {
 			enc := cast.ProbeH264(p)
@@ -220,6 +223,24 @@ func newCasting(inner http.Handler, cfg types.Config) *casting {
 		}()
 	}
 	return c
+}
+
+// A cast keeps the engine running (state keepAlive "cast") while a TV used
+// the gateway within castTail, or within castIdle while a cast is loaded (a
+// paused TV fetches nothing for a while).
+const castTail, castIdle = 2 * time.Minute, time.Hour
+
+func (c *casting) busy() bool {
+	if c.gateway.UsedWithin(castTail) {
+		return true
+	}
+	c.mu.Lock()
+	loaded := false
+	for _, l := range c.loads {
+		loaded = loaded || l.source != ""
+	}
+	c.mu.Unlock()
+	return loaded && c.gateway.UsedWithin(castIdle)
 }
 
 // publish returns the URL device can fetch for an engine URL (remote URLs
@@ -575,7 +596,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 	}
 	formats := []string{formatOriginal}
 	if s.canVariant(load.source) {
-		formats = ladder(s.cast.sinkList(dev), didlMime(mediaURI), s.cast.gateway.VariantNames())
+		formats = ladder(s.cast.sinkList(dev), s.mediaMime(load.source), s.cast.gateway.VariantNames())
 	}
 	// By name: the list grows when the H.264 check finishes after start.
 	from := max(slices.Index(formats, load.format), 0)
@@ -598,7 +619,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 // dlnaLoadFormat loads one rung of the ladder: the published original, or a
 // variant of it starting at startSecs.
 func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, load castLoad, startSecs float64, format, mediaURI, subsURI string) (map[string]any, int, error) {
-	mime, features := didlMime(mediaURI), dlnaFeatures
+	mime, features := s.mediaMime(load.source), dlnaFeatures
 	load.format, load.offset = format, 0
 	if format != formatOriginal {
 		s.cast.mu.Lock()
@@ -655,15 +676,43 @@ func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, lo
 		"format":   format,
 	}
 	if startSecs > 0 {
-		target, err := seekToSecs(client, startSecs)
-		if err != nil {
-			logging.For("casting").Debug("resume seek after load failed",
-				"device_id", dev.ID, "target", target, "err", err)
-		} else {
-			resp["seek"] = target
-		}
+		// TVs ignore a seek until playback has started (measured: Macast;
+		// Samsung is known to), and a torrent may take seconds to buffer.
+		resp["seek"] = secsToHHMMSS(startSecs)
+		go seekOncePlaying(client, dev.ID, startSecs)
 	}
 	return resp, http.StatusOK, nil
+}
+
+// How long a load waits for the TV to start before its resume seek, and how
+// long after a seek it checks the TV got there (vars: tests shorten them).
+var resumeWait, resumeCheck = 20 * time.Second, 1500 * time.Millisecond
+
+// seekOncePlaying waits (up to resumeWait) until the TV's position moves,
+// seeks to secs, and seeks once more if the TV didn't get there.
+func seekOncePlaying(client *av1.AVTransport1, deviceID string, secs float64) {
+	position := func() (float64, bool) {
+		ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+		defer cancel()
+		_, _, _, _, rel, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
+		return hhmmssToSecs(rel), err == nil
+	}
+	for end := time.Now().Add(resumeWait); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+		if p, ok := position(); ok && p > 0 {
+			break
+		}
+	}
+	for try := 0; try < 2; try++ {
+		target, err := seekToSecs(client, secs)
+		if err != nil {
+			logging.For("casting").Debug("resume seek failed", "device_id", deviceID, "target", target, "err", err)
+		}
+		time.Sleep(resumeCheck)
+		if p, ok := position(); ok && p >= secs-10 {
+			return
+		}
+	}
+	logging.For("casting").Info("the TV didn't go to the resume point", "device_id", deviceID, "target", secs)
 }
 
 // castingPlay sends Play(Speed=1).
@@ -954,7 +1003,7 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 	// Google Cast receivers answer mDNS while SSDP runs.
 	castCh := make(chan []CastingDevice, 1)
 	go func() { castCh <- googleCastList(ctx) }()
-	maybeDevs, _ := goupnp.DiscoverDevicesCtx(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
+	maybeDevs, _ := cast.DiscoverRoots(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
 
 	clients := make(map[string]*av1.AVTransport1)
 	devices := make([]CastingDevice, 0, len(maybeDevs))
@@ -1176,6 +1225,23 @@ func didlMime(raw string) string {
 		return m
 	}
 	return "video/x-matroska" // a torrent file without an extension in its URL: Turbo's 4K sources are mostly MKV
+}
+
+// mediaMime is the MIME type of raw (an engine or remote URL) as TVs are
+// told it: by its file name, or for a torrent file's URL, which has none,
+// by probing the file (didlMime alone would say MKV for an MP4).
+func (s *server) mediaMime(raw string) string {
+	m := didlMime(raw)
+	u, err := url.Parse(raw)
+	if err != nil || m != "video/x-matroska" || strings.Contains(path.Base(u.Path), ".") {
+		return m
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if info, ok := s.cast.gateway.Probe(ctx, u.EscapedPath()); ok && info.Mime() != "" {
+		return info.Mime()
+	}
+	return m
 }
 
 // castTitle is the title shown on the TV ("title" param when the caller sends one).

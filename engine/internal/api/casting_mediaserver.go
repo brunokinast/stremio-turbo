@@ -50,7 +50,7 @@ func (s *server) handleMediaServer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "can't serve this to the TV: " + err.Error()})
 		return
 	}
-	items := []cast.MediaItem{{Title: load.title, URL: orig, Mime: didlMime(orig), Features: dlnaFeatures, Subtitles: subs}}
+	items := []cast.MediaItem{{Title: load.title, URL: orig, Mime: s.mediaMime(load.source), Features: dlnaFeatures, Subtitles: subs}}
 	if s.canVariant(load.source) {
 		for _, v := range []struct{ name, label string }{{"ts-remux", "TV-friendly copy"}, {"ts-h264", "compatible copy, 1080p"}} {
 			u, err := s.cast.gateway.PublishVariant(load.source, v.name, tok, 0)

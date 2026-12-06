@@ -132,6 +132,7 @@ func (b *Browser) Command(action string, t float64) {
 	switch action {
 	case "stop":
 		b.media = nil
+		b.mediaSeq++ // the page sees a new (empty) media and stops
 	case "pause":
 		b.paused = true
 	case "play":

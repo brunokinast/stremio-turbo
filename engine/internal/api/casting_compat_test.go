@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -150,10 +152,25 @@ func seedCastingDevice(dev CastingDevice, client *av1.AVTransport1) {
 // on loopback.
 func newCastingTestServer(t *testing.T) *server {
 	t.Helper()
+	// No real ffmpeg: its H.264 check would race the tests' own UseFFmpeg,
+	// and the tests' "ffmpeg-fake" makes file probes fail at once.
+	lookFFmpeg = func(string) (string, error) { return "", exec.ErrNotFound }
 	c := newCasting(http.NotFoundHandler(), types.Config{SelfURL: "http://127.0.0.1:11470"})
 	c.gateway.UseAddress(func() (net.IP, error) { return net.IPv4(127, 0, 0, 1), nil })
 	t.Cleanup(c.gateway.Close)
+	resumeWait, resumeCheck = 50*time.Millisecond, 10*time.Millisecond
 	return &server{cast: c}
+}
+
+// waitFor waits until rec has seen action (the resume seek runs once the TV plays).
+func waitFor(t *testing.T, rec *soapRecorder, action string) {
+	t.Helper()
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if slices.Contains(rec.snapshot(), action) {
+			return
+		}
+	}
+	t.Fatalf("no %s: %v", action, rec.snapshot())
 }
 
 func newCastingPlayerRequest(devID, body string) *http.Request {
@@ -260,7 +277,9 @@ func TestCastingLoad_TimeTriggersSeek(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d; want 200, body=%s", w.Code, w.Body.String())
 	}
-	calls := rec.snapshot()
+	waitFor(t, rec, "Seek")
+	// The seek waits for the TV to play: position polls come between.
+	calls := slices.DeleteFunc(rec.snapshot(), func(c string) bool { return c == "GetPositionInfo" })
 	wantOrder := []string{"SetAVTransportURI", "Play", "Seek"}
 	if len(calls) < len(wantOrder) {
 		t.Fatalf("calls = %v; want at least %v", calls, wantOrder)
@@ -399,6 +418,7 @@ func TestCastingSubtitles_ReachTheTVAndReloadOnChange(t *testing.T) {
 	if body := rec.bodyOf("SetAVTransportURI"); !strings.Contains(body, "pt.srt%26offset%3D1500") && !strings.Contains(body, "pt.srt&amp;offset=1500") {
 		t.Errorf("reload lacks the new subtitles and delay: %s", body)
 	}
+	waitFor(t, rec, "Seek")
 	if m := seekTargetRx.FindStringSubmatch(rec.bodyOf("Seek")); m == nil || m[1] != "00:02:05" {
 		t.Errorf("reload didn't return to the TV's position: %v", m)
 	}
@@ -450,7 +470,22 @@ func TestCastingSubtitles_RightAfterLoadKeepsTheResumePoint(t *testing.T) {
 			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
 		}
 	}
+	waitFor(t, rec, "Seek")
 	if m := seekTargetRx.FindStringSubmatch(rec.bodyOf("Seek")); m == nil || m[1] != "00:12:34" {
 		t.Fatalf("reload went to %v, want 00:12:34", m)
+	}
+}
+
+// A TV fetching from the gateway puts "cast" in the state's keepAlive.
+func TestCastKeepsTheEngineAlive(t *testing.T) {
+	s := newCastingTestServer(t)
+	if s.cast.busy() {
+		t.Fatal("busy before any cast")
+	}
+	if _, err := s.cast.publish("dev", "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.cast.busy() {
+		t.Fatal("not busy right after publishing to a TV")
 	}
 }

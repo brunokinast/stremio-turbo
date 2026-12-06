@@ -73,6 +73,11 @@ func TestBrowserTarget(t *testing.T) {
 	if st := b.Status(); st.Time == 500 {
 		t.Fatalf("stale report applied: %+v", st)
 	}
+	// Stop: the page gets a new sequence with no media, so it stops playing.
+	b.Command("stop", 0)
+	if r := poll("?seq=2&time=10&paused=0"); r["seq"] != 3.0 || r["media"] != nil {
+		t.Fatalf("stop not seen by the page: %v", r)
+	}
 	b.Disarm()
 	if w := get(g, "/"); w.Code != 404 {
 		t.Fatalf("page served after disarm: %d", w.Code)

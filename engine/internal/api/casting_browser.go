@@ -105,7 +105,7 @@ func (s *server) browserMedia(load castLoad) (cast.BrowserMedia, error) {
 	if m.Direct, err = s.cast.publish(browserID, load.source); err != nil {
 		return m, err
 	}
-	if !directForCast(load.source) {
+	if direct, _ := s.directForCast(load.source); !direct {
 		hls := self + "/hlsv2/" + newHLSID() + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
 		if m.HLS, err = s.cast.publish(browserID, hls); err != nil {
 			return m, err

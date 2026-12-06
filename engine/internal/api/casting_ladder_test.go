@@ -47,7 +47,7 @@ func TestDLNALoad_StepsDownTheLadder(t *testing.T) {
 	dev := CastingDevice{ID: "dev-ladder", Name: "TV", Type: "dlna"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
-	s.cast.gateway.UseFFmpeg("ffmpeg", "libx264")
+	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "libx264")
 	ih := "0123456789abcdef0123456789abcdef01234567"
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0","time":600000}`)
 	w := httptest.NewRecorder()
@@ -99,7 +99,7 @@ func TestDLNALoad_FormatSurvivesTheLadderGrowing(t *testing.T) {
 	dev := CastingDevice{ID: "dev-grow", Name: "TV", Type: "dlna"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
-	s.cast.gateway.UseFFmpeg("ffmpeg", "") // the H.264 check is still running
+	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "") // the H.264 check is still running
 	ih := "0123456789abcdef0123456789abcdef01234567"
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0","time":0}`)
 	s.handlePlayerControl(httptest.NewRecorder(), req, castingSeg(req))
@@ -108,7 +108,7 @@ func TestDLNALoad_FormatSurvivesTheLadderGrowing(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"format":"mpeg2-ps"`) {
 		t.Fatalf("retry: %d %s", w.Code, w.Body.String())
 	}
-	s.cast.gateway.UseFFmpeg("ffmpeg", "libx264") // ts-h264 joins the ladder
+	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "libx264") // ts-h264 joins the ladder
 	req = newCastingPlayerRequest(dev.ID+"/seek", `{"time":"120"}`)
 	req.URL.Path = "/casting/" + dev.ID + "/player/seek"
 	req.URL.RawQuery = "time=120"

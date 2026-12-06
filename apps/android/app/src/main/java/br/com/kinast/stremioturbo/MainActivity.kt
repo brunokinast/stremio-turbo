@@ -179,6 +179,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             if (ok) {
                 val server = java.net.URLEncoder.encode(Engine.URL.trimEnd('/'), "UTF-8")
                 main.post { web.loadUrl("${Engine.URL}web/#/?streamingServerUrl=$server") }
+                KeepAlive.watch(this)
                 return@Thread
             }
             Thread.sleep(200)
