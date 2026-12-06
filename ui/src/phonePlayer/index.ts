@@ -4,11 +4,13 @@
 // camera area, and the safe area (plan 22 step 4, docs/roadmap/android.md).
 
 import CenterControls from './CenterControls';
+import ExternalDisplayCard from './ExternalDisplayCard';
 import { useCameraAreaToggle } from './cameraArea';
+import useExternalDisplay from './useExternalDisplay';
 import useFullscreenPlayer from './useFullscreenPlayer';
 import usePinch from './usePinch';
 import useSoftwareDecodingNotice from './useSoftwareDecodingNotice';
 import useTouchTaps from './useTouchTaps';
 import useVideoRect from './useVideoRect';
 
-export { CenterControls, useCameraAreaToggle, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect };
+export { CenterControls, ExternalDisplayCard, useCameraAreaToggle, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect };

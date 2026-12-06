@@ -150,7 +150,13 @@ class Player(context: Context, private val events: Events) {
 
     // -- The surface --
 
+    /**
+     * Draws on [surface]: the phone's video view or a TV's (ExternalDisplay). Moving to another
+     * surface lets go of the one in use first, so the two views' callbacks may come in any order.
+     */
     fun attach(surface: Surface) { handler.post {
+        if (this.surface === surface) return@post
+        if (this.surface != null) letGo()
         this.surface = surface
         mpv.attachSurface(surface)
         mpv.setOptionString("force-window", "yes")
@@ -161,17 +167,22 @@ class Player(context: Context, private val events: Events) {
         mpv.setPropertyString("android-surface-size", "${width}x$height")
     } }
 
-    fun detach() {
+    /** Lets go of [surface] if mpv draws on it (a view whose surface is going away). */
+    fun detach(surface: Surface) {
         // Synchronous: the surface must be released before surfaceDestroyed returns.
         val done = java.util.concurrent.CountDownLatch(1)
         handler.post {
-            surface = null
-            mpv.setPropertyString("vo", "null")
-            mpv.setOptionString("force-window", "no")
-            mpv.detachSurface()
+            if (this.surface === surface) letGo()
             done.countDown()
         }
         done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    private fun letGo() {
+        surface = null
+        mpv.setPropertyString("vo", "null")
+        mpv.setOptionString("force-window", "no")
+        mpv.detachSurface()
     }
 
     fun release() { handler.post {

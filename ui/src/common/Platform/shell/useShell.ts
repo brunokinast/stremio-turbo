@@ -66,6 +66,7 @@ const useShell = (): Shell => {
         audioPassthrough: false,
         fullscreenPlayer: false,
         softwareDolbyVision5: false,
+        externalDisplay: false,
         backgroundDownloads: false,
     });
 
@@ -130,6 +131,7 @@ const useShell = (): Shell => {
                         audioPassthrough: shellProperties.audioPassthrough === 'true',
                         fullscreenPlayer: shellProperties.fullscreenPlayer === 'true',
                         softwareDolbyVision5: shellProperties.softwareDolbyVision5 === 'true',
+                        externalDisplay: shellProperties.externalDisplay === 'true',
                         backgroundDownloads: shellProperties.backgroundDownloads === 'true',
                     });
                 }

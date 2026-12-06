@@ -32,6 +32,7 @@ const server = createServer((req, res) => {
             res.end();
             if (url.pathname === '/log') console.log(`  ${body}`);
             if (url.pathname === '/result') resolveVerdict(JSON.parse(body));
+            if (url.pathname === '/display') setDisplay(url.searchParams.get('on') === '1');
         });
         return;
     }
@@ -60,6 +61,9 @@ const pageUrl = `http://127.0.0.1:${port}/${query}`;
 console.log(`conformance page: ${pageUrl}`);
 
 let stop = () => {};
+// The conformance page's second-screen check: Android's simulated (overlay) display; Windows has
+// no capability for it, so the page never asks.
+let setDisplay = () => {};
 if (target === 'windows') {
     const exe = path.join(ROOT, 'apps', 'windows', 'target', 'x86_64-pc-windows-msvc', 'release', 'stremio-turbo.exe');
     try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build (or cargo build --release) first`); process.exit(2); }
@@ -78,7 +82,11 @@ if (target === 'windows') {
     adb('reverse', `tcp:${port}`, `tcp:${port}`);
     adb('shell', 'am', 'force-stop', pkg);
     adb('shell', 'am', 'start', '-n', `${pkg}/.MainActivity`, '--es', 'webui-url', pageUrl);
+    setDisplay = (on) => {
+        try { on ? adb('shell', 'settings', 'put', 'global', 'overlay_display_devices', '1280x720/213') : adb('shell', 'settings', 'delete', 'global', 'overlay_display_devices'); } catch (e) { console.error(`overlay display: ${e.message}`); }
+    };
     stop = () => {
+        setDisplay(false);
         try { adb('shell', 'am', 'force-stop', pkg); adb('reverse', '--remove', `tcp:${port}`); } catch { /* device gone */ }
     };
 }

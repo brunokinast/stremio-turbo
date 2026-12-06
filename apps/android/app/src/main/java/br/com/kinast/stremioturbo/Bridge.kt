@@ -95,6 +95,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
                 .put(prop("streamingServerUrl", streamingServerUrl))
                 .put(prop("fullscreenPlayer", "true"))
                 .put(prop("softwareDolbyVision5", "true")) // OutputPolicy: mpv has no hardware path for it
+                .put(prop("externalDisplay", "true")) // ExternalDisplay: HDMI or mirroring takes the video
             val transport = JSONObject().put("properties", properties).put("signals", JSONArray())
                 .put("methods", JSONArray().put(JSONArray().put("onEvent").put("")))
             return JSONObject().put("id", 0).put("object", "transport").put("type", 3)

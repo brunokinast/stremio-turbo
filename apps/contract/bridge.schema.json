@@ -17,6 +17,7 @@
     "nativeAssSubtitles": { "type": "boolean", "required": false, "description": "capability: the player renders ASS styling itself" },
     "mpvConfig": { "type": "string", "required": false, "description": "capability (present = supported): the user's mpv.conf path; pick-mpv-config and reset-mpv-config work" },
     "audioPassthrough": { "type": "boolean", "required": false, "description": "capability: audio-spdif passthrough works" },
+    "externalDisplay": { "type": "boolean", "required": false, "description": "capability: the app moves the video to a second screen by itself (HDMI, Smart View / Miracast) and sends external-display; the phone stays the remote" },
     "softwareDolbyVision5": { "type": "boolean", "required": false, "description": "capability: Dolby Vision profile 5 plays only with software decoding here (battery, heat), so smart play prefers releases with an HDR10 base layer" },
     "backgroundDownloads": { "type": "boolean", "required": false, "description": "capability: the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Without it downloads stop with the app, and the Downloads screen says so" },
     "fullscreenPlayer": { "type": "boolean", "required": false, "description": "capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle" }
@@ -54,7 +55,8 @@
     "mpv-config-selected": { "arg": "{requestId, path, error}", "required": false },
     "discord-status": { "arg": "{connected}", "required": false },
     "autoupdater-show-notif": { "arg": "none", "required": false },
-    "player-software-decoding": { "arg": "{reason: 'dolby-vision-5' | 'no-hardware-decoder' | 'decoder-refused', detail?: codec and profile}", "required": false, "description": "the app plays this video with software decoding (more battery, more heat); the UI tells the user" }
+    "player-software-decoding": { "arg": "{reason: 'dolby-vision-5' | 'no-hardware-decoder' | 'decoder-refused', detail?: codec and profile}", "required": false, "description": "the app plays this video with software decoding (more battery, more heat); the UI tells the user" },
+    "external-display": { "arg": "{name: string | null, width?: number, height?: number}", "required": false, "description": "the video now plays on this second screen (name null: back on the app's own screen); the UI says so" }
   },
   "mpv": {
     "properties": {

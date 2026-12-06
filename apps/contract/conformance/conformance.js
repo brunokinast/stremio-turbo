@@ -205,6 +205,39 @@
             return { started: Math.round(performance.now() - at) };
         });
 
+        // A second screen (HDMI, mirroring): an app that declares externalDisplay moves the video
+        // there and back without stopping it. The runner turns a simulated display on and off
+        // (Android's overlay display); apps without the capability skip it.
+        const capability = (name) => {
+            const props = init && init.data && init.data.transport && init.data.transport.properties;
+            return (props || []).some((p) => Array.isArray(p) && p[1] === name && p[3] === 'true');
+        };
+        if (capability('externalDisplay')) {
+            await check('a second screen takes the video and gives it back, playing on', async () => {
+                const display = (on) => fetch(`display?on=${on ? 1 : 0}`, { method: 'POST' });
+                try {
+                    const at = performance.now();
+                    send('mpv-command', ['loadfile', media, 'replace', '-1', 'start=+1']);
+                    send('mpv-set-prop', ['pause', false]);
+                    await waitFor('playing', prop('time-pos', (d) => d >= 1.5), 10000, at);
+                    const on = performance.now();
+                    await display(true);
+                    const shown = await waitFor('external-display with a name', (e) => e.name === 'external-display' && e.arg && e.arg.name, 15000, on);
+                    const t1 = latest('time-pos');
+                    await waitFor('time-pos advancing on the second screen', prop('time-pos', (d) => d > t1 + 1), 5000, shown.t);
+                    const off = performance.now();
+                    await display(false);
+                    const back = await waitFor('external-display back (name null)', (e) => e.name === 'external-display' && e.arg && e.arg.name === null, 15000, off);
+                    const t2 = latest('time-pos');
+                    await waitFor('time-pos advancing back on the app', prop('time-pos', (d) => d > t2 + 1), 5000, back.t);
+                    expect(latest('vid') !== 'no' && latest('vid') !== false, `vid ${latest('vid')}`);
+                    return { screen: shown.arg.name, size: `${shown.arg.width}x${shown.arg.height}` };
+                } finally {
+                    await display(false);
+                }
+            });
+        }
+
         await check('stop ends playback: mpv-event-ended stop', async () => {
             const at = performance.now();
             send('mpv-command', ['stop']);

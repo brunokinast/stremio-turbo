@@ -47,7 +47,7 @@ import java.net.URL
  * With the `webui-url` extra it loads that page instead and starts no engine (the conformance
  * runner, scripts/contract.mjs android), like the Windows app's --development.
  */
-class MainActivity : Activity(), Bridge.Host, Player.Events {
+class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Listener {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var root: FrameLayout
     private lateinit var video: SurfaceView
@@ -65,6 +65,10 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     private var software = false // the output path (Player.output): mpv lays the picture out itself
     private var margins = VideoLayout.Margins()
     private var fullscreen = false
+    private lateinit var externalDisplay: ExternalDisplay
+    private var screen: ExternalDisplay.Screen? = null // the TV the video plays on, if any
+    private var subtitleText = ""
+    private val subtitleStyles = linkedMapOf<String, Any>() // replayed on a TV's new subtitle view
 
     override val version: String get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
     override val streamingServerUrl: String get() = if (devUrl == null) Engine.URL else ""
@@ -111,16 +115,19 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         followNetwork()
 
         player = Player(this, this)
+        // The phone's view draws only while no TV has the video.
         video.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = player.resize(width, height)
-            override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach()
+            override fun surfaceCreated(holder: SurfaceHolder) { if (screen == null) player.attach(holder.surface) }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { if (screen == null) player.resize(width, height) }
+            override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
         })
 
         val origins = mutableSetOf(Bridge.origin(Engine.URL))
         devUrl?.let { origins += Bridge.origin(it) }
         bridge = Bridge(web, origins, this)
         handleIntent(intent)
+        externalDisplay = ExternalDisplay(this, this) // a TV already connected takes the video now
+        externalDisplay.start()
 
         val dev = devUrl
         if (dev != null) web.loadUrl(dev) else startEngine()
@@ -199,8 +206,9 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
         bridge.signal("win-visibility-changed", JSONObject().put("visible", true).put("visibility", 1).put("isFullscreen", fullscreen))
     }
 
+    /** The picture turns the phone only while the phone shows it; with a TV it's the remote. */
     private fun orient() {
-        requestedOrientation = VideoLayout.orientation(fullscreen, videoSize.first, videoSize.second)
+        requestedOrientation = VideoLayout.orientation(fullscreen && screen == null, videoSize.first, videoSize.second)
     }
 
     override fun quit() = finishAndRemoveTask()
@@ -211,13 +219,43 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     // -- Player.Events (from the player thread) --
 
     override fun signal(name: String, arg: Any?) = bridge.signal(name, arg)
-    override fun subtitle(ass: String) { main.post { subtitles.setText(ass) } }
-    override fun subtitleStyle(name: String, value: Any) { main.post { subtitles.setStyle(name, value) } }
+    override fun subtitle(ass: String) { main.post { subtitleText = ass; subtitleViews().forEach { it.setText(ass) } } }
+    override fun subtitleStyle(name: String, value: Any) { main.post { subtitleStyles[name] = value; subtitleViews().forEach { it.setStyle(name, value) } } }
     override fun videoSize(width: Int, height: Int) { main.post { videoSize = width to height; fit(); orient() } }
     override fun fill(keepAspect: Boolean, panscan: Double) { main.post { this.keepAspect = keepAspect; this.panscan = panscan; fit() } }
     override fun margins(margins: VideoLayout.Margins) { main.post { this.margins = margins; fit() } }
 
-    override fun output(software: Boolean) { main.post { this.software = software; subtitles.visibility = if (software) View.GONE else View.VISIBLE; fit() } }
+    override fun output(software: Boolean) { main.post { this.software = software; subtitleViews().forEach { it.visibility = if (software) View.GONE else View.VISIBLE }; fit() } }
+
+    private fun subtitleViews() = listOfNotNull(subtitles, screen?.subtitles)
+
+    // -- ExternalDisplay.Listener: the video moves to a TV and back --
+
+    override fun shown(screen: ExternalDisplay.Screen) {
+        this.screen = screen
+        screen.subtitles.visibility = if (software) View.GONE else View.VISIBLE
+        subtitleStyles.forEach { (name, value) -> screen.subtitles.setStyle(name, value) }
+        screen.subtitles.setText(subtitleText)
+        screen.video.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = player.attach(holder.surface)
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = player.resize(width, height)
+            override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
+        })
+        screen.root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) fit() }
+        video.visibility = View.GONE // its surface goes, and with it the phone's picture
+        fit()
+        orient()
+        send("external-display", JSONObject().put("name", screen.name).put("width", screen.width).put("height", screen.height))
+    }
+
+    override fun gone(screen: ExternalDisplay.Screen) {
+        if (this.screen !== screen) return
+        this.screen = null
+        video.visibility = View.VISIBLE // its new surface takes the picture back
+        fit()
+        orient()
+        send("external-display", JSONObject().put("name", JSONObject.NULL))
+    }
 
     /** The UI shows the notice (its toast, its text). */
     override fun softwareDecoding(reason: String, detail: String?) {
@@ -243,9 +281,13 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
      */
     private fun fit() {
         val (w, h) = videoSize
-        val box = VideoLayout.box(w, h, root.width, root.height, keepAspect, panscan, margins) ?: return
-        place(video, if (software) VideoLayout.area(root.width, root.height, margins) else box)
-        place(subtitles, VideoLayout.visible(box, root.width, root.height))
+        val tv = screen
+        // On a TV the whole screen is the picture's: no cutout, no system bars, no UI margins.
+        val parent = tv?.root ?: root
+        val margins = if (tv != null) VideoLayout.Margins() else margins
+        val box = VideoLayout.box(w, h, parent.width, parent.height, keepAspect, panscan, margins) ?: return
+        place(tv?.video ?: video, if (software) VideoLayout.area(parent.width, parent.height, margins) else box)
+        place(tv?.subtitles ?: subtitles, VideoLayout.visible(box, parent.width, parent.height))
     }
 
     private fun place(view: View, box: VideoLayout.Box) {
@@ -281,7 +323,9 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
 
     override fun onStop() {
         unregisterReceiver(noisy)
-        player.pause() // no background playback (that needs a media session; later)
+        // No background playback (that needs a media session; later), except on a TV: the phone is
+        // only its remote then.
+        if (screen == null) player.pause()
         super.onStop()
     }
 
@@ -310,6 +354,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events {
     override fun onDestroy() {
         connectivity.unregisterNetworkCallback(network)
         audio.abandonAudioFocusRequest(focus)
+        externalDisplay.stop()
         player.release()
         web.destroy()
         super.onDestroy()

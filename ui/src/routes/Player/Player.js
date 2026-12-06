@@ -8,7 +8,7 @@ const debounce = require('lodash.debounce');
 const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
-const { CenterControls, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
+const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -98,6 +98,7 @@ const Player = () => {
     const [fullscreen, , , toggleFullscreen, , setVideoElement] = useFullscreen();
     const fullscreenPlayer = useFullscreenPlayer();
     useSoftwareDecodingNotice();
+    const externalDisplay = useExternalDisplay();
 
     React.useEffect(() => {
         const el = video.containerRef.current?.querySelector('video');
@@ -1045,6 +1046,12 @@ const Player = () => {
                     <div className={classnames(styles['layer'], styles['background-layer'])}>
                         <img className={styles['image']} src={metaItemContent?.background} />
                     </div>
+                    :
+                    null
+            }
+            {
+                externalDisplay !== null ?
+                    <ExternalDisplayCard className={styles['layer']} name={externalDisplay} />
                     :
                     null
             }
