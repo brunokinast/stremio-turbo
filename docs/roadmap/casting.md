@@ -28,13 +28,13 @@ Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
 |---|---|---|---|---|
 | 1 | mpv on the external display | yes (Part 0) | emulator overlay display | S25 + HDMI / Smart View |
 | 2 | Mirror screen button | yes | emulator settings screen; Win+K panel | S25 Smart View |
-| 3 | DLNA push | yes, on by default | Kodi: load, resume, seek (also paused), subtitles | Samsung/LG/Sony quirks |
+| 3 | DLNA push | yes, on by default | Kodi: load, resume, seek (also paused), subtitles; **S25 → Macast**: discovery, resume, seek, ladder (casting-plans/s25-tests.md) | Samsung/LG/Sony quirks, subtitles |
 | 4 | Google Cast | yes (own CASTV2 sender) | fake device | any Chromecast / Google TV |
 | 5 | Wi-Fi Direct TVs in the list | yes (Android) | unit tests | S25 near a Miracast TV |
-| 6 | TV's browser | yes | headless Edge: resume, subtitles, controls | a TV browser |
+| 6 | TV's browser | yes | headless Edge, also served from the S25: direct MP4, resume, subtitles, controls, stop | a TV browser |
 | 7 | LG via SSAP | yes | fake TV | an LG TV (one "Allow") |
-| 8 | TV's media app (DLNA server) | yes | Kodi's UPnP browser | Roku, TV media menus |
-| 9 | Format ladder + Try another way | yes (Windows and Android: bundled LGPL ffmpeg, H.264 through MediaCodec; part 9) | Kodi: all 4 rungs; Android emulator: every copy and the HLS route | real Sink lists; speed on the S25 |
+| 8 | TV's media app (DLNA server) | yes | Kodi's UPnP browser; S25: M-SEARCH and Browse, all items play | Roku, TV media menus |
+| 9 | Format ladder + Try another way | yes (Windows and Android: bundled LGPL ffmpeg, H.264 through MediaCodec; part 9) | Kodi: all 4 rungs; Android emulator: every copy and the HLS route | real Sink lists; a 40–80 Mbps remux on the S25 (16 Mbps clip: 2.0x real time) |
 | 10 | Can't find your TV? | yes | probe and network check on this LAN | an isolating network |
 
 ## Later, only if measured worth it

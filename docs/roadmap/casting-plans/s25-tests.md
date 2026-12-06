@@ -1,0 +1,50 @@
+# Casting: tests on the Galaxy S25, with the PC as the TV (2026-12-06)
+
+- **Setup:**
+  - S25 (SM-S931B, Android 17): debug build, wireless adb, Wi-Fi 5 GHz.
+  - PC on Ethernet (100 Mbps link), same LAN.
+  - Stand-ins for the TV:
+    - headless Edge for the TV's browser;
+    - Macast v0.7 (mpv) for a DLNA TV;
+    - a UPnP browse script for a TV's media app.
+- **Sources:**
+  - Sintel (public torrent, 1080p H.264 MP4) for the flows.
+  - A 62 s cut of a 4K HEVC 10-bit Dolby Vision 8.1 file (16 Mbps) for speed.
+- **No real TV.** Google Cast and LG have no stand-in, so they weren't tested.
+
+## Results
+| Step | Result |
+|---|---|
+| Engine on the S25 | `h264=h264_mediacodec` passes its test encode; LAN address right; work folder in `no_backup/tmp` |
+| 4K HDR → 1080p H.264 (`ts-h264`) | hable chain: 82 s for 62 s (**0.76x, would stutter**). Fast single pass: 31 s (**2.0x**); decoding alone takes 30 s |
+| `ts-remux` / `mpeg2-ps` | 1 s / 37 s (1.66x) for 62 s |
+| HLS from the torrent | 10 of 10 segments: first 0.4 s, after a seek 0.8–3.6 s |
+| Gateway throughput, phone → PC | 10 MB/s (80 Mbps): the PC's 100 Mbps Ethernet is the limit, not the phone |
+| TV's browser (Edge) | plays the MP4 directly; resume at 1:00; pause, seek, subtitles, status to the phone, stop |
+| DLNA (Macast) | discovery; resume at 2:00; pause and seek; "Try another way" through all 4 formats, keeping the position; clean `ladder_end` |
+| Media server | the phone answers M-SEARCH; Browse lists the original (`video/mp4`) and two copies, and all three play |
+| Background | app in the background for 60 s with a DLNA cast: not frozen, the TV kept playing |
+
+## Bugs found and fixed
+- **DLNA discovery never worked on Android.** goupnp starts its search with `net.Interfaces`, which Android 11+ blocks. `cast.DiscoverRoots` searches from the addresses anet lists.
+- **Android froze the app when the screen locked or the user left it** (`isFrozen=true`), which stops any cast.
+  - The state document has `keepAlive`: "cast" means a TV fetched within 2 min, or within 1 h while a cast is loaded; the other reason is "downloads".
+  - The app runs a foreground service (mediaPlayback/dataSync, "Casting to a TV") while it isn't empty.
+- **HDR to SDR was too slow on the phone.** It's now `RIVULET_TRANSCODE_TONEMAP=fast`: one zscale pass with white at 100 nits, scaled in zscale. The owner chose it over hable at 720p.
+- **The DLNA resume seek was ignored.** It was sent before the TV played. It now waits until the position moves, then checks the TV got there and retries once.
+- **A torrent URL has no extension.** The gateway now probes the file once (`MediaInfo`):
+  - an MP4 was announced as MKV to the ladder, the media server and the TV;
+  - the TV page always took HLS, which made the phone transcode files any browser plays as they are.
+- **The TV page:**
+  - it falls back to the file when HLS loads nothing for 20 s (desktop Edge says "maybe" to HLS, then stalls);
+  - stop now reaches it (the media sequence wasn't bumped).
+
+## Not verified
+- **Subtitles over DLNA.** Macast ignores sidecar subtitles. Real TVs use Samsung's `CaptionInfo.sec` header or an SRT resource.
+- **A real 4K remux (40–80 Mbps) on the phone.** The test clip was 16 Mbps, and software HEVC decoding scales with bitrate.
+- **Hotspot** (step 6) and **Smart View / second screen** (step 7): left for the owner (steps in the session summary).
+- **Google Cast, LG, and real TV firmware.**
+
+## PC notes for later DLNA tests
+- **Windows' SSDP Discovery service** (`SSDPSRV`) binds `<lan ip>:1900` and takes M-SEARCH before any other renderer on the PC. Stop it while testing with a PC renderer.
+- **Kodi** worked before because it uses its own discovery.
