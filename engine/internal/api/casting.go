@@ -58,6 +58,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
+	"github.com/rivulet-kodi/rivulet-engine/internal/cast/googlecast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
@@ -164,6 +165,8 @@ type casting struct {
 	mu      sync.Mutex
 	tokens  map[string]string   // device id → gateway token
 	loads   map[string]castLoad // device id → what it plays
+
+	googleCast map[string]*googlecast.Session // device id → its Cast session
 }
 
 func (c *casting) loaded(deviceID string, l castLoad) {
@@ -180,7 +183,7 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 }
 
 func newCasting(inner http.Handler, cfg types.Config) *casting {
-	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}}
+	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{}}
 }
 
 // publish returns the URL device can fetch for an engine URL (remote URLs
@@ -304,6 +307,12 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"error": fmt.Sprintf("device %q not found", devID),
 		})
+		return
+	}
+
+	if dev.Type == googleCastType {
+		params := castingParams(r)
+		s.handleGoogleCast(w, dev, castingCommand(seg, params), params)
 		return
 	}
 
@@ -441,22 +450,31 @@ func castingCommand(seg []string, params url.Values) string {
 // castingLoad sends SetAVTransportURI(source) followed by Play, then seeks
 // to "time" (ms) when it's a resume position.
 func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice, params url.Values) {
+	load, errMsg := loadFromParams(params)
+	if errMsg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": errMsg})
+		return
+	}
+	resp, status := s.dlnaLoad(client, dev, load, load.start)
+	writeJSON(w, status, resp)
+}
+
+// loadFromParams reads a load command: source, title, subtitles and the
+// start position.
+func loadFromParams(params url.Values) (castLoad, string) {
 	source := params.Get("source")
 	if source == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "missing source param"})
-		return
+		return castLoad{}, "missing source param"
 	}
 	// Reject non-http(s) schemes before passing the URI to the device.
 	if u, err := url.Parse(source); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "source must be an http or https URL"})
-		return
+		return castLoad{}, "source must be an http or https URL"
 	}
 	load := castLoad{source: source, title: castTitle(params)}
 	if !isJSONNull(params, "subtitlesSrc") {
 		load.subtitles = params.Get("subtitlesSrc")
 		load.subtitlesDelay, _ = strconv.Atoi(params.Get("subtitlesDelay"))
 	}
-	var startSecs float64
 	// Core always sends "time" alongside "source" for Play/load
 	// (PlayOnDeviceArgs.time in runtime/msg/action.rs; cast_request in
 	// casting.rs sends args.time.unwrap_or(0)), in milliseconds — the same
@@ -465,11 +483,9 @@ func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, de
 	// actual resume position; time == 0 means "start from the beginning",
 	// which SetAVTransportURI+Play already does.
 	if ms, err := strconv.ParseFloat(params.Get("time"), 64); err == nil && ms > 0 && validSeekSecs(ms/1000) {
-		startSecs = ms / 1000
+		load.start = ms / 1000
 	}
-	load.start = startSecs
-	resp, status := s.dlnaLoad(client, dev, load, startSecs)
-	writeJSON(w, status, resp)
+	return load, ""
 }
 
 // castLoad is what was last loaded on a device: a subtitle change reloads it.
@@ -612,15 +628,8 @@ func (s *server) castingStop(w http.ResponseWriter, client *av1.AVTransport1, de
 // one when the cast starts) touches nothing.
 func (s *server) castingSubtitles(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice, params url.Values) {
 	resp := map[string]any{"status": "ok", "action": "subtitles", "deviceId": dev.ID}
-	last, ok := s.cast.lastLoad(dev.ID)
-	ok = ok && last.source != ""
-	next := last
-	next.subtitles = ""
-	if !isJSONNull(params, "subtitlesSrc") {
-		next.subtitles = params.Get("subtitlesSrc")
-	}
-	next.subtitlesDelay, _ = strconv.Atoi(params.Get("subtitlesDelay"))
-	if !ok || (next.subtitles == last.subtitles && next.subtitlesDelay == last.subtitlesDelay) {
+	last, next, changed := s.cast.subtitleChange(dev.ID, params)
+	if !changed {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -632,19 +641,38 @@ func (s *server) castingSubtitles(w http.ResponseWriter, client *av1.AVTransport
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		return
 	}
-	// Core sends the subtitles right after the load. A TV still loading
-	// reports 0:00:00 or even the previous item's position (Kodi), so within
-	// the first seconds the load's own start is the position.
-	pos := hhmmssToSecs(relTime)
-	if pos < 1 || time.Since(last.at) < 10*time.Second {
-		pos = last.start + max(0, time.Since(last.at).Seconds()-2)
-	}
+	pos := reloadAt(last, hhmmssToSecs(relTime))
 	next.start = pos
 	out, status := s.dlnaLoad(client, dev, next, pos)
 	if status == http.StatusOK {
 		out["action"] = "subtitles"
 	}
 	writeJSON(w, status, out)
+}
+
+// subtitleChange reads a subtitles command against what the device plays:
+// changed is false when nothing plays or nothing changes.
+func (c *casting) subtitleChange(deviceID string, params url.Values) (last, next castLoad, changed bool) {
+	last, ok := c.lastLoad(deviceID)
+	next = last
+	next.subtitles = ""
+	if !isJSONNull(params, "subtitlesSrc") {
+		next.subtitles = params.Get("subtitlesSrc")
+	}
+	next.subtitlesDelay, _ = strconv.Atoi(params.Get("subtitlesDelay"))
+	changed = ok && last.source != "" && (next.subtitles != last.subtitles || next.subtitlesDelay != last.subtitlesDelay)
+	return last, next, changed
+}
+
+// reloadAt is where to reload what last loaded, given the position the TV
+// reports. Core sends the subtitles right after the load, and a TV still
+// loading reports 0:00:00 or even the previous item's position (Kodi), so
+// within the first seconds the load's own start is the position.
+func reloadAt(last castLoad, reported float64) float64 {
+	if reported < 1 || time.Since(last.at) < 10*time.Second {
+		return last.start + max(0, time.Since(last.at).Seconds()-2)
+	}
+	return reported
 }
 
 // hhmmssToSecs parses a UPnP H+:MM:SS[.F+] time (0 when it isn't one).
@@ -820,6 +848,9 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 
 	// goupnp.DiscoverDevicesCtx: sends SSDP M-SEARCH (2 s internal window),
 	// then fetches and parses the device description XML for each responder.
+	// Google Cast receivers answer mDNS while SSDP runs.
+	castCh := make(chan []CastingDevice, 1)
+	go func() { castCh <- googleCastList(ctx) }()
 	maybeDevs, _ := goupnp.DiscoverDevicesCtx(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
 
 	clients := make(map[string]*av1.AVTransport1)
@@ -865,6 +896,9 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 			clients[dev.ID] = client
 		}
 	}
+	// A TV with both (Cast built in, and DLNA) is listed under each: Cast
+	// first, it handles more formats.
+	devices = append(<-castCh, devices...)
 	return devices, clients
 }
 
