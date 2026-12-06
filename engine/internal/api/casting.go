@@ -25,9 +25,9 @@
 //	  pause         → Pause
 //	  stop          → Stop (core sends this as {"source": null})
 //	  seek          → Seek(Unit=REL_TIME, Target=HH:MM:SS from "time" param)
-//	  subtitles     → acknowledged only; no standard AVTransport:1 action
-//	                   exists for live subtitle track/offset changes
-//	  status        → GetPositionInfo → {trackDuration, relTime, trackURI}
+//	  subtitles     → reload at the current position with the new subtitles
+//	                   (AVTransport:1 has no action to change them in place)
+//	  status        → GetPositionInfo + GetTransportInfo → {state, trackDuration, relTime, trackURI}
 //
 // Command resolution: (1) path suffix /casting/:id/player/:cmd, (2) ?command=,
 // (3) inferred from param presence (source→load, null source→stop,
@@ -46,6 +46,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -161,11 +162,25 @@ func (t *limitedBodyTransport) RoundTrip(req *http.Request) (*http.Response, err
 type casting struct {
 	gateway *cast.Gateway
 	mu      sync.Mutex
-	tokens  map[string]string // device id → gateway token
+	tokens  map[string]string   // device id → gateway token
+	loads   map[string]castLoad // device id → what it plays
+}
+
+func (c *casting) loaded(deviceID string, l castLoad) {
+	c.mu.Lock()
+	c.loads[deviceID] = l
+	c.mu.Unlock()
+}
+
+func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	l, ok := c.loads[deviceID]
+	return l, ok
 }
 
 func newCasting(inner http.Handler, cfg types.Config) *casting {
-	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}}
+	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}}
 }
 
 // publish returns the URL device can fetch for an engine URL (remote URLs
@@ -319,7 +334,7 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 	case "seek":
 		s.castingSeek(w, client, dev, params)
 	case "subtitles":
-		s.castingSubtitles(w, dev, params)
+		s.castingSubtitles(w, client, dev, params)
 	case "status":
 		s.castingStatus(w, client, dev)
 	default:
@@ -423,85 +438,130 @@ func castingCommand(seg []string, params url.Values) string {
 	return "status"
 }
 
-// castingLoad sends SetAVTransportURI(source) followed by Play.
-// AVTransport actions: SetAVTransportURI → Play.
+// castingLoad sends SetAVTransportURI(source) followed by Play, then seeks
+// to "time" (ms) when it's a resume position.
 func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice, params url.Values) {
-	mediaURI := params.Get("source")
-	if mediaURI == "" {
+	source := params.Get("source")
+	if source == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "missing source param"})
 		return
 	}
 	// Reject non-http(s) schemes before passing the URI to the device.
-	if u, err := url.Parse(mediaURI); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	if u, err := url.Parse(source); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "source must be an http or https URL"})
 		return
 	}
-	// The player's URL is the engine on 127.0.0.1, which the TV can't reach:
-	// publish it on the LAN gateway.
-	mediaURI, err := s.cast.publish(dev.ID, mediaURI)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "can't serve this to the TV: " + err.Error()})
-		return
+	load := castLoad{source: source, title: castTitle(params)}
+	if !isJSONNull(params, "subtitlesSrc") {
+		load.subtitles = params.Get("subtitlesSrc")
+		load.subtitlesDelay, _ = strconv.Atoi(params.Get("subtitlesDelay"))
 	}
-
-	// Build DIDL-Lite metadata. The URI inside <res> is XML-escaped because it
-	// is embedded in manually-constructed XML. The full DIDL string is passed
-	// raw to SetAVTransportURI — goupnp encodes it for the SOAP body.
-	didl := fmt.Sprintf(
-		`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"`+
-			` xmlns:dc="http://purl.org/dc/elements/1.1/"`+
-			` xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">`+
-			`<item id="1" parentID="0" restricted="1">`+
-			`<dc:title>%s</dc:title>`+
-			`<upnp:class>object.item.videoItem</upnp:class>`+
-			`<res protocolInfo="http-get:*:%s:%s">%s</res>`+
-			`</item></DIDL-Lite>`,
-		xmlEscape(castTitle(params)), didlMime(mediaURI), dlnaFeatures, xmlEscape(mediaURI),
-	)
-
-	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
-	defer cancel()
-	if err := client.SetAVTransportURICtx(ctx, 0, mediaURI, didl); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
-		return
-	}
-
-	ctx2, cancel2 := context.WithTimeout(context.Background(), soapTimeout)
-	defer cancel2()
-	if err := client.PlayCtx(ctx2, 0, "1"); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"error": "SetAVTransportURI OK but Play failed: " + err.Error(),
-		})
-		return
-	}
-	resp := map[string]any{
-		"status":   "ok",
-		"action":   "load+play",
-		"deviceId": dev.ID,
-		"uri":      mediaURI,
-	}
-
+	var startSecs float64
 	// Core always sends "time" alongside "source" for Play/load
 	// (PlayOnDeviceArgs.time in runtime/msg/action.rs; cast_request in
 	// casting.rs sends args.time.unwrap_or(0)), in milliseconds — the same
 	// unit as the rest of the wire API's resume-position fields (e.g.
 	// LibraryItemState.time_offset in models/player.rs). Seek only for an
 	// actual resume position; time == 0 means "start from the beginning",
-	// which SetAVTransportURI+Play already does. A seek failure here must
-	// not fail the load response: playback already started successfully.
-	if rawTime := params.Get("time"); rawTime != "" {
-		if ms, err := strconv.ParseFloat(rawTime, 64); err == nil && ms > 0 && validSeekSecs(ms/1000) {
-			target, err := seekToSecs(client, ms/1000)
-			if err != nil {
-				logging.For("casting").Debug("resume seek after load failed",
-					"device_id", dev.ID, "target", target, "err", err)
-			} else {
-				resp["seek"] = target
-			}
+	// which SetAVTransportURI+Play already does.
+	if ms, err := strconv.ParseFloat(params.Get("time"), 64); err == nil && ms > 0 && validSeekSecs(ms/1000) {
+		startSecs = ms / 1000
+	}
+	load.start = startSecs
+	resp, status := s.dlnaLoad(client, dev, load, startSecs)
+	writeJSON(w, status, resp)
+}
+
+// castLoad is what was last loaded on a device: a subtitle change reloads it.
+type castLoad struct {
+	source         string // the player's URL (engine or remote)
+	title          string
+	subtitles      string    // the subtitle URL the player uses ("" for none)
+	subtitlesDelay int       // ms
+	start          float64   // s, where it started: the position while the TV still loads
+	at             time.Time // when it was loaded
+}
+
+// dlnaLoad publishes load's URLs on the LAN gateway, loads them with DIDL
+// metadata a TV understands (protocolInfo, an SRT subtitle resource and
+// Samsung's CaptionInfoEx), plays, and seeks to startSecs if > 0. A seek
+// failure doesn't fail the load: playback already started.
+func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load castLoad, startSecs float64) (map[string]any, int) {
+	source := load.source
+	var subsURI string
+	if load.subtitles != "" {
+		// The engine converts any subtitle to SRT (what TVs read), applying the delay.
+		srt := strings.TrimSuffix(s.cfg.SelfURL, "/") + "/subtitles.srt?from=" + url.QueryEscape(load.subtitles)
+		if load.subtitlesDelay != 0 {
+			srt += "&offset=" + strconv.Itoa(load.subtitlesDelay)
 		}
+		if u, err := url.Parse(source); err == nil {
+			q := u.Query()
+			q.Set("subtitles", srt) // Samsung's CaptionInfo.sec header (api.go)
+			u.RawQuery = q.Encode()
+			source = u.String()
+		}
+		subsURI = srt
+	}
+	// The player's URL is the engine on 127.0.0.1, which the TV can't reach:
+	// publish it on the LAN gateway.
+	mediaURI, err := s.cast.publish(dev.ID, source)
+	if err == nil && subsURI != "" {
+		subsURI, err = s.cast.publish(dev.ID, subsURI)
+	}
+	if err != nil {
+		return map[string]any{"error": "can't serve this to the TV: " + err.Error()}, http.StatusBadGateway
 	}
 
-	writeJSON(w, http.StatusOK, resp)
+	// Build DIDL-Lite metadata. URIs are XML-escaped because they are
+	// embedded in manually-constructed XML; the full DIDL string is passed
+	// raw to SetAVTransportURI, which goupnp encodes for the SOAP body.
+	subsXML := ""
+	if subsURI != "" {
+		subsXML = fmt.Sprintf(`<res protocolInfo="http-get:*:text/srt:*">%[1]s</res>`+
+			`<sec:CaptionInfoEx sec:type="srt">%[1]s</sec:CaptionInfoEx>`, xmlEscape(subsURI))
+	}
+	didl := fmt.Sprintf(
+		`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"`+
+			` xmlns:dc="http://purl.org/dc/elements/1.1/"`+
+			` xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"`+
+			` xmlns:sec="http://www.sec.co.kr/">`+
+			`<item id="1" parentID="0" restricted="1">`+
+			`<dc:title>%s</dc:title>`+
+			`<upnp:class>object.item.videoItem</upnp:class>`+
+			`<res protocolInfo="http-get:*:%s:%s">%s</res>%s`+
+			`</item></DIDL-Lite>`,
+		xmlEscape(load.title), didlMime(mediaURI), dlnaFeatures, xmlEscape(mediaURI), subsXML,
+	)
+
+	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+	defer cancel()
+	if err := client.SetAVTransportURICtx(ctx, 0, mediaURI, didl); err != nil {
+		return map[string]any{"error": err.Error()}, http.StatusBadGateway
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), soapTimeout)
+	defer cancel2()
+	if err := client.PlayCtx(ctx2, 0, "1"); err != nil {
+		return map[string]any{"error": "SetAVTransportURI OK but Play failed: " + err.Error()}, http.StatusBadGateway
+	}
+	load.at = time.Now()
+	s.cast.loaded(dev.ID, load)
+	resp := map[string]any{
+		"status":   "ok",
+		"action":   "load+play",
+		"deviceId": dev.ID,
+		"uri":      mediaURI,
+	}
+	if startSecs > 0 {
+		target, err := seekToSecs(client, startSecs)
+		if err != nil {
+			logging.For("casting").Debug("resume seek after load failed",
+				"device_id", dev.ID, "target", target, "err", err)
+		} else {
+			resp["seek"] = target
+		}
+	}
+	return resp, http.StatusOK
 }
 
 // castingPlay sends Play(Speed=1).
@@ -534,38 +594,72 @@ func (s *server) castingStop(w http.ResponseWriter, client *av1.AVTransport1, de
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		return
 	}
+	s.cast.loaded(dev.ID, castLoad{}) // nothing to reload on a subtitle change
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "action": "stop", "deviceId": dev.ID})
 }
 
-// castingSubtitles acknowledges a subtitle-track/offset update from core
+// castingSubtitles applies a subtitle-track/offset update from core
 // (CastingSubtitles{subtitlesSrc, subtitlesDelay}, runtime/msg/action.rs),
 // sent bare via cast_request's Command::Subtitles arm in
 // streaming_server/casting.rs — no "source" field, so castingCommand routes
 // it here instead of falling through to "status".
 //
-// AVTransport:1 has no standard action for changing the subtitle track or
-// timing offset of an item that is already loaded. The closest analogue —
-// re-issuing SetAVTransportURI with a vendor-specific sec:CaptionInfo /
-// sec:CaptionInfoEx attribute in the DIDL-Lite <res> element (a Samsung DLNA
-// extension some renderers honor) — causes most renderers to reload the
-// stream from its current position, trading a subtitle change for a visible
-// playback interruption; that tradeoff cannot be safely evaluated without a
-// matrix of real hardware to test against. So this deliberately does not
-// touch AVTransport state (no GetPositionInfo/SetAVTransportURI/Seek call):
-// it just answers 200 so core does not surface the update as a failure, and
-// logs at debug for diagnosis. It intentionally does NOT reuse castingStatus
-// — GetPositionInfo after a subtitle-only change is unnecessary chatter to
-// the device and would misreport the response shape as a poll result.
-func (s *server) castingSubtitles(w http.ResponseWriter, dev *CastingDevice, params url.Values) {
-	logging.For("casting").Debug("subtitles update acknowledged (no DLNA action taken)",
-		"device_id", dev.ID,
-		"subtitles_src", params.Get("subtitlesSrc"),
-		"subtitles_delay", params.Get("subtitlesDelay"))
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":   "ok",
-		"action":   "subtitles",
-		"deviceId": dev.ID,
-	})
+// AVTransport:1 has no action to change the subtitles of a loaded item, so a
+// real change reloads what the device plays (dlnaLoad: an SRT resource and
+// Samsung's CaptionInfoEx) at its current position: a second of
+// interruption, against subtitles never reaching the TV (upstream only
+// acknowledged). An update that changes nothing (core repeats the current
+// one when the cast starts) touches nothing.
+func (s *server) castingSubtitles(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice, params url.Values) {
+	resp := map[string]any{"status": "ok", "action": "subtitles", "deviceId": dev.ID}
+	last, ok := s.cast.lastLoad(dev.ID)
+	ok = ok && last.source != ""
+	next := last
+	next.subtitles = ""
+	if !isJSONNull(params, "subtitlesSrc") {
+		next.subtitles = params.Get("subtitlesSrc")
+	}
+	next.subtitlesDelay, _ = strconv.Atoi(params.Get("subtitlesDelay"))
+	if !ok || (next.subtitles == last.subtitles && next.subtitlesDelay == last.subtitlesDelay) {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	// DLNA has no "change subtitles" action: reload at the current position.
+	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+	_, _, _, _, relTime, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
+	cancel()
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		return
+	}
+	// Core sends the subtitles right after the load. A TV still loading
+	// reports 0:00:00 or even the previous item's position (Kodi), so within
+	// the first seconds the load's own start is the position.
+	pos := hhmmssToSecs(relTime)
+	if pos < 1 || time.Since(last.at) < 10*time.Second {
+		pos = last.start + max(0, time.Since(last.at).Seconds()-2)
+	}
+	next.start = pos
+	out, status := s.dlnaLoad(client, dev, next, pos)
+	if status == http.StatusOK {
+		out["action"] = "subtitles"
+	}
+	writeJSON(w, status, out)
+}
+
+// hhmmssToSecs parses a UPnP H+:MM:SS[.F+] time (0 when it isn't one).
+func hhmmssToSecs(t string) float64 {
+	parts := strings.Split(t, ":")
+	if len(parts) != 3 {
+		return 0
+	}
+	h, e1 := strconv.ParseFloat(parts[0], 64)
+	m, e2 := strconv.ParseFloat(parts[1], 64)
+	sec, e3 := strconv.ParseFloat(parts[2], 64)
+	if e1 != nil || e2 != nil || e3 != nil {
+		return 0
+	}
+	return h*3600 + m*60 + sec
 }
 
 // seekToSecs issues Seek(Unit=REL_TIME) to the given offset (seconds) and
@@ -597,6 +691,27 @@ func (s *server) castingSeek(w http.ResponseWriter, client *av1.AVTransport1, de
 	}
 	target, err := seekToSecs(client, secs)
 	if err != nil {
+		// Kodi (and some TVs) refuse Seek while paused: play, seek, pause again.
+		if state, _ := transportState(client); state == "PAUSED_PLAYBACK" {
+			ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+			err = client.PlayCtx(ctx, 0, "1")
+			cancel()
+			if err == nil {
+				// Kodi applies Play and Seek asynchronously: it refuses a Seek until
+				// it's playing, and a Pause sent mid-seek is lost.
+				waitPlaying(client)
+				target, err = seekToSecs(client, secs)
+				time.Sleep(300 * time.Millisecond)
+				waitPlaying(client)
+				ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+				if perr := client.PauseCtx(ctx, 0); err == nil {
+					err = perr
+				}
+				cancel()
+			}
+		}
+	}
+	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		return
 	}
@@ -619,9 +734,11 @@ func (s *server) castingStatus(w http.ResponseWriter, client *av1.AVTransport1, 
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		return
 	}
+	state, _ := transportState(client) // PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING, NO_MEDIA_PRESENT
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",
 		"deviceId":      dev.ID,
+		"state":         state,
 		"trackDuration": trackDuration,
 		"relTime":       relTime,
 		"trackURI":      trackURI,
@@ -710,6 +827,7 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 
 	clients := make(map[string]*av1.AVTransport1)
 	devices := make([]CastingDevice, 0, len(maybeDevs))
+	lan, _ := cast.LANAddress()
 
 	for _, mrd := range maybeDevs {
 		if mrd.Err != nil || mrd.Root == nil {
@@ -751,11 +869,31 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 			Location: mrd.Location.String(),
 		}
 
-		devices = append(devices, dev)
+		// A PC with several adapters (VPN, VirtualBox) hears the same TV once per
+		// adapter: keep one, preferring the address on the network TVs fetch from.
+		if i := slices.IndexFunc(devices, func(d CastingDevice) bool { return d.ID == id }); i >= 0 {
+			if lan == nil || sameSubnet(lan, devices[i].Location) || !sameSubnet(lan, dev.Location) {
+				continue
+			}
+			devices[i] = dev
+		} else {
+			devices = append(devices, dev)
+		}
 		clients[id] = avClients[0] // use the first (and usually only) AVTransport instance
 	}
 
 	return devices, clients
+}
+
+// sameSubnet reports whether location's host is in lan's /24.
+func sameSubnet(lan net.IP, location string) bool {
+	u, err := url.Parse(location)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname()).To4()
+	l := lan.To4()
+	return ip != nil && l != nil && ip[0] == l[0] && ip[1] == l[1] && ip[2] == l[2]
 }
 
 // dlnaFeatures is the DLNA fourth field for a streamed file: byte seek
@@ -787,4 +925,22 @@ func castTitle(params url.Values) string {
 		return t
 	}
 	return "Stremio Turbo"
+}
+
+// transportState is the renderer's AVTransport state ("" on error).
+func transportState(client *av1.AVTransport1) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
+	defer cancel()
+	state, _, _, err := client.GetTransportInfoCtx(ctx, 0)
+	return state, err
+}
+
+// waitPlaying waits up to 2 s for the renderer to report PLAYING.
+func waitPlaying(client *av1.AVTransport1) {
+	for i := 0; i < 20; i++ {
+		if st, _ := transportState(client); st == "PLAYING" {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

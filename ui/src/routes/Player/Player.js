@@ -9,6 +9,7 @@ const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
 const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
+const { useCastPosition } = require('stremio/cast');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -217,6 +218,8 @@ const Player = () => {
 
     const playingOnExternalDevice = React.useRef(false);
     const { castToDevice, stopBeforeLocalPlay, isCasting } = useCastDevice(castStreamingUrl, streamingServer.casting, video, playingOnExternalDevice);
+    // Turbo: the paused local player follows the TV, so the resume point does too.
+    useCastPosition(streamingServer.baseUrl, streamingServer.casting?.status.type === 'Playing' ? streamingServer.casting.device : null, video.setTime);
     const onCastDeviceSelected = (deviceId) => {
         castToDevice(deviceId);
         closeCastDevicesMenu();

@@ -38,6 +38,13 @@ type soapRecorder struct {
 	mu    sync.Mutex
 	calls []string
 	body  map[string]string // action -> raw request body (last call wins)
+	// optional, set before use: inner response XML per action, and actions
+	// that fail until their count runs out
+	reply map[string]string
+	fail  map[string]int
+	// state, when set, is the transport state GetTransportInfo answers; Play
+	// and Pause change it like a renderer would
+	state string
 }
 
 func (r *soapRecorder) actionOf(soapAction string) string {
@@ -58,12 +65,34 @@ func (r *soapRecorder) handler() http.HandlerFunc {
 			r.body = map[string]string{}
 		}
 		r.body[action] = string(body)
+		failing := r.fail[action] > 0
+		if failing {
+			r.fail[action]--
+		}
+		inner := r.reply[action]
+		if r.state != "" && !failing {
+			switch action {
+			case "Play":
+				r.state = "PLAYING"
+			case "Pause":
+				r.state = "PAUSED_PLAYBACK"
+			case "GetTransportInfo":
+				inner = "<CurrentTransportState>" + r.state + "</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>"
+			}
+		}
 		r.mu.Unlock()
 
 		w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
+		if failing {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`<?xml version="1.0"?>` +
+				`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">` +
+				`<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>501</errorCode><errorDescription>Action Failed</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`))
+			return
+		}
 		_, _ = w.Write([]byte(`<?xml version="1.0"?>` +
 			`<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">` +
-			`<s:Body><u:Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"></u:Response></s:Body></s:Envelope>`))
+			`<s:Body><u:` + action + `Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">` + inner + `</u:` + action + `Response></s:Body></s:Envelope>`))
 	}
 }
 
@@ -309,5 +338,119 @@ func TestCastingLoad_PublishesEngineURLsOnTheLAN(t *testing.T) {
 	s.handlePlayerControl(w, req, castingSeg(req))
 	if w.Code != http.StatusBadGateway {
 		t.Errorf("API URL cast: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Subtitles reach the TV: an SRT resource converted by the engine (with the
+// delay), Samsung's CaptionInfoEx, all through the gateway; a change while
+// casting reloads at the current position, a repeat doesn't.
+func TestCastingSubtitles_ReachTheTVAndReloadOnChange(t *testing.T) {
+	rec := &soapRecorder{reply: map[string]string{
+		"GetPositionInfo": "<Track>1</Track><TrackDuration>00:14:48</TrackDuration><TrackMetaData></TrackMetaData><TrackURI></TrackURI><RelTime>00:02:05</RelTime><AbsTime>00:02:05</AbsTime><RelCount>0</RelCount><AbsCount>0</AbsCount>",
+	}}
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	dev := CastingDevice{ID: "dev-subs", Name: "TV", Type: "dlna"}
+	seedCastingDevice(dev, client)
+	s := newCastingTestServer(t)
+	s.cfg.SelfURL = "http://127.0.0.1:11470"
+	ih := "0123456789abcdef0123456789abcdef01234567"
+	do := func(body string) *httptest.ResponseRecorder {
+		req := newCastingPlayerRequest(dev.ID, body)
+		w := httptest.NewRecorder()
+		s.handlePlayerControl(w, req, castingSeg(req))
+		return w
+	}
+	if w := do(`{"source":"http://127.0.0.1:11470/` + ih + `/0","time":0,"subtitlesSrc":"https://subs.example/en.srt","subtitlesDelay":0}`); w.Code != 200 {
+		t.Fatalf("load: %d %s", w.Code, w.Body.String())
+	}
+	body := rec.bodyOf("SetAVTransportURI")
+	base := s.cast.gateway.Base()
+	for _, want := range []string{
+		`protocolInfo="http-get:*:text/srt:*"&gt;` + base + `/c/`,
+		`sec:CaptionInfoEx sec:type="srt"&gt;` + base + `/c/`,
+		"/subtitles.srt?from=https%3A%2F%2Fsubs.example%2Fen.srt",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("DIDL lacks %q: %s", want, body)
+		}
+	}
+	loads := func() int {
+		n := 0
+		for _, c := range rec.snapshot() {
+			if c == "SetAVTransportURI" {
+				n++
+			}
+		}
+		return n
+	}
+	if w := do(`{"subtitlesSrc":"https://subs.example/en.srt","subtitlesDelay":0}`); w.Code != 200 || loads() != 1 {
+		t.Fatalf("a repeat reloaded: %d loads, %s", loads(), w.Body.String())
+	}
+	// A minute into the cast, the TV's own position counts.
+	s.cast.mu.Lock()
+	l := s.cast.loads[dev.ID]
+	l.at = l.at.Add(-time.Minute)
+	s.cast.loads[dev.ID] = l
+	s.cast.mu.Unlock()
+	if w := do(`{"subtitlesSrc":"https://subs.example/pt.srt","subtitlesDelay":1500}`); w.Code != 200 || loads() != 2 {
+		t.Fatalf("a change didn't reload: %d loads, %s", loads(), w.Body.String())
+	}
+	if body := rec.bodyOf("SetAVTransportURI"); !strings.Contains(body, "pt.srt%26offset%3D1500") && !strings.Contains(body, "pt.srt&amp;offset=1500") {
+		t.Errorf("reload lacks the new subtitles and delay: %s", body)
+	}
+	if m := seekTargetRx.FindStringSubmatch(rec.bodyOf("Seek")); m == nil || m[1] != "00:02:05" {
+		t.Errorf("reload didn't return to the TV's position: %v", m)
+	}
+}
+
+// Kodi and some TVs refuse Seek while paused: the engine plays, seeks and
+// pauses again.
+func TestCastingSeek_WhilePaused(t *testing.T) {
+	rec := &soapRecorder{
+		state: "PAUSED_PLAYBACK",
+		fail:  map[string]int{"Seek": 1},
+	}
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	dev := CastingDevice{ID: "dev-paused", Name: "TV", Type: "dlna"}
+	seedCastingDevice(dev, client)
+	req := httptest.NewRequest(http.MethodPost, "/casting/"+dev.ID+"/player/seek?time=600", nil)
+	w := httptest.NewRecorder()
+	newCastingTestServer(t).handlePlayerControl(w, req, castingSeg(req))
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	got := strings.Join(rec.snapshot(), ",")
+	if got != "Seek,GetTransportInfo,Play,GetTransportInfo,Seek,GetTransportInfo,Pause" {
+		t.Fatalf("calls = %s", got)
+	}
+}
+
+// Core sends the subtitles just after the load, while the TV still reports
+// 0:00:00: the reload keeps the resume point.
+func TestCastingSubtitles_RightAfterLoadKeepsTheResumePoint(t *testing.T) {
+	rec := &soapRecorder{reply: map[string]string{
+		"GetPositionInfo": "<Track>1</Track><TrackDuration>0:00:00</TrackDuration><TrackMetaData></TrackMetaData><TrackURI></TrackURI><RelTime>0:00:00</RelTime><AbsTime>0:00:00</AbsTime><RelCount>0</RelCount><AbsCount>0</AbsCount>",
+	}}
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	dev := CastingDevice{ID: "dev-early-subs", Name: "TV", Type: "dlna"}
+	seedCastingDevice(dev, client)
+	s := newCastingTestServer(t)
+	s.cfg.SelfURL = "http://127.0.0.1:11470"
+	for _, body := range []string{
+		`{"source":"http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0","time":754000}`,
+		`{"subtitlesSrc":"https://subs.example/en.srt","subtitlesDelay":0}`,
+	} {
+		req := newCastingPlayerRequest(dev.ID, body)
+		w := httptest.NewRecorder()
+		s.handlePlayerControl(w, req, castingSeg(req))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if m := seekTargetRx.FindStringSubmatch(rec.bodyOf("Seek")); m == nil || m[1] != "00:12:34" {
+		t.Fatalf("reload went to %v, want 00:12:34", m)
 	}
 }

@@ -161,6 +161,8 @@
     "SMART_PLAY_DOWNLOADS_RETRYING": "Testing other sources…",
     "SMART_PLAY_DOWNLOADS_TRY_ANOTHER": "Try another source",
     "PHONE_PLAYER_SOFTWARE_DECODING": "Software decoding",
+    "CAST_SHEET_TITLE": "Cast to a TV",
+    "CAST_SEARCHING": "Looking for TVs on this Wi-Fi…",
     "CAST_MIRROR_SCREEN": "Mirror screen to a TV",
     "CAST_ON_SCREEN": "Playing on {{name}}",
     "CAST_BACK_ON_PHONE": "{{name}} disconnected: back on this phone",

@@ -30,6 +30,7 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
 
     return (
         <div ref={ref} className={classNames(className, styles['cast-devices-menu-container'])} onMouseDown={onMouseDown}>
+            <div className={styles['title']}>{t('CAST_SHEET_TITLE')}</div>
             {
                 devices.length > 0 ?
                     devices.map(({ id, name }) => (
@@ -45,7 +46,7 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
                     <div className={styles['message']}>
                         {
                             loading ?
-                                t('STREAM_LOADING')
+                                t('CAST_SEARCHING')
                                 :
                                 t('PLAYER_NO_CAST_DEVICES_FOUND')
                         }
@@ -53,7 +54,10 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
             }
             {
                 onMirrorScreen ?
-                    <Option icon={'cast'} label={t('CAST_MIRROR_SCREEN')} onClick={onMirrorScreen} />
+                    <>
+                        <div className={styles['divider']} />
+                        <Option icon={'cast'} label={t('CAST_MIRROR_SCREEN')} onClick={onMirrorScreen} />
+                    </>
                     :
                     null
             }
