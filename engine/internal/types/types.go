@@ -60,6 +60,9 @@ type Config struct {
 	RequestQueueRTTs float64
 	// enable DLNA/UPnP casting discovery + control on /casting; RIVULET_ENABLE_DLNA; default false (disabled)
 	EnableDLNA bool
+	// the LAN port TVs fetch casts from (internal/cast's gateway, Wi-Fi address only);
+	// RIVULET_CAST_PORT; default 11471, any free port if taken
+	CastPort int
 
 	// Stream proxy configuration.
 	ProxyPassword    string // api_password for stream proxy; "" = no auth

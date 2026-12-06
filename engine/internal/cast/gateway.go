@@ -1,0 +1,289 @@
+// Package cast is the casting side of the engine (docs/roadmap/casting.md):
+// how a TV on the Wi-Fi reaches what the engine serves.
+//
+// The API listens on 127.0.0.1 only (it has no authentication), so a TV
+// can't fetch the URLs the local player uses. The Gateway is a second
+// listener, on the Wi-Fi address only, that serves media and nothing else:
+// every path carries a random per-cast token (/c/<token>/...), only media
+// paths pass (a torrent file, the HLS transcoder, subtitles), and the
+// request goes to the engine's own handler as a loopback request. It opens
+// on the first cast and closes once every token has expired.
+package cast
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	pathpkg "path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+)
+
+// TokenTTL is how long a cast's token keeps working after its last use: a
+// paused episode can sit for a while, a TV re-reads the file on seek.
+const TokenTTL = 6 * time.Hour
+
+// Gateway publishes engine URLs to the LAN. The zero value isn't usable: use
+// NewGateway.
+type Gateway struct {
+	inner    http.Handler // the engine's API handler
+	selfHost string       // host:port the inner handler sees as its own (loopback)
+	port     int          // preferred LAN port (0: any)
+	lanIP    func() (net.IP, error)
+	now      func() time.Time
+
+	mu     sync.Mutex
+	tokens map[string]time.Time // token → last use
+	ln     net.Listener
+	srv    *http.Server
+	base   string // http://<lan ip>:<port>, while listening
+}
+
+// NewGateway serves inner's media paths on the LAN. selfURL is the engine's
+// own loopback base (http://127.0.0.1:11470): URLs under it are published,
+// others pass through unchanged. port is the preferred LAN port (0: any).
+func NewGateway(inner http.Handler, selfURL string, port int) *Gateway {
+	host := selfURL
+	if u, err := url.Parse(selfURL); err == nil && u.Host != "" {
+		host = u.Host
+	}
+	return &Gateway{inner: inner, selfHost: host, port: port, lanIP: LANAddress, now: time.Now, tokens: map[string]time.Time{}}
+}
+
+// UseAddress makes the gateway listen on what f returns instead of
+// LANAddress (tests: loopback).
+func (g *Gateway) UseAddress(f func() (net.IP, error)) { g.lanIP = f }
+
+// LANAddress is this device's address on its local network: the source
+// address the OS picks for a route to a public IP. No packet is sent (UDP
+// "connect" only picks the route), and it works where net.Interfaces is
+// blocked (Android 11+).
+func LANAddress() (net.IP, error) {
+	c, err := net.Dial("udp4", "192.0.2.1:9") // TEST-NET-1: never answered, never sent
+	if err != nil {
+		return nil, fmt.Errorf("no network route: %w", err)
+	}
+	defer c.Close()
+	ip := c.LocalAddr().(*net.UDPAddr).IP
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		return nil, errors.New("no LAN address")
+	}
+	return ip, nil
+}
+
+// NewToken returns a fresh token, valid for TokenTTL after its last use.
+func (g *Gateway) NewToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	t := hex.EncodeToString(b)
+	g.mu.Lock()
+	g.tokens[t] = g.now()
+	g.mu.Unlock()
+	return t
+}
+
+// Publish returns the URL a TV can fetch for raw, under token: an engine URL
+// (under its loopback base) becomes http://<lan ip>:<port>/c/<token>/<path>;
+// any other http(s) URL passes through (a remote stream the TV fetches
+// itself). Opens the listener if needed.
+func (g *Gateway) Publish(raw, token string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("not an http URL: %q", raw)
+	}
+	if !g.isSelf(u) {
+		return raw, nil
+	}
+	if !Allowed(u.EscapedPath()) {
+		return "", fmt.Errorf("not a media path: %s", u.Path)
+	}
+	base, err := g.open()
+	if err != nil {
+		return "", err
+	}
+	g.mu.Lock()
+	if _, ok := g.tokens[token]; ok {
+		g.tokens[token] = g.now()
+	}
+	g.mu.Unlock()
+	out := base + "/c/" + token + u.EscapedPath()
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	return out, nil
+}
+
+func (g *Gateway) isSelf(u *url.URL) bool {
+	if u.Host == g.selfHost {
+		return true
+	}
+	h, p, err := net.SplitHostPort(u.Host)
+	_, sp, serr := net.SplitHostPort(g.selfHost)
+	if err != nil || serr != nil || p != sp {
+		return false
+	}
+	ip := net.ParseIP(h)
+	return h == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+// Allowed reports whether an engine path may be served to the LAN: a
+// torrent's file (/<infoHash>/<fileIdx>[/...]), the HLS transcoder and
+// subtitles. Never the API, the proxy or anything that writes.
+func Allowed(escapedPath string) bool {
+	plain, err := url.PathUnescape(escapedPath)
+	if err != nil || pathpkg.Clean("/"+plain) != "/"+strings.Trim(plain, "/") || strings.Contains(plain, "\\") {
+		return false // dot segments, doubled or encoded slashes: refuse rather than normalize
+	}
+	seg := strings.Split(strings.Trim(escapedPath, "/"), "/")
+	switch {
+	case len(seg) >= 2 && isInfoHash(seg[0]):
+		_, err := strconv.Atoi(seg[1])
+		return err == nil
+	case seg[0] == "hlsv2":
+		return len(seg) >= 2
+	case strings.HasPrefix(seg[0], "subtitles.") && len(seg) == 1:
+		return true
+	}
+	return false
+}
+
+func isInfoHash(s string) bool {
+	if len(s) != 40 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// open starts the LAN listener if it isn't running, and returns its base URL.
+func (g *Gateway) open() (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ln != nil {
+		return g.base, nil
+	}
+	ip, err := g.lanIP()
+	if err != nil {
+		return "", err
+	}
+	ln, err := net.Listen("tcp4", net.JoinHostPort(ip.String(), strconv.Itoa(g.port)))
+	if err != nil && g.port != 0 {
+		ln, err = net.Listen("tcp4", net.JoinHostPort(ip.String(), "0"))
+	}
+	if err != nil {
+		return "", fmt.Errorf("cast listener: %w", err)
+	}
+	g.ln = ln
+	g.base = "http://" + ln.Addr().String()
+	g.srv = &http.Server{Handler: g, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	srv := g.srv
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logging.For("cast").Warn("listener stopped", "err", err)
+		}
+	}()
+	go g.reap(srv)
+	logging.For("cast").Info("listening for TVs", "addr", g.base)
+	return g.base, nil
+}
+
+// reap closes the listener once no token is left.
+func (g *Gateway) reap(srv *http.Server) {
+	for {
+		time.Sleep(time.Minute)
+		g.mu.Lock()
+		if g.srv != srv {
+			g.mu.Unlock()
+			return
+		}
+		g.expireLocked()
+		if len(g.tokens) == 0 {
+			g.closeLocked()
+			g.mu.Unlock()
+			return
+		}
+		g.mu.Unlock()
+	}
+}
+
+func (g *Gateway) expireLocked() {
+	now := g.now()
+	for t, last := range g.tokens {
+		if now.Sub(last) > TokenTTL {
+			delete(g.tokens, t)
+		}
+	}
+}
+
+func (g *Gateway) closeLocked() {
+	if g.srv != nil {
+		_ = g.srv.Close()
+		logging.For("cast").Info("stopped listening for TVs")
+	}
+	g.srv, g.ln, g.base = nil, nil, ""
+}
+
+// Close stops the listener and forgets every token.
+func (g *Gateway) Close() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.tokens = map[string]time.Time{}
+	g.closeLocked()
+}
+
+// Base is the LAN base URL while listening ("" otherwise).
+func (g *Gateway) Base() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.base
+}
+
+// ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
+func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/c/")
+	token, path, _ := strings.Cut(rest, "/")
+	path = "/" + path
+	if !ok || !g.use(token) || !Allowed(path) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		http.NotFound(w, r)
+		return
+	}
+	in := r.Clone(r.Context())
+	in.URL.RawPath = path
+	if p, err := url.PathUnescape(path); err == nil {
+		in.URL.Path = p
+	} else {
+		http.NotFound(w, r)
+		return
+	}
+	in.RequestURI = in.URL.RequestURI()
+	in.Host = g.selfHost
+	in.Header.Del("Origin")
+	in.Header.Del("Referer")
+	g.inner.ServeHTTP(w, in)
+}
+
+// use reports whether token is live, and marks it used.
+func (g *Gateway) use(token string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	last, ok := g.tokens[token]
+	if !ok || g.now().Sub(last) > TokenTTL {
+		delete(g.tokens, token)
+		return false
+	}
+	g.tokens[token] = g.now()
+	return true
+}

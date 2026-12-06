@@ -10,6 +10,7 @@ package api
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +23,8 @@ import (
 	"github.com/huin/goupnp"
 	"github.com/huin/goupnp/dcps/av1"
 	"github.com/huin/goupnp/soap"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 // soapRecorder is a minimal fake AVTransport:1 SOAP endpoint. It records the
@@ -114,6 +117,16 @@ func seedCastingDevice(dev CastingDevice, client *av1.AVTransport1) {
 	devicesMu.Unlock()
 }
 
+// newCastingTestServer is a server with just the casting gateway, listening
+// on loopback.
+func newCastingTestServer(t *testing.T) *server {
+	t.Helper()
+	c := newCasting(http.NotFoundHandler(), types.Config{SelfURL: "http://127.0.0.1:11470"})
+	c.gateway.UseAddress(func() (net.IP, error) { return net.IPv4(127, 0, 0, 1), nil })
+	t.Cleanup(c.gateway.Close)
+	return &server{cast: c}
+}
+
 func newCastingPlayerRequest(devID, body string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/casting/"+devID+"/player", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -133,7 +146,7 @@ func TestCastingLoad_NullSourceIsStop(t *testing.T) {
 
 	req := newCastingPlayerRequest(dev.ID, `{"source":null}`)
 	w := httptest.NewRecorder()
-	s := &server{}
+	s := newCastingTestServer(t)
 	s.handlePlayerControl(w, req, castingSeg(req))
 
 	if w.Code != http.StatusOK {
@@ -160,7 +173,7 @@ func TestCastingSubtitles_NotTreatedAsStatus(t *testing.T) {
 
 	req := newCastingPlayerRequest(dev.ID, `{"subtitlesSrc":"http://example.com/subs.vtt","subtitlesDelay":1500}`)
 	w := httptest.NewRecorder()
-	s := &server{}
+	s := newCastingTestServer(t)
 	s.handlePlayerControl(w, req, castingSeg(req))
 
 	if w.Code != http.StatusOK {
@@ -191,7 +204,7 @@ func TestCastingSubtitles_NullSrcAcknowledged(t *testing.T) {
 
 	req := newCastingPlayerRequest(dev.ID, `{"subtitlesSrc":null,"subtitlesDelay":0}`)
 	w := httptest.NewRecorder()
-	s := &server{}
+	s := newCastingTestServer(t)
 	s.handlePlayerControl(w, req, castingSeg(req))
 
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"action":"subtitles"`) {
@@ -212,7 +225,7 @@ func TestCastingLoad_TimeTriggersSeek(t *testing.T) {
 	// and cast_request (streaming_server/casting.rs): 12500 ms = 12.5 s.
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://example.com/movie.mp4","time":12500}`)
 	w := httptest.NewRecorder()
-	s := &server{}
+	s := newCastingTestServer(t)
 	s.handlePlayerControl(w, req, castingSeg(req))
 
 	if w.Code != http.StatusOK {
@@ -249,7 +262,7 @@ func TestCastingLoad_ZeroTimeSkipsSeek(t *testing.T) {
 
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://example.com/movie.mp4","time":0}`)
 	w := httptest.NewRecorder()
-	s := &server{}
+	s := newCastingTestServer(t)
 	s.handlePlayerControl(w, req, castingSeg(req))
 
 	if w.Code != http.StatusOK {
@@ -258,5 +271,43 @@ func TestCastingLoad_ZeroTimeSkipsSeek(t *testing.T) {
 	calls := rec.snapshot()
 	if containsAction(calls, "Seek") {
 		t.Errorf("calls = %v; time=0 must not seek", calls)
+	}
+}
+
+// The TV gets the engine's file through the LAN gateway (it can't reach
+// 127.0.0.1), with DLNA protocolInfo, and a Samsung subtitle sidecar in the
+// URL is published too.
+func TestCastingLoad_PublishesEngineURLsOnTheLAN(t *testing.T) {
+	rec := &soapRecorder{}
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	dev := CastingDevice{ID: "dev-lan", Name: "TV", Type: "dlna"}
+	seedCastingDevice(dev, client)
+	ih := "0123456789abcdef0123456789abcdef01234567"
+	subs := url.QueryEscape("http://127.0.0.1:11470/subtitles.srt?from=x")
+	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0?subtitles=`+subs+`","time":0}`)
+	w := httptest.NewRecorder()
+	s := newCastingTestServer(t)
+	s.handlePlayerControl(w, req, castingSeg(req))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
+	}
+	body := rec.bodyOf("SetAVTransportURI")
+	base := s.cast.gateway.Base()
+	if base == "" || !strings.Contains(body, "<CurrentURI>"+base+"/c/") || !strings.Contains(body, "/"+ih+"/0?subtitles=") {
+		t.Fatalf("URI not published (base %q): %s", base, body)
+	}
+	if !strings.Contains(body, url.QueryEscape(base+"/c/")) {
+		t.Errorf("subtitle sidecar not published: %s", body)
+	}
+	if !strings.Contains(body, `protocolInfo="http-get:*:video/x-matroska:DLNA.ORG_OP=01`) {
+		t.Errorf("no protocolInfo in DIDL: %s", body)
+	}
+	// The API itself is refused.
+	req = newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/settings","time":0}`)
+	w = httptest.NewRecorder()
+	s.handlePlayerControl(w, req, castingSeg(req))
+	if w.Code != http.StatusBadGateway {
+		t.Errorf("API URL cast: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -90,6 +90,7 @@ type server struct {
 	accessLog *slog.Logger
 	reqs      *reqLog // per-torrent request log for GET /debug/trace/:infoHash
 	sp        *streamproxy.Handler
+	cast      *casting // TVs on the LAN: the gateway and each device's token (casting.go)
 	// certReload hot-swaps the live HTTPS cert after /get-https writes new
 	// files (wired by cmd). atomic.Pointer because it is set once from main's
 	// startup goroutine but read from every request goroutine — GET
@@ -150,6 +151,7 @@ func New(em types.EngineManager, ss types.SettingsStore, prober types.MediaProbe
 		blobClient:  bc,
 		shows:       newShows(cfg),
 	}
+	s.cast = newCasting(s, cfg)
 	s.feed = newStateFeed(s.buildState)
 	s.play = s.newPlay()
 	s.syncShows()
@@ -2444,6 +2446,7 @@ func rfc5987Encode(s string) string {
 // segment-cache janitor). Safe to call more than once.
 func (s *server) Close() error {
 	s.sp.Close()
+	s.cast.gateway.Close()
 	if s.play != nil {
 		s.play.Close()
 	}

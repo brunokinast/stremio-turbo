@@ -166,6 +166,7 @@ func Run(ctx context.Context, cfg Config, logw io.Writer) error {
 		DisableTrackers:     envBool(lookup, "RIVULET_DISABLE_TRACKERS", false),             // disable all tracker announces (DHT/PEX/webseeds still used); accepts 1/true/0/false
 		DisableWebtorrent:   envBool(lookup, "RIVULET_DISABLE_WEBTORRENT", true),            // default disabled; set =0/false to enable WebRTC/WebTorrent (pion) peers
 		EnableDLNA:          envBool(lookup, "RIVULET_ENABLE_DLNA", false),                  // default disabled; set =1/true to enable /casting DLNA discovery + control
+		CastPort:            envInt(lookup, "RIVULET_CAST_PORT", 11471),                     // the LAN port TVs fetch casts from (internal/cast)
 		PeersPerTorrent:     envInt(lookup, "RIVULET_PEERS_PER_TORRENT", 0),                 // 0 = default 100/50/1000; lower (e.g. 30) trims peer goroutines & RAM
 		DialRate:            envInt(lookup, "RIVULET_DIAL_RATE", defaultDialRate),           // outgoing connection attempts/s, client-wide; 0 keeps anacrolix's 10
 		RequestQueueRTTs:    envFloat(lookup, "RIVULET_REQUEST_QUEUE_RTTS", 0),              // per-peer queue in round trips; 0 = default, 100 = always 3 s (bench knob)

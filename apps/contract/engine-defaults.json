@@ -5,6 +5,7 @@
     { "name": "HTTP_PORT", "value": "11470", "why": "the port Stremio's UI and core expect" },
     { "name": "HTTPS_PORT", "value": "0", "why": "no HTTPS listener" },
     { "name": "BT_LISTEN_PORT", "value": "49881", "why": "a fixed peer port, so it can be forwarded on the router" },
+    { "name": "RIVULET_ENABLE_DLNA", "value": "1", "why": "casting to TVs (docs/roadmap/casting.md); TVs fetch from a separate media-only LAN listener with per-cast tokens, the API stays on loopback" },
     { "name": "RIVULET_SPEED_LIMITS", "value": "0", "why": "no download throttles: the official speed cap and soft limit stopped 4K streams at 11-17 peers (research/findings/42)" }
   ],
   "app": [

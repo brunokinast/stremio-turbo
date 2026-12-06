@@ -45,6 +45,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,8 +56,10 @@ import (
 	"github.com/huin/goupnp/dcps/av1"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 // upnpMaxBody caps any single UPnP description/SOAP response body.
@@ -152,6 +155,44 @@ func (t *limitedBodyTransport) RoundTrip(req *http.Request) (*http.Response, err
 }
 
 // CastingDevice is one UPnP MediaRenderer discovered on the LAN.
+// casting holds what a cast needs beyond the device: the LAN gateway the TV
+// fetches from (the API stays on loopback) and one token per device, so
+// stopping or switching TVs never cuts another TV's stream.
+type casting struct {
+	gateway *cast.Gateway
+	mu      sync.Mutex
+	tokens  map[string]string // device id → gateway token
+}
+
+func newCasting(inner http.Handler, cfg types.Config) *casting {
+	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}}
+}
+
+// publish returns the URL device can fetch for an engine URL (remote URLs
+// pass through). A Samsung subtitle sidecar in ?subtitles= is published too.
+func (c *casting) publish(deviceID, raw string) (string, error) {
+	c.mu.Lock()
+	tok, ok := c.tokens[deviceID]
+	if !ok {
+		tok = c.gateway.NewToken()
+		c.tokens[deviceID] = tok
+	}
+	c.mu.Unlock()
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	if q := u.Query(); q.Get("subtitles") != "" {
+		subs, err := c.gateway.Publish(q.Get("subtitles"), tok)
+		if err != nil {
+			return "", err
+		}
+		q.Set("subtitles", subs)
+		u.RawQuery = q.Encode()
+	}
+	return c.gateway.Publish(u.String(), tok)
+}
+
 type CastingDevice struct {
 	ID       string `json:"id"`       // USN from SSDP (unique service name) or UDN
 	Name     string `json:"name"`     // friendlyName from device description
@@ -395,6 +436,13 @@ func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, de
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "source must be an http or https URL"})
 		return
 	}
+	// The player's URL is the engine on 127.0.0.1, which the TV can't reach:
+	// publish it on the LAN gateway.
+	mediaURI, err := s.cast.publish(dev.ID, mediaURI)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "can't serve this to the TV: " + err.Error()})
+		return
+	}
 
 	// Build DIDL-Lite metadata. The URI inside <res> is XML-escaped because it
 	// is embedded in manually-constructed XML. The full DIDL string is passed
@@ -404,11 +452,11 @@ func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, de
 			` xmlns:dc="http://purl.org/dc/elements/1.1/"`+
 			` xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">`+
 			`<item id="1" parentID="0" restricted="1">`+
-			`<dc:title>Stream</dc:title>`+
+			`<dc:title>%s</dc:title>`+
 			`<upnp:class>object.item.videoItem</upnp:class>`+
-			`<res>%s</res>`+
+			`<res protocolInfo="http-get:*:%s:%s">%s</res>`+
 			`</item></DIDL-Lite>`,
-		xmlEscape(mediaURI),
+		xmlEscape(castTitle(params)), didlMime(mediaURI), dlnaFeatures, xmlEscape(mediaURI),
 	)
 
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
@@ -708,4 +756,35 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 	}
 
 	return devices, clients
+}
+
+// dlnaFeatures is the DLNA fourth field for a streamed file: byte seek
+// (OP=01), not converted, streaming transfer mode. Samsung and LG refuse
+// or won't seek without it.
+const dlnaFeatures = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+
+// didlMime guesses the MIME the TV is told, from the URL's file name.
+func didlMime(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "video/mp4"
+	}
+	switch {
+	case strings.Contains(u.Path, ".m3u8"):
+		return "application/vnd.apple.mpegurl"
+	case strings.HasPrefix(u.Path, "/hlsv2") || strings.Contains(u.Path, "/hlsv2/"):
+		return "application/vnd.apple.mpegurl"
+	}
+	if m := mimeByName(path.Base(u.Path)); m != "" && m != "application/octet-stream" {
+		return m
+	}
+	return "video/x-matroska" // a torrent file without an extension in its URL: Turbo's 4K sources are mostly MKV
+}
+
+// castTitle is the title shown on the TV ("title" param when the caller sends one).
+func castTitle(params url.Values) string {
+	if t := params.Get("title"); t != "" {
+		return t
+	}
+	return "Stremio Turbo"
 }
