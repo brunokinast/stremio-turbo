@@ -46,6 +46,8 @@ type Gateway struct {
 	srv     *http.Server
 	base    string   // http://<lan ip>:<port>, while listening
 	browser *Browser // the TV-browser target (Browser)
+	ffmpeg  string   // the binary format variants run ("" for none)
+	media   *MediaServer
 }
 
 // NewGateway serves inner's media paths on the LAN. selfURL is the engine's
@@ -255,7 +257,7 @@ func (g *Gateway) Base() string {
 // ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
-	browser := g.browser
+	browser, media := g.browser, g.media
 	g.mu.Unlock()
 	if browser != nil && r.URL.EscapedPath() == "/" && browser.route(w, r, "", "/") {
 		return
@@ -264,6 +266,18 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token, path, _ := strings.Cut(rest, "/")
 	path = "/" + path
 	if ok && browser != nil && browser.route(w, r, token, path) {
+		return
+	}
+	if ok && media != nil && media.route(w, r, token, path) {
+		return
+	}
+	if rest, isTx := strings.CutPrefix(path, "/tx/"); ok && isTx {
+		name, file, _ := strings.Cut(rest, "/")
+		if !g.use(token) {
+			http.NotFound(w, r)
+			return
+		}
+		g.serveVariant(w, r, name, "/"+file)
 		return
 	}
 	if !ok || !g.use(token) || !Allowed(path) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {

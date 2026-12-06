@@ -46,6 +46,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -171,6 +172,7 @@ type casting struct {
 	googleCast map[string]*googlecast.Session // device id → its Cast session
 	lgKeys     *cast.LGKeys                   // LG TVs' pairing keys
 	lg         map[string]string              // LG TV host → name
+	sinks      map[string][]string            // device id → its Sink list (format ladder)
 }
 
 func (c *casting) addLG(host, name string) {
@@ -201,8 +203,13 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 }
 
 func newCasting(inner http.Handler, cfg types.Config) *casting {
-	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
-		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}}
+	c := &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
+		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}}
+	// Format variants need ffmpeg (Windows has it; Android doesn't yet).
+	if p, err := exec.LookPath("ffmpeg"); err == nil {
+		c.gateway.UseFFmpeg(p)
+	}
+	return c
 }
 
 // publish returns the URL device can fetch for an engine URL (remote URLs
@@ -525,6 +532,9 @@ type castLoad struct {
 	subtitlesDelay int       // ms
 	start          float64   // s, where it started: the position while the TV still loads
 	at             time.Time // when it was loaded
+	rung           int       // the format ladder rung to start from ("Try another way")
+	format         string    // the format it plays: "original" or a cast.Variant
+	offset         float64   // s: a variant starts the stream here, so the TV's time is relative to it
 }
 
 // dlnaLoad publishes load's URLs on the LAN gateway, loads them with DIDL
@@ -557,6 +567,47 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 	if err != nil {
 		return map[string]any{"error": "can't serve this to the TV: " + err.Error()}, http.StatusBadGateway
 	}
+	formats := []string{formatOriginal}
+	if s.canVariant(load.source) {
+		formats = ladder(s.cast.sinkList(dev), didlMime(mediaURI), true)
+	}
+	rung := min(max(load.rung, 0), len(formats)-1)
+	var lastErr error
+	for ; rung < len(formats); rung++ {
+		l := load
+		l.rung = rung
+		resp, status, err := s.dlnaLoadFormat(client, dev, l, startSecs, formats[rung], mediaURI, subsURI)
+		if err == nil {
+			if rung > load.rung {
+				resp["stepped"] = true // the TV refused the better formats: the UI says so
+			}
+			resp["formats"] = formats
+			return resp, status
+		}
+		lastErr = err
+		logging.For("casting").Info("TV refused a format, trying the next", "device_id", dev.ID, "format", formats[rung], "err", err)
+	}
+	return map[string]any{"error": lastErr.Error()}, http.StatusBadGateway
+}
+
+// dlnaLoadFormat loads one rung of the ladder: the published original, or a
+// variant of it starting at startSecs.
+func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, load castLoad, startSecs float64, format, mediaURI, subsURI string) (map[string]any, int, error) {
+	mime, features := didlMime(mediaURI), dlnaFeatures
+	load.format, load.offset = format, 0
+	if format != formatOriginal {
+		s.cast.mu.Lock()
+		tok := s.cast.tokens[dev.ID]
+		s.cast.mu.Unlock()
+		u, err := s.cast.gateway.PublishVariant(load.source, format, tok, startSecs)
+		if err != nil {
+			return nil, 0, err
+		}
+		v, _ := cast.VariantByName(format)
+		mediaURI, mime = u, v.Mime
+		features = "DLNA.ORG_OP=10;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+		load.offset, startSecs = startSecs, 0 // the stream itself starts there
+	}
 
 	// Build DIDL-Lite metadata. URIs are XML-escaped because they are
 	// embedded in manually-constructed XML; the full DIDL string is passed
@@ -576,18 +627,18 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 			`<upnp:class>object.item.videoItem</upnp:class>`+
 			`<res protocolInfo="http-get:*:%s:%s">%s</res>%s`+
 			`</item></DIDL-Lite>`,
-		xmlEscape(load.title), didlMime(mediaURI), dlnaFeatures, xmlEscape(mediaURI), subsXML,
+		xmlEscape(load.title), mime, features, xmlEscape(mediaURI), subsXML,
 	)
 
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
 	if err := client.SetAVTransportURICtx(ctx, 0, mediaURI, didl); err != nil {
-		return map[string]any{"error": err.Error()}, http.StatusBadGateway
+		return nil, 0, err
 	}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel2()
 	if err := client.PlayCtx(ctx2, 0, "1"); err != nil {
-		return map[string]any{"error": "SetAVTransportURI OK but Play failed: " + err.Error()}, http.StatusBadGateway
+		return map[string]any{"error": "SetAVTransportURI OK but Play failed: " + err.Error()}, http.StatusBadGateway, nil
 	}
 	load.at = time.Now()
 	s.cast.loaded(dev.ID, load)
@@ -596,6 +647,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 		"action":   "load+play",
 		"deviceId": dev.ID,
 		"uri":      mediaURI,
+		"format":   format,
 	}
 	if startSecs > 0 {
 		target, err := seekToSecs(client, startSecs)
@@ -606,7 +658,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 			resp["seek"] = target
 		}
 	}
-	return resp, http.StatusOK
+	return resp, http.StatusOK, nil
 }
 
 // castingPlay sends Play(Speed=1).
@@ -670,7 +722,7 @@ func (s *server) castingSubtitles(w http.ResponseWriter, client *av1.AVTransport
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
 		return
 	}
-	pos := reloadAt(last, hhmmssToSecs(relTime))
+	pos := reloadAt(last, hhmmssToSecs(relTime)+last.offset)
 	next.start = pos
 	out, status := s.dlnaLoad(client, dev, next, pos)
 	if status == http.StatusOK {
@@ -746,6 +798,14 @@ func (s *server) castingSeek(w http.ResponseWriter, client *av1.AVTransport1, de
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "missing or invalid time parameter"})
 		return
 	}
+	if last, ok := s.cast.lastLoad(dev.ID); ok && last.format != "" && last.format != formatOriginal {
+		// A converted copy can't seek inside: ffmpeg restarts at the new time.
+		last.start = secs
+		resp, status := s.dlnaLoad(client, dev, last, secs)
+		resp["action"] = "seek"
+		writeJSON(w, status, resp)
+		return
+	}
 	target, err := seekToSecs(client, secs)
 	if err != nil {
 		// Kodi (and some TVs) refuse Seek while paused: play, seek, pause again.
@@ -792,6 +852,14 @@ func (s *server) castingStatus(w http.ResponseWriter, client *av1.AVTransport1, 
 		return
 	}
 	state, _ := transportState(client) // PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING, NO_MEDIA_PRESENT
+	format := formatOriginal
+	if last, ok := s.cast.lastLoad(dev.ID); ok && last.format != "" {
+		format = last.format
+		if last.offset > 0 {
+			// A converted copy starts the stream at offset: the TV counts from there.
+			relTime = secsToHHMMSS(hhmmssToSecs(relTime) + last.offset)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",
 		"deviceId":      dev.ID,
@@ -799,6 +867,7 @@ func (s *server) castingStatus(w http.ResponseWriter, client *av1.AVTransport1, 
 		"trackDuration": trackDuration,
 		"relTime":       relTime,
 		"trackURI":      trackURI,
+		"format":        format,
 	})
 }
 
@@ -994,6 +1063,14 @@ func addManual(loc *url.URL) {
 func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string) {
 	if len(seg) == 2 && seg[1] == "browser" {
 		s.handleBrowserArm(w, r)
+		return
+	}
+	if len(seg) == 2 && seg[1] == "mediaserver" {
+		s.handleMediaServer(w, r)
+		return
+	}
+	if len(seg) == 2 && seg[1] == "retry" {
+		s.handleCastRetry(w, r)
 		return
 	}
 	if r.Method != http.MethodGet || len(seg) != 2 {

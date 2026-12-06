@@ -2725,6 +2725,93 @@
         }
       }
     },
+    "/cast/mediaserver": {
+      "post": {
+        "operationId": "castMediaServerStart",
+        "summary": "List a video on the DLNA media server",
+        "description": "Announces \"Stremio Turbo\" as a DLNA MediaServer on the LAN (SSDP) with the video (and, where ffmpeg is available, a TV-friendly and a 1080p H.264 copy) until stopped or unused for 30 min. Body: `{source, title, subtitlesSrc?, subtitlesDelay?}`.",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "location": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid source"
+          },
+          "503": {
+            "description": "No local network (`no_lan`)"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "castMediaServerStop",
+        "summary": "Stop the DLNA media server",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Stopped"
+          }
+        }
+      }
+    },
+    "/cast/retry": {
+      "post": {
+        "operationId": "castRetry",
+        "summary": "Try another way",
+        "description": "Moves a DLNA TV's cast one rung down the format ladder (original → ts-remux → ts-h264 → mpeg2-ps) at the TV's position.",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Loaded the next format (`format`)"
+          },
+          "404": {
+            "description": "Nothing is casting to that TV (`not_casting`)"
+          },
+          "409": {
+            "description": "No format left (`ladder_end`)"
+          }
+        }
+      }
+    },
     "/create": {
       "get": {
         "operationId": "createEngineBlobGet",

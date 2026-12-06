@@ -217,9 +217,14 @@ const Player = () => {
     });
 
     const playingOnExternalDevice = React.useRef(false);
-    const { castToDevice, stopBeforeLocalPlay, isCasting } = useCastDevice(castStreamingUrl, streamingServer.casting, video, playingOnExternalDevice);
+    const { castToDevice, stopBeforeLocalPlay, isCasting, subtitles: castSubtitles } = useCastDevice(castStreamingUrl, streamingServer.casting, video, playingOnExternalDevice);
     // Turbo: the paused local player follows the TV, so the resume point does too.
-    useCastPosition(streamingServer.baseUrl, streamingServer.casting?.status.type === 'Playing' ? streamingServer.casting.device : null, video.setTime);
+    const onCastFormat = React.useCallback((format) => {
+        // The TV couldn't play the original: say it's a converted copy (memory: inform on automatic decisions).
+        toast.show({ type: 'info', title: t('CAST_CONVERTED_TITLE'), message: t(`CAST_FORMAT_${format.toUpperCase().replace(/-/g, '_')}`), timeout: 6000 });
+    }, [toast, t]);
+    const castingDevice = streamingServer.casting?.status.type === 'Playing' ? streamingServer.casting.device : null;
+    useCastPosition(streamingServer.baseUrl, castingDevice, video.setTime, onCastFormat);
     const onCastDeviceSelected = (deviceId) => {
         castToDevice(deviceId);
         closeCastDevicesMenu();
@@ -1209,7 +1214,7 @@ const Player = () => {
                     loading={castDevicesLoading}
                     onDeviceSelected={onCastDeviceSelected}
                 >
-                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} />
+                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} castingDevice={castingDevice} mediaItem={castStreamingUrl !== null ? { source: castStreamingUrl, title: player.title ?? '', ...castSubtitles } : null} />
                 </CastDevicesMenu>
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>

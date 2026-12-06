@@ -44,8 +44,23 @@ const openBrowserPage = async (baseUrl: string): Promise<{ url: string, deviceId
     return body;
 };
 
+type MediaItem = { source: string, title: string, subtitlesSrc: string | null, subtitlesDelay: number };
+
+// Lists the item on the engine's DLNA media server ("Stremio Turbo").
+const startMediaServer = async (baseUrl: string, item: MediaItem): Promise<{ name: string, items: string[] }> => {
+    const response = await fetch(new URL('cast/mediaserver', baseUrl), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...item, time: 0 }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body?.error ?? `cast/mediaserver: ${response.status}`);
+    return body;
+};
+
 const checkNetwork = (baseUrl: string) => getJson<CastNetwork>(baseUrl, 'cast/network');
 const probeHost = (baseUrl: string, host: string) => getJson<CastProbe>(baseUrl, `cast/probe?host=${encodeURIComponent(host.trim())}`);
 
-export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage };
+export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer };
+export type { MediaItem };
 export type { CastNetwork, CastProbe, Verdict };

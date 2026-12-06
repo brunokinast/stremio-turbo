@@ -11,7 +11,8 @@ import { usePlatform } from 'stremio/common';
 import TextInput from 'stremio/components/TextInput';
 import Option from 'stremio/routes/Player/OptionsMenu/Option';
 import useNearbyScreens from './useNearbyScreens';
-import { checkNetwork, networkVerdict, openBrowserPage, probeFindings, probeHost, type Verdict } from './castHelp';
+import { retryCast } from './castPosition';
+import { checkNetwork, networkVerdict, openBrowserPage, probeFindings, probeHost, startMediaServer, type MediaItem, type Verdict } from './castHelp';
 import styles from './CastSheetExtras.less';
 
 type Props = {
@@ -21,6 +22,10 @@ type Props = {
     onDevicesChanged: () => void,
     // cast to a device (the TV's browser, once its page is open)
     onCastToDevice: (deviceId: string) => void,
+    // what's playing, for the TV's media app (null: nothing to list)
+    mediaItem: MediaItem | null,
+    // the TV playing now, for "Try another way" (null: not casting)
+    castingDevice: string | null,
 };
 
 const Help = ({ baseUrl, onDevicesChanged }: { baseUrl: string, onDevicesChanged: () => void }) => {
@@ -80,7 +85,7 @@ const Help = ({ baseUrl, onDevicesChanged }: { baseUrl: string, onDevicesChanged
     );
 };
 
-const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDevice }: Props) => {
+const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDevice, mediaItem, castingDevice }: Props) => {
     const { t } = useTranslation();
     const { shell } = usePlatform();
     const nearby = useNearbyScreens();
@@ -97,6 +102,20 @@ const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDe
             })
             .catch((e: Error) => setPage(e.message));
     }, [baseUrl, onDevicesChanged, onCastToDevice]);
+    const [retry, setRetry] = useState<string | null>(null);
+    const tryAnotherWay = useCallback(() => {
+        if (!baseUrl || !castingDevice) return;
+        retryCast(baseUrl, castingDevice)
+            .then(({ format }) => setRetry(t(`CAST_FORMAT_${(format ?? 'original').toUpperCase().replace(/-/g, '_')}`)))
+            .catch((e: Error) => setRetry(e.message));
+    }, [baseUrl, castingDevice, t]);
+    const [mediaApp, setMediaApp] = useState<string | null>(null);
+    const openMediaApp = useCallback(() => {
+        if (!baseUrl || !mediaItem) return;
+        startMediaServer(baseUrl, mediaItem)
+            .then(({ name }) => setMediaApp(t('CAST_MEDIA_APP_HOWTO', { name })))
+            .catch((e: Error) => setMediaApp(e.message));
+    }, [baseUrl, mediaItem, t]);
 
     return (
         <>
@@ -107,6 +126,8 @@ const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDe
             }
             {nearby.denied ? <div className={styles['note']}>{t('CAST_NEARBY_DENIED')}</div> : null}
             <div className={styles['divider']} />
+            {baseUrl && castingDevice ? <Option icon={'reset'} label={t('CAST_TRY_ANOTHER_WAY')} onClick={tryAnotherWay} /> : null}
+            {retry ? <div className={styles['page']}><div className={styles['note']}>{retry}</div></div> : null}
             {shell.capabilities.mirrorScreen ? <Option icon={'cast'} label={t('CAST_MIRROR_SCREEN')} onClick={onMirrorScreen} /> : null}
             {baseUrl ? <Option icon={'link'} label={t('CAST_BROWSER')} onClick={openPage} /> : null}
             {
@@ -118,6 +139,8 @@ const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDe
                     :
                     null
             }
+            {baseUrl && mediaItem ? <Option icon={'link'} label={t('CAST_MEDIA_APP')} onClick={openMediaApp} /> : null}
+            {mediaApp ? <div className={styles['page']}><div className={styles['note']}>{mediaApp}</div></div> : null}
             {baseUrl ? <Option icon={'link'} label={t('CAST_HELP')} onClick={toggleHelp} /> : null}
             {help && baseUrl ? <Help baseUrl={baseUrl} onDevicesChanged={onDevicesChanged} /> : null}
         </>
