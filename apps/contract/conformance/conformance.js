@@ -238,6 +238,18 @@
             });
         }
 
+        // Screens that only take mirroring: an app that declares nearbyScreens answers a search
+        // with nearby-screens signals (the runner grants the permission; an emulator finds none).
+        if (capability('nearbyScreens')) {
+            await check('find-nearby-screens answers with nearby-screens', async () => {
+                const at = performance.now();
+                send('find-nearby-screens');
+                const first = await waitFor('nearby-screens', (e) => e.name === 'nearby-screens' && e.arg && Array.isArray(e.arg.screens), 5000, at);
+                expect(first.arg.denied !== true, 'the permission was refused');
+                return { searching: first.arg.searching, screens: first.arg.screens.length };
+            });
+        }
+
         await check('stop ends playback: mpv-event-ended stop', async () => {
             const at = performance.now();
             send('mpv-command', ['stop']);

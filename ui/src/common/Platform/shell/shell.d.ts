@@ -32,6 +32,7 @@ type ShellCapabilities = {
     softwareDolbyVision5: boolean;
     externalDisplay: boolean;
     mirrorScreen: boolean;
+    nearbyScreens: boolean;
     backgroundDownloads: boolean;
 };
 

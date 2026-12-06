@@ -60,6 +60,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `mpvConfig` | string |  | capability (present = supported): the user's mpv.conf path; pick-mpv-config and reset-mpv-config work |
 | `nativeAssSubtitles` | boolean |  | capability: the player renders ASS styling itself |
 | `nativeInterfaceScale` | boolean |  | capability: win-set-interface-scale works |
+| `nearbyScreens` | boolean |  | capability: the app can search Wi-Fi Direct for screens that only take mirroring (find-nearby-screens) |
 | `shellVersion` | string | yes | the app's version |
 | `softwareDolbyVision5` | boolean |  | capability: Dolby Vision profile 5 plays only with software decoding here (battery, heat), so smart play prefers releases with an HDR10 base layer |
 | `streamingServerUrl` | string | yes | the engine's URL, empty if the app runs none |
@@ -73,6 +74,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `discord-connect` | {} |  |  | Discord rich presence; an app without it ignores the discord-* methods |
 | `discord-disconnect` | {} |  |  |  |
 | `discord-set-activity` | {activity fields} |  |  |  |
+| `find-nearby-screens` | none |  | `nearbyScreens` | search Wi-Fi Direct for screens that take mirroring (about 20 s; asks for the nearby-devices permission first); answers with nearby-screens signals |
 | `mpv-command` | [command, ...args] (see mpv.commands) | yes |  |  |
 | `mpv-observe-prop` | name (see mpv.properties, observe) | yes |  | the app answers with mpv-prop-change on every change |
 | `mpv-set-gpu-video-processing` | boolean |  | `gpuVideoProcessing` |  |
@@ -98,6 +100,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `mpv-event-ended` | {reason: 'eof' \| 'stop' \| 'error' \| 'quit' \| 'redirect' \| 'other', error?: {message, critical}} | yes |  |
 | `mpv-event-video-ready` | {loadId, ready} |  |  |
 | `mpv-prop-change` | {name, data} | yes | an observed property's new value; track-list, video-params and metadata are parsed JSON |
+| `nearby-screens` | {screens: {name: string, address: string}[], searching: boolean, denied?: boolean} |  | the screens found so far (searching false: the search ended; denied: the permission was refused); the cast sheet lists them, a tap opens open-cast-picker |
 | `open-error` | message |  |  |
 | `open-media` | url or path |  |  |
 | `open-torrent` | magnet or .torrent |  |  |

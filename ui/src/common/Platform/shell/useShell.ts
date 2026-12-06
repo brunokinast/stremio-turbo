@@ -68,6 +68,7 @@ const useShell = (): Shell => {
         softwareDolbyVision5: false,
         externalDisplay: false,
         mirrorScreen: false,
+        nearbyScreens: false,
         backgroundDownloads: false,
     });
 
@@ -134,6 +135,7 @@ const useShell = (): Shell => {
                         softwareDolbyVision5: shellProperties.softwareDolbyVision5 === 'true',
                         externalDisplay: shellProperties.externalDisplay === 'true',
                         mirrorScreen: shellProperties.mirrorScreen === 'true',
+                        nearbyScreens: shellProperties.nearbyScreens === 'true',
                         backgroundDownloads: shellProperties.backgroundDownloads === 'true',
                     });
                 }

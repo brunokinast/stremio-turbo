@@ -24,6 +24,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         fun setFullscreen(fullscreen: Boolean)
         fun quit()
         fun openCastPicker()
+        fun findNearbyScreens()
         fun observe(name: String)
         fun set(name: String, value: Any?)
         fun command(args: List<String>)
@@ -77,6 +78,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
             "win-set-visibility" -> (arg as? JSONObject)?.let { host.setFullscreen(it.optBoolean("fullscreen")) }
             "quit" -> host.quit()
             "open-cast-picker" -> host.openCastPicker()
+            "find-nearby-screens" -> host.findNearbyScreens()
             else -> Log.i("Bridge", "ignored: $method") // optional methods without a capability (discord-*, …)
         }
     }
@@ -98,6 +100,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
                 .put(prop("fullscreenPlayer", "true"))
                 .put(prop("softwareDolbyVision5", "true")) // OutputPolicy: mpv has no hardware path for it
                 .put(prop("externalDisplay", "true")) // ExternalDisplay: HDMI or mirroring takes the video
+                .put(prop("nearbyScreens", "true")) // find-nearby-screens: Wi-Fi Direct (NearbyScreens)
                 .put(prop("mirrorScreen", "true")) // open-cast-picker: the system's Smart View / cast settings
             val transport = JSONObject().put("properties", properties).put("signals", JSONArray())
                 .put("methods", JSONArray().put(JSONArray().put("onEvent").put("")))

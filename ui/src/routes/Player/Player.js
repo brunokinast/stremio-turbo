@@ -9,7 +9,7 @@ const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
 const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
-const { useCastPosition } = require('stremio/cast');
+const { CastSheetExtras, useCastPosition } = require('stremio/cast');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -1208,8 +1208,9 @@ const Player = () => {
                     devices={castDevices}
                     loading={castDevicesLoading}
                     onDeviceSelected={onCastDeviceSelected}
-                    onMirrorScreen={platform.shell.capabilities.mirrorScreen ? onMirrorScreen : undefined}
-                />
+                >
+                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} />
+                </CastDevicesMenu>
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>
                 <SideDrawer

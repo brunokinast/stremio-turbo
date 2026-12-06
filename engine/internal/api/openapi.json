@@ -2594,6 +2594,90 @@
         }
       }
     },
+    "/cast/probe": {
+      "get": {
+        "operationId": "castProbe",
+        "summary": "What a TV at a typed address answers",
+        "description": "\"Can't find your TV?\": a unicast SSDP search and known description URLs for a DLNA renderer (found ones join the `/casting` list), plus TCP probes of the Google Cast, LG webOS, Samsung, Roku and AirPlay ports. Private (local network) addresses only.",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": true,
+            "description": "The TV's IPv4 address on the local network",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "services": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "boolean"
+                      }
+                    },
+                    "dlna": {
+                      "nullable": true,
+                      "type": "object",
+                      "description": "The renderer, as in /casting"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a local network address (`bad_host`)"
+          }
+        }
+      }
+    },
+    "/cast/network": {
+      "get": {
+        "operationId": "castNetwork",
+        "summary": "Can devices on this network find each other?",
+        "description": "This device's LAN address and how many devices answer an SSDP `ssdp:all` search within 2 s (0: the Wi-Fi isolates its clients or drops multicast).",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The network check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lanAddress": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "responders": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/create": {
       "get": {
         "operationId": "createEngineBlobGet",

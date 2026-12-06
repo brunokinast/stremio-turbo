@@ -66,6 +66,13 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     private var margins = VideoLayout.Margins()
     private var fullscreen = false
     private lateinit var externalDisplay: ExternalDisplay
+    private val nearbyScreens by lazy {
+        NearbyScreens(this) { screens, searching, denied ->
+            val list = org.json.JSONArray()
+            screens.forEach { list.put(JSONObject().put("name", it.name).put("address", it.address)) }
+            send("nearby-screens", JSONObject().put("screens", list).put("searching", searching).put("denied", denied))
+        }
+    }
     private var screen: ExternalDisplay.Screen? = null // the TV the video plays on, if any
     private var subtitleText = ""
     private val subtitleStyles = linkedMapOf<String, Any>() // replayed on a TV's new subtitle view
@@ -218,6 +225,13 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
      * receiver themselves (only the system holds CONFIGURE_WIFI_DISPLAY). Once it connects,
      * ExternalDisplay moves the video there. Falls back to the wireless settings.
      */
+    override fun findNearbyScreens() = nearbyScreens.find()
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        nearbyScreens.onPermission(requestCode, grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+    }
+
     override fun openCastPicker() {
         for (action in listOf(android.provider.Settings.ACTION_CAST_SETTINGS, android.provider.Settings.ACTION_WIRELESS_SETTINGS)) {
             try {
@@ -371,6 +385,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         connectivity.unregisterNetworkCallback(network)
         audio.abandonAudioFocusRequest(focus)
         externalDisplay.stop()
+        nearbyScreens.stop()
         player.release()
         web.destroy()
         super.onDestroy()

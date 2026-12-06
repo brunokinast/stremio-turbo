@@ -1,0 +1,57 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+.divider {
+    height: 1px;
+    margin: 0.5rem 1rem;
+    background-color: var(--primary-foreground-color);
+    opacity: 0.15;
+}
+
+.note {
+    padding: 0.25rem 1rem;
+    font-size: 0.85rem;
+    color: var(--primary-foreground-color);
+    opacity: 0.7;
+}
+
+.help {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem 0;
+    color: var(--primary-foreground-color);
+    font-size: 0.9rem;
+
+    .verdict, .result, .steps {
+        opacity: 0.85;
+        line-height: 1.35;
+        white-space: pre-line;
+    }
+
+    .label {
+        font-weight: 600;
+        margin-top: 0.25rem;
+    }
+
+    .row {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .input {
+        flex: 1;
+        min-width: 0;
+        padding: 0.5rem;
+        border-radius: 0.5rem;
+        color: var(--primary-foreground-color);
+        background-color: var(--overlay-color);
+    }
+
+    .button {
+        padding: 0 0.75rem;
+        border-radius: 0.5rem;
+        color: var(--primary-foreground-color);
+        background-color: var(--primary-accent-color);
+        cursor: pointer;
+    }
+}

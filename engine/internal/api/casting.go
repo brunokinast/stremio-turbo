@@ -820,10 +820,7 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 
 	// goupnp.DiscoverDevicesCtx: sends SSDP M-SEARCH (2 s internal window),
 	// then fetches and parses the device description XML for each responder.
-	maybeDevs, err := goupnp.DiscoverDevicesCtx(ctx, ssdpSearchTarget)
-	if err != nil {
-		return []CastingDevice{}, nil
-	}
+	maybeDevs, _ := goupnp.DiscoverDevicesCtx(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
 
 	clients := make(map[string]*av1.AVTransport1)
 	devices := make([]CastingDevice, 0, len(maybeDevs))
@@ -833,42 +830,11 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 		if mrd.Err != nil || mrd.Root == nil {
 			continue
 		}
-
-		// av1.NewAVTransport1ClientsFromRootDevice: pure in-memory; searches
-		// the device tree for AVTransport:1 services and wraps each in a
-		// goupnp.ServiceClient with the resolved control URL.
-		avClients, err := av1.NewAVTransport1ClientsFromRootDevice(mrd.Root, mrd.Location)
-		if err != nil || len(avClients) == 0 {
-			// Device is a MediaRenderer but lacks AVTransport:1; skip.
+		dev, client, ok := renderer(mrd.Root, mrd.Location, mrd.USN)
+		if !ok {
 			continue
 		}
-		// The SOAP control URL comes from the (untrusted) description XML.
-		// Require it to stay on the host that answered SSDP and route all
-		// control traffic through the LAN-only client.
-		if !upnpLocationOK(mrd.Location) || !upnpSameHost(mrd.Location, &avClients[0].SOAPClient.EndpointURL) {
-			logging.For("casting").Warn("ignoring UPnP device with off-host control URL", "location", mrd.Location.Redacted())
-			continue
-		}
-		avClients[0].SOAPClient.HTTPClient = *upnpHTTPClient
-
-		d := &mrd.Root.Device
-		id := mrd.USN
-		if id == "" {
-			id = d.UDN
-		}
-		name := d.FriendlyName
-		if name == "" {
-			name = mrd.Location.String()
-		}
-
-		dev := CastingDevice{
-			ID:       id,
-			Name:     name,
-			Type:     "dlna",
-			Model:    d.ModelName,
-			Location: mrd.Location.String(),
-		}
-
+		id := dev.ID
 		// A PC with several adapters (VPN, VirtualBox) hears the same TV once per
 		// adapter: keep one, preferring the address on the network TVs fetch from.
 		if i := slices.IndexFunc(devices, func(d CastingDevice) bool { return d.ID == id }); i >= 0 {
@@ -879,10 +845,151 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 		} else {
 			devices = append(devices, dev)
 		}
-		clients[id] = avClients[0] // use the first (and usually only) AVTransport instance
+		clients[id] = client
 	}
 
+	// TVs typed in under "Can't find your TV?": the network didn't let SSDP
+	// find them, so fetch their descriptions directly.
+	for _, loc := range manualLocations() {
+		if slices.ContainsFunc(devices, func(d CastingDevice) bool { return d.Location == loc.String() }) {
+			continue
+		}
+		dctx, dcancel := context.WithTimeout(ctx, soapTimeout)
+		root, err := goupnp.DeviceByURLCtx(dctx, loc)
+		dcancel()
+		if err != nil {
+			continue
+		}
+		if dev, client, ok := renderer(root, loc, ""); ok && clients[dev.ID] == nil {
+			devices = append(devices, dev)
+			clients[dev.ID] = client
+		}
+	}
 	return devices, clients
+}
+
+// renderer turns a UPnP description into a castable device: it needs an
+// AVTransport:1 service whose control URL stays on the host that answered.
+func renderer(root *goupnp.RootDevice, location *url.URL, usn string) (CastingDevice, *av1.AVTransport1, bool) {
+	// av1.NewAVTransport1ClientsFromRootDevice: pure in-memory; searches
+	// the device tree for AVTransport:1 services and wraps each in a
+	// goupnp.ServiceClient with the resolved control URL.
+	avClients, err := av1.NewAVTransport1ClientsFromRootDevice(root, location)
+	if err != nil || len(avClients) == 0 {
+		return CastingDevice{}, nil, false // a MediaRenderer without AVTransport:1
+	}
+	// The SOAP control URL comes from the (untrusted) description XML.
+	// Require it to stay on the host that answered SSDP and route all
+	// control traffic through the LAN-only client.
+	if !upnpLocationOK(location) || !upnpSameHost(location, &avClients[0].SOAPClient.EndpointURL) {
+		logging.For("casting").Warn("ignoring UPnP device with off-host control URL", "location", location.Redacted())
+		return CastingDevice{}, nil, false
+	}
+	avClients[0].SOAPClient.HTTPClient = *upnpHTTPClient
+	d := &root.Device
+	id := usn
+	if id == "" {
+		id = d.UDN
+	}
+	name := d.FriendlyName
+	if name == "" {
+		name = location.String()
+	}
+	return CastingDevice{ID: id, Name: name, Type: "dlna", Model: d.ModelName, Location: location.String()}, avClients[0], true
+}
+
+var (
+	manualMu sync.Mutex
+	manual   []*url.URL // description URLs of TVs found by /cast/probe
+)
+
+func manualLocations() []*url.URL {
+	manualMu.Lock()
+	defer manualMu.Unlock()
+	return slices.Clone(manual)
+}
+
+// addManual remembers a TV found by address, and makes the next /casting
+// search again so it's listed at once.
+func addManual(loc *url.URL) {
+	manualMu.Lock()
+	if !slices.ContainsFunc(manual, func(u *url.URL) bool { return u.String() == loc.String() }) {
+		manual = append(manual, loc)
+	}
+	manualMu.Unlock()
+	devicesMu.Lock()
+	deviceCachAt = time.Time{}
+	devicesMu.Unlock()
+}
+
+// handleCast serves "Can't find your TV?":
+//
+//	GET /cast/probe?host=<ip>  what a TV at a private address answers; a DLNA
+//	                           TV joins the /casting list
+//	GET /cast/network          this device's LAN address and how many devices
+//	                           answer an SSDP search (0: the Wi-Fi isolates them)
+func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string) {
+	if r.Method != http.MethodGet || len(seg) != 2 {
+		http.NotFound(w, r)
+		return
+	}
+	switch seg[1] {
+	case "probe":
+		host := strings.TrimSpace(r.URL.Query().Get("host"))
+		ip := net.ParseIP(host)
+		if !cast.PrivateHost(ip) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "not a local network address", "code": "bad_host"})
+			return
+		}
+		host = ip.String()
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		var (
+			open map[string]bool
+			loc  *url.URL
+			wg   sync.WaitGroup
+		)
+		wg.Add(2)
+		go func() { defer wg.Done(); open = cast.OpenServices(ctx, host, cast.Services) }()
+		go func() { defer wg.Done(); loc, _ = cast.SSDPLocation(ctx, host, 0) }()
+		wg.Wait()
+		out := map[string]any{"host": host, "services": open, "dlna": nil}
+		if s.cfg.EnableDLNA {
+			locs := []*url.URL{}
+			if loc != nil {
+				locs = append(locs, loc)
+			}
+			for _, k := range cast.KnownDescriptions {
+				if u, err := url.Parse(fmt.Sprintf(k, host)); err == nil {
+					locs = append(locs, u)
+				}
+			}
+			for _, loc := range locs {
+				dctx, dcancel := context.WithTimeout(r.Context(), 2*time.Second)
+				root, err := goupnp.DeviceByURLCtx(dctx, loc)
+				dcancel()
+				if err != nil {
+					continue
+				}
+				if dev, _, ok := renderer(root, loc, ""); ok {
+					addManual(loc)
+					out["dlna"] = dev
+					break
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
+	case "network":
+		out := map[string]any{"lanAddress": nil, "responders": 0}
+		if ip, err := cast.LANAddress(); err == nil {
+			out["lanAddress"] = ip.String()
+			n, _ := cast.SSDPResponders(r.Context(), 2*time.Second)
+			out["responders"] = n
+		}
+		writeJSON(w, http.StatusOK, out)
+	default:
+		http.NotFound(w, r)
+	}
 }
 
 // sameSubnet reports whether location's host is in lan's /24.

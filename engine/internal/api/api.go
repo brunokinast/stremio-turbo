@@ -851,6 +851,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		}
 	case "casting":
 		s.handleCasting(w, r, strings.Split(path, "/"))
+	case "cast":
+		s.handleCast(w, r, strings.Split(path, "/"))
 	case "yt":
 		seg := strings.Split(path, "/")
 		if len(seg) < 2 {

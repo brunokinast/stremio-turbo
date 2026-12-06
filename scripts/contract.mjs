@@ -81,6 +81,10 @@ if (target === 'windows') {
     const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' });
     adb('reverse', `tcp:${port}`, `tcp:${port}`);
     adb('shell', 'am', 'force-stop', pkg);
+    // find-nearby-screens asks for this; a dialog would stall the run (API 33+; older: location).
+    for (const perm of ['android.permission.NEARBY_WIFI_DEVICES', 'android.permission.ACCESS_FINE_LOCATION']) {
+        try { adb('shell', 'pm', 'grant', pkg, perm); } catch { /* not requested on this API level */ }
+    }
     adb('shell', 'am', 'start', '-n', `${pkg}/.MainActivity`, '--es', 'webui-url', pageUrl);
     setDisplay = (on) => {
         try { on ? adb('shell', 'settings', 'put', 'global', 'overlay_display_devices', '1280x720/213') : adb('shell', 'settings', 'delete', 'global', 'overlay_display_devices'); } catch (e) { console.error(`overlay display: ${e.message}`); }

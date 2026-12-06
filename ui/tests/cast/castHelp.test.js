@@ -1,0 +1,16 @@
+// "Can't find your TV?": what the network check means, and what a probe found.
+
+const { networkVerdict, probeFindings } = require('../../src/cast/castHelp');
+
+describe('castHelp', () => {
+    it('tells apart no Wi-Fi, a Wi-Fi that isolates devices, and a quiet one', () => {
+        expect(networkVerdict({ lanAddress: null, responders: 0 })).toBe('offline');
+        expect(networkVerdict({ lanAddress: '192.168.0.5', responders: 0 })).toBe('blocked');
+        expect(networkVerdict({ lanAddress: '192.168.0.5', responders: 3 })).toBe('quiet');
+    });
+
+    it('lists what a TV answered, castable first', () => {
+        expect(probeFindings({ host: 'x', services: { airplay: true, lg: true }, dlna: { name: 'LG' } })).toEqual(['dlna', 'lg', 'airplay']);
+        expect(probeFindings({ host: 'x', services: {}, dlna: null })).toEqual([]);
+    });
+});
