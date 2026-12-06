@@ -41,11 +41,13 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,6 +169,22 @@ type casting struct {
 	loads   map[string]castLoad // device id → what it plays
 
 	googleCast map[string]*googlecast.Session // device id → its Cast session
+	lgKeys     *cast.LGKeys                   // LG TVs' pairing keys
+	lg         map[string]string              // LG TV host → name
+}
+
+func (c *casting) addLG(host, name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.lg[host]; !ok || name != "LG TV" {
+		c.lg[host] = name
+	}
+}
+
+func (c *casting) lgTVs() map[string]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return maps.Clone(c.lg)
 }
 
 func (c *casting) loaded(deviceID string, l castLoad) {
@@ -183,7 +201,8 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 }
 
 func newCasting(inner http.Handler, cfg types.Config) *casting {
-	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{}}
+	return &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
+		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}}
 }
 
 // publish returns the URL device can fetch for an engine URL (remote URLs
@@ -254,13 +273,13 @@ func (s *server) handleCasting(w http.ResponseWriter, r *http.Request, seg []str
 	switch {
 	case len(seg) == 1:
 		// GET /casting — run discovery and return device list.
-		devices := refreshDevices()
+		devices := s.castDevices()
 		writeJSON(w, http.StatusOK, devices)
 
 	case len(seg) == 2:
 		// GET /casting/:id — single device details.
 		devID := seg[1]
-		devices := refreshDevices()
+		devices := s.castDevices()
 		var found *CastingDevice
 		for i := range devices {
 			if devices[i].ID == devID {
@@ -295,7 +314,7 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 	devID := seg[1]
 
 	// Locate the device in the cache.
-	devices := refreshDevices()
+	devices := s.castDevices()
 	var dev *CastingDevice
 	for i := range devices {
 		if devices[i].ID == devID {
@@ -310,6 +329,16 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 		return
 	}
 
+	if dev.Type == lgType {
+		params := castingParams(r)
+		s.handleLG(w, dev, castingCommand(seg, params), params)
+		return
+	}
+	if dev.Type == browserType {
+		params := castingParams(r)
+		s.handleBrowser(w, dev, castingCommand(seg, params), params)
+		return
+	}
 	if dev.Type == googleCastType {
 		params := castingParams(r)
 		s.handleGoogleCast(w, dev, castingCommand(seg, params), params)
@@ -963,6 +992,10 @@ func addManual(loc *url.URL) {
 //	GET /cast/network          this device's LAN address and how many devices
 //	                           answer an SSDP search (0: the Wi-Fi isolates them)
 func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string) {
+	if len(seg) == 2 && seg[1] == "browser" {
+		s.handleBrowserArm(w, r)
+		return
+	}
 	if r.Method != http.MethodGet || len(seg) != 2 {
 		http.NotFound(w, r)
 		return
@@ -988,6 +1021,9 @@ func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string
 		go func() { defer wg.Done(); loc, _ = cast.SSDPLocation(ctx, host, 0) }()
 		wg.Wait()
 		out := map[string]any{"host": host, "services": open, "dlna": nil}
+		if open["lg"] {
+			s.cast.addLG(host, "LG TV") // listed as "via its browser"
+		}
 		if s.cfg.EnableDLNA {
 			locs := []*url.URL{}
 			if loc != nil {

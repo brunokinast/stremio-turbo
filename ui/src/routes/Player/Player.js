@@ -1209,7 +1209,7 @@ const Player = () => {
                     loading={castDevicesLoading}
                     onDeviceSelected={onCastDeviceSelected}
                 >
-                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} />
+                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} />
                 </CastDevicesMenu>
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>

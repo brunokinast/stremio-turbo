@@ -165,6 +165,8 @@
     "CAST_SEARCHING": "Looking for TVs on this Wi-Fi…",
     "CAST_NEARBY_SCREEN": "{{name}} · screen mirroring",
     "CAST_NEARBY_DENIED": "Allow nearby devices to list TVs that only take screen mirroring.",
+    "CAST_BROWSER": "Open in the TV's browser",
+    "CAST_BROWSER_HOWTO": "Open the TV's web browser and type this address. The video starts there; this phone stays the remote.",
     "CAST_HELP": "Can't find your TV?",
     "CAST_HELP_OFFLINE": "This device isn't on a Wi-Fi network. Connect to the same Wi-Fi as the TV.",
     "CAST_HELP_BLOCKED": "Nothing on this Wi-Fi answers, not even the router: the network keeps devices apart (common in hotels and guest networks). Type the TV's address below, or use your phone's hotspot.",

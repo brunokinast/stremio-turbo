@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stremio Turbo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 28px/1.4 sans-serif; overflow: hidden; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; }
+  #note { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; text-align: center; padding: 2em; }
+  #note[hidden] { display: none; }
+  button { font: inherit; padding: 0.6em 1.6em; border-radius: 0.5em; border: 0; background: #7b5bf5; color: #fff; }
+  button:focus { outline: 4px solid #fff; }
+  video::cue { font-size: 1.1em; background: rgba(0, 0, 0, 0.6); }
+</style>
+</head>
+<body>
+<video id="v" playsinline></video>
+<div id="note"><div id="msg">Waiting for the phone… Pick “TV’s browser” in Stremio Turbo's cast list.</div><button id="go" hidden>Play</button></div>
+<script>
+(function () {
+  var poll = {{.Poll}};
+  var v = document.getElementById('v'), note = document.getElementById('note'), msg = document.getElementById('msg'), go = document.getElementById('go');
+  var seq = 0, cmdSeq = -1, media = null, startAt = 0;
+  var hls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
+
+  function show(text, button) { msg.textContent = text; go.hidden = !button; note.hidden = false; if (button) go.focus(); }
+  function hide() { note.hidden = true; }
+  function play() {
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { show('Press OK to start.', true); });
+  }
+  go.onclick = function () { hide(); play(); };
+
+  function load(m, s) {
+    media = m; seq = s;
+    while (v.firstChild) v.removeChild(v.firstChild);
+    if (!m) { v.removeAttribute('src'); v.load(); show('Stopped. Pick “TV’s browser” again in Stremio Turbo to play here.', false); return; }
+    v.src = (hls && m.hls) || m.direct || m.hls;
+    if (m.subtitles) {
+      var t = document.createElement('track');
+      t.kind = 'subtitles'; t.src = m.subtitles; t.default = true; t.label = 'Subtitles';
+      v.appendChild(t);
+    }
+    startAt = m.start || 0;
+    hide();
+    document.title = m.title || 'Stremio Turbo';
+    play();
+  }
+
+  function apply(cmds) {
+    cmds = cmds || [];
+    if (cmdSeq < 0) { cmdSeq = cmds.length ? cmds[cmds.length - 1].seq : 0; return; } // from before the page opened
+    for (var i = 0; i < cmds.length; i++) {
+      var c = cmds[i];
+      if (c.seq <= cmdSeq) continue;
+      cmdSeq = c.seq;
+      if (c.action === 'pause') v.pause();
+      else if (c.action === 'play') play();
+      else if (c.action === 'seek') v.currentTime = c.time;
+    }
+  }
+
+  function tick() {
+    var q = '?seq=' + seq;
+    if (media && !isNaN(v.currentTime)) {
+      q += '&time=' + v.currentTime.toFixed(1) + '&paused=' + (v.paused ? 1 : 0);
+      if (isFinite(v.duration)) q += '&duration=' + v.duration.toFixed(1);
+    }
+    var x = new XMLHttpRequest();
+    x.open('GET', poll + q);
+    x.timeout = 4000;
+    x.onload = function () {
+      if (x.status !== 200) { show('This address has closed. Open it again from Stremio Turbo.', false); return; }
+      var r = JSON.parse(x.responseText);
+      if (r.seq !== seq) load(r.media, r.seq);
+      apply(r.cmds);
+    };
+    x.onloadend = function () { setTimeout(tick, 1000); };
+    x.send();
+  }
+  // Where to start, applied once the source (or its fallback) has loaded.
+  v.addEventListener('loadedmetadata', function () {
+    if (startAt > 0) { v.currentTime = startAt; startAt = 0; }
+    if (v.textTracks[0]) v.textTracks[0].mode = 'showing';
+  });
+  v.addEventListener('error', function () {
+    // A browser that said "maybe" to HLS but can't (desktop Edge): the file itself.
+    if (media && v.src !== media.direct && media.direct) {
+      if (v.currentTime > 1) startAt = v.currentTime;
+      v.src = media.direct; play(); return;
+    }
+    show('This TV can\'t play this video. Try another way in Stremio Turbo.', false);
+  });
+  tick();
+})();
+</script>
+</body>
+</html>

@@ -2678,6 +2678,53 @@
         }
       }
     },
+    "/cast/browser": {
+      "post": {
+        "operationId": "castBrowserArm",
+        "summary": "Open the TV-browser page",
+        "description": "Serves a page on the LAN listener's root (`http://<lan ip>:11471/`) for the TV's web browser, and lists \"TV's browser\" (`type: browser`) in `/casting` until it's closed or unused for 30 min. Casting to it plays in that page.",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The address to open on the TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "deviceId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No local network (`no_lan`)"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "castBrowserClose",
+        "summary": "Close the TV-browser page",
+        "tags": [
+          "Casting"
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Closed"
+          }
+        }
+      }
+    },
     "/create": {
       "get": {
         "operationId": "createEngineBlobGet",

@@ -36,8 +36,16 @@ const getJson = async <T>(baseUrl: string, path: string): Promise<T> => {
     return body as T;
 };
 
+// Opens the TV-browser page; its address is what to type on the TV.
+const openBrowserPage = async (baseUrl: string): Promise<{ url: string, deviceId: string }> => {
+    const response = await fetch(new URL('cast/browser', baseUrl), { method: 'POST' });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body?.error ?? `cast/browser: ${response.status}`);
+    return body;
+};
+
 const checkNetwork = (baseUrl: string) => getJson<CastNetwork>(baseUrl, 'cast/network');
 const probeHost = (baseUrl: string, host: string) => getJson<CastProbe>(baseUrl, `cast/probe?host=${encodeURIComponent(host.trim())}`);
 
-export { networkVerdict, probeFindings, checkNetwork, probeHost };
+export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage };
 export type { CastNetwork, CastProbe, Verdict };

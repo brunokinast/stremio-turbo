@@ -40,11 +40,12 @@ type Gateway struct {
 	lanIP    func() (net.IP, error)
 	now      func() time.Time
 
-	mu     sync.Mutex
-	tokens map[string]time.Time // token → last use
-	ln     net.Listener
-	srv    *http.Server
-	base   string // http://<lan ip>:<port>, while listening
+	mu      sync.Mutex
+	tokens  map[string]time.Time // token → last use
+	ln      net.Listener
+	srv     *http.Server
+	base    string   // http://<lan ip>:<port>, while listening
+	browser *Browser // the TV-browser target (Browser)
 }
 
 // NewGateway serves inner's media paths on the LAN. selfURL is the engine's
@@ -253,9 +254,18 @@ func (g *Gateway) Base() string {
 
 // ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	browser := g.browser
+	g.mu.Unlock()
+	if browser != nil && r.URL.EscapedPath() == "/" && browser.route(w, r, "", "/") {
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/c/")
 	token, path, _ := strings.Cut(rest, "/")
 	path = "/" + path
+	if ok && browser != nil && browser.route(w, r, token, path) {
+		return
+	}
 	if !ok || !g.use(token) || !Allowed(path) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		http.NotFound(w, r)
 		return

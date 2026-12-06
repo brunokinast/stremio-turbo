@@ -11,7 +11,7 @@ import { usePlatform } from 'stremio/common';
 import TextInput from 'stremio/components/TextInput';
 import Option from 'stremio/routes/Player/OptionsMenu/Option';
 import useNearbyScreens from './useNearbyScreens';
-import { checkNetwork, networkVerdict, probeFindings, probeHost, type Verdict } from './castHelp';
+import { checkNetwork, networkVerdict, openBrowserPage, probeFindings, probeHost, type Verdict } from './castHelp';
 import styles from './CastSheetExtras.less';
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
     onMirrorScreen: () => void,
     // a typed-in TV joined the list: search again so it shows
     onDevicesChanged: () => void,
+    // cast to a device (the TV's browser, once its page is open)
+    onCastToDevice: (deviceId: string) => void,
 };
 
 const Help = ({ baseUrl, onDevicesChanged }: { baseUrl: string, onDevicesChanged: () => void }) => {
@@ -78,12 +80,23 @@ const Help = ({ baseUrl, onDevicesChanged }: { baseUrl: string, onDevicesChanged
     );
 };
 
-const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged }: Props) => {
+const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDevice }: Props) => {
     const { t } = useTranslation();
     const { shell } = usePlatform();
     const nearby = useNearbyScreens();
     const [help, setHelp] = useState(false);
     const toggleHelp = useCallback(() => setHelp((h) => !h), []);
+    const [page, setPage] = useState<string | null>(null);
+    const openPage = useCallback(() => {
+        if (!baseUrl) return;
+        openBrowserPage(baseUrl)
+            .then(({ url, deviceId }) => {
+                setPage(url);
+                onDevicesChanged();
+                onCastToDevice(deviceId); // the page plays it as soon as the TV opens it
+            })
+            .catch((e: Error) => setPage(e.message));
+    }, [baseUrl, onDevicesChanged, onCastToDevice]);
 
     return (
         <>
@@ -95,6 +108,16 @@ const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged }: Props) =
             {nearby.denied ? <div className={styles['note']}>{t('CAST_NEARBY_DENIED')}</div> : null}
             <div className={styles['divider']} />
             {shell.capabilities.mirrorScreen ? <Option icon={'cast'} label={t('CAST_MIRROR_SCREEN')} onClick={onMirrorScreen} /> : null}
+            {baseUrl ? <Option icon={'link'} label={t('CAST_BROWSER')} onClick={openPage} /> : null}
+            {
+                page ?
+                    <div className={styles['page']}>
+                        <div className={styles['address']}>{page.replace(/^http:\/\//, '').replace(/\/$/, '')}</div>
+                        <div className={styles['note']}>{t('CAST_BROWSER_HOWTO')}</div>
+                    </div>
+                    :
+                    null
+            }
             {baseUrl ? <Option icon={'link'} label={t('CAST_HELP')} onClick={toggleHelp} /> : null}
             {help && baseUrl ? <Help baseUrl={baseUrl} onDevicesChanged={onDevicesChanged} /> : null}
         </>
