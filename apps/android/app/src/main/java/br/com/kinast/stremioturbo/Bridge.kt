@@ -23,6 +23,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         fun appReady()
         fun setFullscreen(fullscreen: Boolean)
         fun quit()
+        fun openCastPicker()
         fun observe(name: String)
         fun set(name: String, value: Any?)
         fun command(args: List<String>)
@@ -75,6 +76,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
             "mpv-command" -> (arg as? JSONArray)?.let { a -> host.command((0 until a.length()).map { a.get(it).toString() }) }
             "win-set-visibility" -> (arg as? JSONObject)?.let { host.setFullscreen(it.optBoolean("fullscreen")) }
             "quit" -> host.quit()
+            "open-cast-picker" -> host.openCastPicker()
             else -> Log.i("Bridge", "ignored: $method") // optional methods without a capability (discord-*, …)
         }
     }
@@ -96,6 +98,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
                 .put(prop("fullscreenPlayer", "true"))
                 .put(prop("softwareDolbyVision5", "true")) // OutputPolicy: mpv has no hardware path for it
                 .put(prop("externalDisplay", "true")) // ExternalDisplay: HDMI or mirroring takes the video
+                .put(prop("mirrorScreen", "true")) // open-cast-picker: the system's Smart View / cast settings
             val transport = JSONObject().put("properties", properties).put("signals", JSONArray())
                 .put("methods", JSONArray().put(JSONArray().put("onEvent").put("")))
             return JSONObject().put("id", 0).put("object", "transport").put("type", 3)

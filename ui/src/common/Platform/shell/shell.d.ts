@@ -31,6 +31,7 @@ type ShellCapabilities = {
     fullscreenPlayer: boolean;
     softwareDolbyVision5: boolean;
     externalDisplay: boolean;
+    mirrorScreen: boolean;
     backgroundDownloads: boolean;
 };
 

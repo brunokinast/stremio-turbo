@@ -56,6 +56,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `externalDisplay` | boolean |  | capability: the app moves the video to a second screen by itself (HDMI, Smart View / Miracast) and sends external-display; the phone stays the remote |
 | `fullscreenPlayer` | boolean |  | capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle |
 | `gpuVideoProcessing` | boolean |  | capability: mpv-set-gpu-video-processing works |
+| `mirrorScreen` | boolean |  | capability: the app can open the system's screen mirroring picker (open-cast-picker): Smart View / cast settings on Android, the Cast panel (Win+K) on Windows |
 | `mpvConfig` | string |  | capability (present = supported): the user's mpv.conf path; pick-mpv-config and reset-mpv-config work |
 | `nativeAssSubtitles` | boolean |  | capability: the player renders ASS styling itself |
 | `nativeInterfaceScale` | boolean |  | capability: win-set-interface-scale works |
@@ -76,6 +77,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `mpv-observe-prop` | name (see mpv.properties, observe) | yes |  | the app answers with mpv-prop-change on every change |
 | `mpv-set-gpu-video-processing` | boolean |  | `gpuVideoProcessing` |  |
 | `mpv-set-prop` | [name, value] (see mpv.properties, set) | yes |  |  |
+| `open-cast-picker` | none |  | `mirrorScreen` | open the system's mirroring picker; once it connects, the app's second screen takes the video (externalDisplay) |
 | `pick-cache-directory` | {requestId} |  | `cacheDirectoryPicker` | answered by cache-directory-selected |
 | `pick-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `quit` | none | yes |  |  |

@@ -161,6 +161,7 @@
     "SMART_PLAY_DOWNLOADS_RETRYING": "Testing other sources…",
     "SMART_PLAY_DOWNLOADS_TRY_ANOTHER": "Try another source",
     "PHONE_PLAYER_SOFTWARE_DECODING": "Software decoding",
+    "CAST_MIRROR_SCREEN": "Mirror screen to a TV",
     "CAST_ON_SCREEN": "Playing on {{name}}",
     "CAST_BACK_ON_PHONE": "{{name}} disconnected: back on this phone",
     "CAST_PLAYING_ON": "Playing on {{name}}",

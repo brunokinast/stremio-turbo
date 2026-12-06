@@ -212,6 +212,22 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     }
 
     override fun quit() = finishAndRemoveTask()
+
+    /**
+     * The system's mirroring picker (Smart View on Samsung): apps can't connect to a Miracast
+     * receiver themselves (only the system holds CONFIGURE_WIFI_DISPLAY). Once it connects,
+     * ExternalDisplay moves the video there. Falls back to the wireless settings.
+     */
+    override fun openCastPicker() {
+        for (action in listOf(android.provider.Settings.ACTION_CAST_SETTINGS, android.provider.Settings.ACTION_WIRELESS_SETTINGS)) {
+            try {
+                startActivity(Intent(action))
+                return
+            } catch (e: android.content.ActivityNotFoundException) {
+                Log.w("MainActivity", "no screen for $action")
+            }
+        }
+    }
     override fun observe(name: String) { player.observeForUi(name) }
     override fun set(name: String, value: Any?) { player.setFromUi(name, value) }
     override fun command(args: List<String>) { player.commandFromUi(args) }

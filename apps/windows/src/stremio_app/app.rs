@@ -505,6 +505,11 @@ impl MainWindow {
                             eprintln!("Web App Error: {arg}");
                         }
                     }
+                    Some("open-cast-picker") => {
+                        // The system's Cast panel (Win+K): mirroring to a TV or Miracast
+                        // receiver; the app's own fullscreen then fills it.
+                        open::that("ms-settings-connectabledevices:devicediscovery").ok();
+                    }
                     Some("open-external") => {
                         if let Some(arg) = msg.get_params() {
                             // FIXME: THIS IS NOT SAFE BY ANY MEANS

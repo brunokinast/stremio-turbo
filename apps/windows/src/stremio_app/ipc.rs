@@ -104,6 +104,12 @@ impl RPCResponse {
                         ],
                         vec![
                             "".to_string(),
+                            "mirrorScreen".to_string(),
+                            "".to_string(),
+                            "true".to_string(),
+                        ],
+                        vec![
+                            "".to_string(),
                             "nativeInterfaceScale".to_string(),
                             "".to_string(),
                             "true".to_string(),

@@ -165,7 +165,8 @@ const Player = () => {
     const [castDevicesSearching, setCastDevicesSearching] = React.useState(false);
     const castDevicesLoading = platform.shell.active && (castDevicesSearching || (streamingServer.playbackDevices !== null && streamingServer.playbackDevices.type === 'Loading'));
     const { streamingUrl: castStreamingUrl } = usePlayOnDevice(player.selected?.stream ?? null);
-    const shellCastSupported = platform.shell.active && castStreamingUrl !== null;
+    // Turbo: the menu also offers the system's mirroring picker, which needs no stream URL.
+    const shellCastSupported = platform.shell.active && (castStreamingUrl !== null || platform.shell.capabilities.mirrorScreen);
     const refreshCastDevices = React.useCallback(() => {
         if (platform.shell.active) {
             core.transport.dispatch({
@@ -220,6 +221,10 @@ const Player = () => {
         castToDevice(deviceId);
         closeCastDevicesMenu();
     };
+    const onMirrorScreen = React.useCallback(() => {
+        platform.shell.send('open-cast-picker');
+        closeCastDevicesMenu();
+    }, [platform.shell, closeCastDevicesMenu]);
     const [error, setError] = React.useState(null);
 
     const VIDEO_SCALES = ['contain', 'cover', 'fill'];
@@ -1200,6 +1205,7 @@ const Player = () => {
                     devices={castDevices}
                     loading={castDevicesLoading}
                     onDeviceSelected={onCastDeviceSelected}
+                    onMirrorScreen={platform.shell.capabilities.mirrorScreen ? onMirrorScreen : undefined}
                 />
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>

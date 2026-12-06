@@ -16,9 +16,11 @@ type Props = {
     devices: CastDevice[],
     loading: boolean,
     onDeviceSelected: (deviceId: string) => void,
+    // Turbo: the system's mirroring picker (open-cast-picker), when the app has one.
+    onMirrorScreen?: () => void,
 };
 
-const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, devices, loading, onDeviceSelected }, ref) => {
+const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, devices, loading, onDeviceSelected, onMirrorScreen }, ref) => {
     const { t } = useTranslation();
 
     const onMouseDown = React.useCallback((event: MouseEvent) => {
@@ -48,6 +50,12 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
                                 t('PLAYER_NO_CAST_DEVICES_FOUND')
                         }
                     </div>
+            }
+            {
+                onMirrorScreen ?
+                    <Option icon={'cast'} label={t('CAST_MIRROR_SCREEN')} onClick={onMirrorScreen} />
+                    :
+                    null
             }
         </div>
     );
