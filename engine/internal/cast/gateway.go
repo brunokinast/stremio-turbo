@@ -44,10 +44,12 @@ type Gateway struct {
 	tokens  map[string]time.Time // token → last use
 	ln      net.Listener
 	srv     *http.Server
-	base    string   // http://<lan ip>:<port>, while listening
-	browser *Browser // the TV-browser target (Browser)
-	ffmpeg  string   // the binary format variants run ("" for none)
-	h264    string   // its H.264 encoder (H264Encoders; "" for none)
+	base    string            // http://<lan ip>:<port>, while listening
+	browser *Browser          // the TV-browser target (Browser)
+	ffmpeg  string            // the binary format variants run ("" for none)
+	h264    string            // its H.264 encoder (H264Encoders; "" for none)
+	tonemap string            // HDR to SDR tone mapping in re-encoded variants ("" off)
+	hdr     map[string]string // file path → its tone-mapping chain ("" for SDR)
 	media   *MediaServer
 }
 
@@ -59,7 +61,7 @@ func NewGateway(inner http.Handler, selfURL string, port int) *Gateway {
 	if u, err := url.Parse(selfURL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	return &Gateway{inner: inner, selfHost: host, port: port, lanIP: LANAddress, now: time.Now, tokens: map[string]time.Time{}}
+	return &Gateway{inner: inner, selfHost: host, port: port, lanIP: LANAddress, now: time.Now, tokens: map[string]time.Time{}, hdr: map[string]string{}}
 }
 
 // UseAddress makes the gateway listen on what f returns instead of

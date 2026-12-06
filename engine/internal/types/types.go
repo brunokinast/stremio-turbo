@@ -63,6 +63,9 @@ type Config struct {
 	// the LAN port TVs fetch casts from (internal/cast's gateway, Wi-Fi address only);
 	// RIVULET_CAST_PORT; default 11471, any free port if taken
 	CastPort int
+	// HDR to SDR tone mapping in casting's re-encoded copies (the HLS
+	// transcodes' algorithm, RIVULET_TRANSCODE_TONEMAP); "" = off
+	CastTonemap string
 
 	// Stream proxy configuration.
 	ProxyPassword    string // api_password for stream proxy; "" = no auth

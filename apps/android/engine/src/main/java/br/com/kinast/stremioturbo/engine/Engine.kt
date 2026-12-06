@@ -52,13 +52,24 @@ object Engine {
         val defaults = context.assets.open("engine-defaults.json").bufferedReader().use { JSONObject(it.readText()) }
         val data = File(context.filesDir, "engine").apply { mkdirs() }
         val env = environment(defaults, listOfNotNull("dataDir" to data.path, webuiDir?.let { "webuiDir" to it.path },
-            "tmpDir" to context.cacheDir.path, binDir(context)?.let { "binDir" to it.path }).toMap())
+            "tmpDir" to tmpDir(context).path, binDir(context)?.let { "binDir" to it.path }).toMap())
         val log = env.getString("RIVULET_LOG_FILE")
         native
         thread = Thread({
             val code = nativeStart(log, env.toString())
             Log.i("Engine", "stopped: $code")
         }, "engine").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * The engine's work files (HLS segments, archive extraction): not cacheDir, which Android
+     * empties under a running cast when storage runs low (measured: every minute at 93% full).
+     * Emptied here at each start instead, since the engine is not running yet.
+     */
+    private fun tmpDir(context: Context): File {
+        val tmp = File(context.noBackupFilesDir, "tmp")
+        tmp.deleteRecursively()
+        return tmp.apply { mkdirs() }
     }
 
     /**

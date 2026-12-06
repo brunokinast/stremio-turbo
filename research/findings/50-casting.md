@@ -45,5 +45,6 @@
 
 ## Gaps
 - **Android ffmpeg (fixed, docs/roadmap/casting-plans/part-9.md):** the APK ships an LGPL ffmpeg 9.1 (no x264), so H.264 goes through the phone's MediaCodec encoder. On the emulator, 8 s of 4K HEVC 10-bit HDR became the TS remux in 0.4 s, the 1080p H.264 copy in 6.2 s and MPEG-2 in 4.2 s; HLS segments (4 s) took 1.2–2 s, seeking included. The S25 has hardware codecs, so it should be faster; unmeasured.
-- `ts-h264` doesn't tone-map HDR.
+- **HDR tone mapping (fixed, part 9 follow-up):** `ts-h264`, `mpeg2-ps` and the HLS transcodes tone-map PQ/HLG sources to BT.709 (zscale+tonemap, hable). On the emulator, tone mapping took a 4K HEVC 10-bit to 1080p H.264 copy from about 15 s to 18.8 s for 8 s of video. The phone decodes 4K HEVC 10-bit in software; whether the S25 keeps up with real time is unmeasured.
+- **Android's cacheDir is not a work folder:** at 93% storage use, Android empties app caches every minute, which deleted files ffmpeg was writing. The engine's TMPDIR is now `noBackupFilesDir/tmp`, emptied at each app start.
 - Kodi's UPnP client ignored the media server's SRT sidecar.

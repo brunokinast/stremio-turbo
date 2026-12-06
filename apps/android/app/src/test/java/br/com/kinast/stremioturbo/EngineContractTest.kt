@@ -28,8 +28,8 @@ class EngineContractTest {
     }
 
     @Test fun bundledFfmpegIsOnPath() {
-        val env = Engine.environment(defaults, mapOf("dataDir" to "/d", "binDir" to "/data/bin", "tmpDir" to "/data/cache"))
+        val env = Engine.environment(defaults, mapOf("dataDir" to "/d", "binDir" to "/data/bin", "tmpDir" to "/data/no_backup/tmp"))
         assertEquals("/data/bin:/system/bin", env.getString("PATH"))
-        assertEquals("/data/cache", env.getString("TMPDIR"))
+        assertEquals("/data/no_backup/tmp", env.getString("TMPDIR"))
     }
 }

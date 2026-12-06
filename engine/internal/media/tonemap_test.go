@@ -588,3 +588,20 @@ func TestVideoEncodeArgsQSVPresetHonoredWithTonemap(t *testing.T) {
 		}
 	}
 }
+
+func TestTonemapFilterFromProbe(t *testing.T) {
+	hdr := []byte(`{"streams":[{"codec_type":"video","color_transfer":"smpte2084","color_primaries":"bt2020","color_space":"bt2020nc","color_range":"tv"}]}`)
+	if f := TonemapFilter("hable", hdr); !strings.HasPrefix(f, "zscale=tin=smpte2084:pin=bt2020") || !strings.Contains(f, "tonemap=tonemap=hable") {
+		t.Fatal(f)
+	}
+	if f := TonemapFilter("", hdr); f != "" {
+		t.Fatal("off:", f)
+	}
+	sdr := []byte(`{"streams":[{"codec_type":"video","color_transfer":"bt709"}]}`)
+	dv5 := []byte(`{"streams":[{"codec_type":"video","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]}]}`)
+	for _, p := range [][]byte{sdr, dv5, []byte("junk")} {
+		if f := TonemapFilter("hable", p); f != "" {
+			t.Fatal(string(p), f)
+		}
+	}
+}

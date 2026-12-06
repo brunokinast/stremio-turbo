@@ -201,6 +201,16 @@ func hasFilter(list, name string) bool {
 // is only built when ffmpeg is linked against libzimg (--enable-libzimg).
 var tonemapRequiredFilters = []string{"zscale", "tonemap"}
 
+func missingTonemapFilters(filters string) []string {
+	var missing []string
+	for _, f := range tonemapRequiredFilters {
+		if !hasFilter(filters, f) {
+			missing = append(missing, f)
+		}
+	}
+	return missing
+}
+
 // resolveTonemap returns requested when the ffmpeg filter listing (filters,
 // normally filtersList()) contains every filter tonemapChain needs, and ""
 // (tone mapping off, today's behaviour) otherwise, logging one warning.
@@ -208,13 +218,7 @@ func resolveTonemap(requested, filters string) string {
 	if requested == "" {
 		return ""
 	}
-	var missing []string
-	for _, f := range tonemapRequiredFilters {
-		if !hasFilter(filters, f) {
-			missing = append(missing, f)
-		}
-	}
-	if len(missing) > 0 {
+	if missing := missingTonemapFilters(filters); len(missing) > 0 {
 		logging.For("media").Warn("HDR tone mapping disabled: ffmpeg lacks required filters",
 			"algorithm", requested, "missing", strings.Join(missing, ","),
 			"hint", "use an ffmpeg build with libzimg (zscale)")
@@ -223,3 +227,29 @@ func resolveTonemap(requested, filters string) string {
 	logging.For("media").Info("HDR to SDR tone mapping enabled for HLS transcodes", "algorithm", requested)
 	return requested
 }
+
+// ── casting's format variants (internal/cast) ───────────────────────────────
+
+// TonemapAvailable returns algo when this ffmpeg has the filters tone mapping
+// needs, else "" (the HLS manager's resolveTonemap logs which are missing).
+func TonemapAvailable(algo string) string {
+	if algo == "" || len(missingTonemapFilters(filtersList())) > 0 {
+		return ""
+	}
+	return algo
+}
+
+// TonemapFilter is the HDR→SDR filter chain (tonemapChain, at the input's
+// size) for the source whose ffprobe -show_streams JSON is probe, or "" when
+// it needs none: SDR, Dolby Vision without an HDR10/HLG base, or algo "".
+func TonemapFilter(algo string, probe []byte) string {
+	p := planTonemap(algo, parseProbeOutput(probe).color)
+	if !p.enabled() {
+		return ""
+	}
+	return tonemapChain(p, 0, 0, false)
+}
+
+// TonemapOutputTags are the video encoder arguments that mark tone-mapped
+// output as BT.709 SDR.
+func TonemapOutputTags() []string { return append([]string(nil), tonemapOutputTags...) }

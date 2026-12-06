@@ -13,12 +13,14 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+	"github.com/rivulet-kodi/rivulet-engine/internal/media"
 )
 
 // Variant is a TV-friendly copy of a file.
@@ -28,8 +30,13 @@ type Variant struct {
 	args []string // ffmpeg output arguments; h264Slot stands for the H.264 encoder's
 }
 
-// h264Slot in a variant's arguments is replaced by the H.264 encoder's.
-const h264Slot = "{h264}"
+// h264Slot in a variant's arguments is replaced by the H.264 encoder's;
+// vfSlot by the video filter: 1080p at most, 8-bit, and for an HDR source
+// tone mapped to SDR (these variants are for TVs without HDR or HEVC).
+const (
+	h264Slot = "{h264}"
+	vfSlot   = "{vf}"
+)
 
 // H264Encoders, best first: libx264 (the PC's ffmpeg), then the phone's
 // hardware encoder through MediaCodec (Android's ffmpeg is LGPL: no x264).
@@ -59,13 +66,12 @@ var Variants = []Variant{
 	}},
 	// For TVs without HEVC/10-bit: H.264 up to 1080p.
 	{Name: "ts-h264", Mime: "video/mpeg", args: []string{
-		"-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:'min(1080,ih)',format=yuv420p",
-		h264Slot, "-g", "48",
+		"-map", "0:v:0", "-map", "0:a:0?", vfSlot, h264Slot, "-g", "48",
 		"-c:a", "ac3", "-b:a", "384k", "-ac", "6", "-f", "mpegts",
 	}},
 	// The last rung: what every DLNA TV since 2008 reads.
 	{Name: "mpeg2-ps", Mime: "video/mpeg", args: []string{
-		"-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=-2:'min(1080,ih)',format=yuv420p",
+		"-map", "0:v:0", "-map", "0:a:0?", vfSlot,
 		"-c:v", "mpeg2video", "-q:v", "3", "-maxrate", "15M", "-bufsize", "4M", "-g", "15",
 		"-c:a", "ac3", "-b:a", "384k", "-ac", "2", "-f", "vob",
 	}},
@@ -82,9 +88,14 @@ func VariantByName(name string) (Variant, bool) {
 }
 
 // usesH264 reports whether v needs an H.264 encoder.
-func (v Variant) usesH264() bool {
+func (v Variant) usesH264() bool { return v.has(h264Slot) }
+
+// Reencodes reports whether v re-encodes the video (and so can tone map it).
+func (v Variant) Reencodes() bool { return v.has(vfSlot) }
+
+func (v Variant) has(slot string) bool {
 	for _, a := range v.args {
-		if a == h264Slot {
+		if a == slot {
 			return true
 		}
 	}
@@ -92,21 +103,70 @@ func (v Variant) usesH264() bool {
 }
 
 // FFmpegArgs is the command line for v of input, starting at start seconds,
-// with h264 the H.264 encoder (H264Encoders) for the variants that need one.
-func (v Variant) FFmpegArgs(input string, start float64, h264 string) []string {
+// with h264 the H.264 encoder (H264Encoders) for the variants that need one
+// and tonemap the HDR to SDR filter chain ("" for an SDR source).
+func (v Variant) FFmpegArgs(input string, start float64, h264, tonemap string) []string {
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if start > 0 {
 		a = append(a, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	a = append(a, "-i", input, "-sn", "-dn")
 	for _, arg := range v.args {
-		if arg == h264Slot {
+		switch arg {
+		case h264Slot:
 			a = append(a, h264Args(h264)...)
-		} else {
+		case vfSlot:
+			vf := "scale=-2:'min(1080,ih)'"
+			if tonemap != "" {
+				vf += "," + tonemap
+			}
+			a = append(a, "-vf", vf+",format=yuv420p")
+		default:
 			a = append(a, arg)
 		}
 	}
+	if tonemap != "" && v.Reencodes() {
+		a = append(a, media.TonemapOutputTags()...)
+		if v.usesH264() {
+			// MediaCodec leaves the transfer tag out of the stream: set all three in the SPS.
+			a = append(a, "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1")
+		}
+	}
 	return append(a, "pipe:1")
+}
+
+// UseTonemap turns on HDR to SDR tone mapping in the re-encoded variants
+// with algo (media.TonemapAlgorithms; "" turns it off).
+func (g *Gateway) UseTonemap(algo string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.tonemap = algo
+}
+
+// tonemapFor is the tone-mapping filter chain for the file at filePath
+// ("" for SDR, or when off or the probe fails), probed once per file.
+func (g *Gateway) tonemapFor(ctx context.Context, ffmpeg, filePath string) string {
+	g.mu.Lock()
+	algo := g.tonemap
+	chain, ok := g.hdr[filePath]
+	g.mu.Unlock()
+	if algo == "" || ok {
+		return chain
+	}
+	ffprobe := filepath.Join(filepath.Dir(ffmpeg), strings.Replace(filepath.Base(ffmpeg), "ffmpeg", "ffprobe", 1))
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, ffprobe, "-v", "quiet", "-print_format", "json", "-show_streams",
+		"-select_streams", "v:0", "http://"+g.selfHost+filePath).Output()
+	if err != nil {
+		logging.For("cast").Warn("probe for tone mapping failed; sending the colours as they are", "err", err)
+		return ""
+	}
+	chain = media.TonemapFilter(algo, out)
+	g.mu.Lock()
+	g.hdr[filePath] = chain
+	g.mu.Unlock()
+	return chain
 }
 
 // UseFFmpeg sets the ffmpeg binary variants run ("" turns them off) and its
@@ -239,9 +299,13 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	var tonemap string
+	if v.Reencodes() {
+		tonemap = g.tonemapFor(r.Context(), ffmpeg, filePath)
+	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264)...)
+	cmd := exec.CommandContext(ctx, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -25,7 +25,7 @@ The owner travels with the phone only, so every casting method that needs ffmpeg
   - r4 added `apad` (the HLS audio filter) and the raw MPEG video demuxer.
   - Each ABI adds about 10 MB compressed to the APK.
 - **Found and fixed:** the engine on Android wrote its temp files (HLS segments, archives) to Go's default `/data/local/tmp`, which apps can't write. HLS for Google Cast and the TV browser therefore failed on the phone even before ffmpeg existed.
-  - The contract now sets `TMPDIR={tmpDir}` (the app's cache), and the c-shared engine mirrors it into its environment.
+  - The contract now sets `TMPDIR={tmpDir}`, and the c-shared engine mirrors it into its environment. It first pointed to the app's cache; see the follow-up below.
 - **Measured on the emulator** (x86_64, Android 16; its MediaCodec encoder is software). Source: an 8 s 4K HEVC 10-bit HDR10 clip with E-AC-3 5.1 audio:
   - ts-remux: 0.4 s; HEVC 10-bit HDR10 kept, AC-3 5.1.
   - ts-h264: 6.2 s; H.264 1080p, AC-3.
@@ -39,4 +39,23 @@ The owner travels with the phone only, so every casting method that needs ffmpeg
 - **Unverified:**
   - Speed on the S25 (hardware MediaCodec; should be faster than the emulator).
   - A full cast from the phone to a real TV.
-  - `ts-h264` still doesn't tone-map HDR sources. zimg is now in both builds, so the HLS tone-map chain could be reused.
+  - ~~`ts-h264` still doesn't tone-map HDR sources.~~ Done in the follow-up below.
+
+## Follow-up: HDR tone mapping and the work folder
+- **HDR to SDR in the re-encoded copies.**
+  - `ts-h264` and `mpeg2-ps` now probe the file once (ffprobe, first video stream). For PQ/HLG sources they run the HLS transcoder's zscale+tonemap chain (`media.TonemapFilter`), between the 1080p scale and the 8-bit format, and tag the output BT.709.
+  - MediaCodec leaves the transfer tag out of the stream, so H.264 copies also get `h264_metadata` in the SPS.
+  - Dolby Vision profile 5 (no HDR10 base) is left as it is, as in HLS.
+  - `RIVULET_TRANSCODE_TONEMAP=hable` is now in the contract's shared env. It turns on the same chain for the HLS transcodes (Google Cast's H.264 rung, the TV browser), which were off by default and washed out too.
+  - Both ffmpeg builds have zscale and tonemap: Android's (zimg) and the PC app's (4.4.1-Jellyfin).
+- **Measured.** Source: 8 s of 4K HEVC 10-bit Dolby Vision 8.1 (HDR10 base).
+  - Emulator, h264_mediacodec: 18.8 s with tone mapping vs 14.6–16 s without. Both are slower than real time on the emulator, whose HEVC decode and encode are software.
+  - Output: 1080p H.264 tagged BT.709/BT.709/BT.709. The frame matches the PC's reference tone map; the old copy was grey.
+  - PC, through the gateway (`serveVariant`: probe, chain, libx264): 8.6 s.
+- **The work folder moved out of the cache.**
+  - With `/data` 93% full, Android asked every minute to free cache. It emptied the app's cacheDir within seconds, which deleted a test clip and the outputs being written.
+  - The engine's HLS segments lived there, which likely explains the one-off failed first segment above. After the move, 6 of 6 fresh HLS sessions served segments 0 and 75 (1.8–2.3 s and 3.3–6.7 s).
+  - `TMPDIR` is now `noBackupFilesDir/tmp`, which Android doesn't trim and doesn't back up. `Engine.kt` empties it at each start, before the engine runs.
+- **Unverified:**
+  - On the phone, ffmpeg decodes 4K HEVC 10-bit in software: the hardware decoder outputs 8-bit, which tone mapping can't use. Whether the S25 keeps up with real time for `ts-h264` from a 4K HDR source needs the phone.
+  - `ts-remux` (video copied, HDR kept) is unaffected and stays the first rung.

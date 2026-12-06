@@ -63,6 +63,7 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast/googlecast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+	"github.com/rivulet-kodi/rivulet-engine/internal/media"
 	"github.com/rivulet-kodi/rivulet-engine/internal/netguard"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
@@ -213,7 +214,9 @@ func newCasting(inner http.Handler, cfg types.Config) *casting {
 		go func() {
 			enc := cast.ProbeH264(p)
 			c.gateway.UseFFmpeg(p, enc)
-			logging.For("casting").Info("ffmpeg for TV-friendly copies", "path", p, "h264", enc)
+			tm := media.TonemapAvailable(cfg.CastTonemap)
+			c.gateway.UseTonemap(tm)
+			logging.For("casting").Info("ffmpeg for TV-friendly copies", "path", p, "h264", enc, "tonemap", tm)
 		}()
 	}
 	return c

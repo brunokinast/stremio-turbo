@@ -98,6 +98,7 @@ mod tests {
             ("HTTPS_PORT", "0"),
             ("BT_LISTEN_PORT", "49881"),
             ("RIVULET_ENABLE_DLNA", "1"),
+            ("RIVULET_TRANSCODE_TONEMAP", "hable"),
             ("RIVULET_SPEED_LIMITS", "0"),
             ("APP_PATH", "C:/data"),
             ("RIVULET_LOG_FILE", "C:/data/rivulet.log"),
