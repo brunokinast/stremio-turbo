@@ -25,9 +25,15 @@ import (
 // sources, and every source when the knob is off, keep the exact filter
 // chain and arguments they had before.
 
-// TonemapAlgorithms lists the ffmpeg tonemap filter algorithms accepted for
-// HLSConfig.Tonemap (the filter's own option values, minus "none").
-var TonemapAlgorithms = []string{"hable", "mobius", "reinhard", "clip", "linear", "gamma"}
+// TonemapAlgorithms lists the algorithms accepted for HLSConfig.Tonemap: the
+// ffmpeg tonemap filter's own option values (minus "none"), and TonemapFast.
+var TonemapAlgorithms = []string{"hable", "mobius", "reinhard", "clip", "linear", "gamma", TonemapFast}
+
+// TonemapFast is a single zscale pass straight to BT.709 with SDR white at
+// 100 nits: highlights above it clip instead of rolling off. About 3.5x
+// cheaper than the float tonemap chain, which ran below real time on a
+// Galaxy S25 for 4K HDR to 1080p (0.76x; fast: about 2.9x).
+const TonemapFast = "fast"
 
 // IsTonemapAlgorithm reports whether s is one of TonemapAlgorithms.
 func IsTonemapAlgorithm(s string) bool {
@@ -133,6 +139,17 @@ func tonemapChain(p tonemapPlan, w, h int, scaled bool) string {
 	if scaled {
 		first += fmt.Sprintf("w=%d:h=%d:f=bicubic:", w, h)
 	}
+	var chain []string
+	if p.trimStart > 0 {
+		chain = append(chain, "trim=start="+strconv.FormatFloat(p.trimStart, 'f', 3, 64))
+	}
+	if p.algo == TonemapFast {
+		return strings.Join(append(chain, first+"tin="+c.transfer+
+			":pin="+zscaleOr(c.primaries, "bt2020", "bt2020", "bt709", "smpte432")+
+			":min="+zscaleOr(c.matrix, "bt2020nc", "bt2020nc", "bt2020c", "bt709")+
+			":rin="+zscaleOr(c.colorRange, "tv", "tv", "pc")+
+			":t=bt709:p=bt709:m=bt709:r=tv:npl=100"), ",")
+	}
 	// The output primaries (p=) are pinned to the same value as the input
 	// (pin=): zscale otherwise takes them from the frame's own tag, and an
 	// untagged ("unspecified") frame then fails with "no path between
@@ -143,10 +160,6 @@ func tonemapChain(p tonemapPlan, w, h int, scaled bool) string {
 		":min=" + zscaleOr(c.matrix, "bt2020nc", "bt2020nc", "bt2020c", "bt709") +
 		":rin=" + zscaleOr(c.colorRange, "tv", "tv", "pc") +
 		":t=linear:npl=100"
-	var chain []string
-	if p.trimStart > 0 {
-		chain = append(chain, "trim=start="+strconv.FormatFloat(p.trimStart, 'f', 3, 64))
-	}
 	chain = append(chain,
 		first,
 		"format=gbrpf32le",
@@ -201,9 +214,13 @@ func hasFilter(list, name string) bool {
 // is only built when ffmpeg is linked against libzimg (--enable-libzimg).
 var tonemapRequiredFilters = []string{"zscale", "tonemap"}
 
-func missingTonemapFilters(filters string) []string {
+func missingTonemapFilters(algo, filters string) []string {
+	required := tonemapRequiredFilters
+	if algo == TonemapFast {
+		required = required[:1] // zscale alone
+	}
 	var missing []string
-	for _, f := range tonemapRequiredFilters {
+	for _, f := range required {
 		if !hasFilter(filters, f) {
 			missing = append(missing, f)
 		}
@@ -218,7 +235,7 @@ func resolveTonemap(requested, filters string) string {
 	if requested == "" {
 		return ""
 	}
-	if missing := missingTonemapFilters(filters); len(missing) > 0 {
+	if missing := missingTonemapFilters(requested, filters); len(missing) > 0 {
 		logging.For("media").Warn("HDR tone mapping disabled: ffmpeg lacks required filters",
 			"algorithm", requested, "missing", strings.Join(missing, ","),
 			"hint", "use an ffmpeg build with libzimg (zscale)")
@@ -233,19 +250,25 @@ func resolveTonemap(requested, filters string) string {
 // TonemapAvailable returns algo when this ffmpeg has the filters tone mapping
 // needs, else "" (the HLS manager's resolveTonemap logs which are missing).
 func TonemapAvailable(algo string) string {
-	if algo == "" || len(missingTonemapFilters(filtersList())) > 0 {
+	if algo == "" || len(missingTonemapFilters(algo, filtersList())) > 0 {
 		return ""
 	}
 	return algo
 }
 
-// TonemapFilter is the HDR→SDR filter chain (tonemapChain, at the input's
-// size) for the source whose ffprobe -show_streams JSON is probe, or "" when
+// TonemapFilter is the HDR→SDR filter chain (tonemapChain) for the source
+// whose ffprobe -show_streams JSON is probe, scaled down to maxHeight lines
+// if taller (in zscale itself: cheaper than a separate scale), or "" when
 // it needs none: SDR, Dolby Vision without an HDR10/HLG base, or algo "".
-func TonemapFilter(algo string, probe []byte) string {
-	p := planTonemap(algo, parseProbeOutput(probe).color)
+func TonemapFilter(algo string, probe []byte, maxHeight int) string {
+	r := parseProbeOutput(probe)
+	p := planTonemap(algo, r.color)
 	if !p.enabled() {
 		return ""
+	}
+	if r.height > maxHeight && r.width > 0 {
+		w := (r.width*maxHeight/r.height + 1) &^ 1 // even, like scale=-2
+		return tonemapChain(p, w, maxHeight, true)
 	}
 	return tonemapChain(p, 0, 0, false)
 }

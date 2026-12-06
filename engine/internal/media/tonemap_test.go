@@ -591,17 +591,39 @@ func TestVideoEncodeArgsQSVPresetHonoredWithTonemap(t *testing.T) {
 
 func TestTonemapFilterFromProbe(t *testing.T) {
 	hdr := []byte(`{"streams":[{"codec_type":"video","color_transfer":"smpte2084","color_primaries":"bt2020","color_space":"bt2020nc","color_range":"tv"}]}`)
-	if f := TonemapFilter("hable", hdr); !strings.HasPrefix(f, "zscale=tin=smpte2084:pin=bt2020") || !strings.Contains(f, "tonemap=tonemap=hable") {
+	if f := TonemapFilter("hable", hdr, 1080); !strings.HasPrefix(f, "zscale=tin=smpte2084:pin=bt2020") || !strings.Contains(f, "tonemap=tonemap=hable") {
 		t.Fatal(f)
 	}
-	if f := TonemapFilter("", hdr); f != "" {
+	uhd := []byte(`{"streams":[{"codec_type":"video","width":3840,"height":2160,"color_transfer":"smpte2084"}]}`)
+	if f := TonemapFilter(TonemapFast, uhd, 1080); !strings.HasPrefix(f, "zscale=w=1920:h=1080:f=bicubic:tin=smpte2084") {
+		t.Fatal("4K scales down in zscale:", f)
+	}
+	if f := TonemapFilter("", hdr, 1080); f != "" {
 		t.Fatal("off:", f)
 	}
 	sdr := []byte(`{"streams":[{"codec_type":"video","color_transfer":"bt709"}]}`)
 	dv5 := []byte(`{"streams":[{"codec_type":"video","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]}]}`)
 	for _, p := range [][]byte{sdr, dv5, []byte("junk")} {
-		if f := TonemapFilter("hable", p); f != "" {
+		if f := TonemapFilter("hable", p, 1080); f != "" {
 			t.Fatal(string(p), f)
 		}
+	}
+}
+
+func TestTonemapFastIsOneZscalePass(t *testing.T) {
+	pq := videoColor{transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", colorRange: "tv"}
+	got := tonemapChain(tonemapPlan{algo: TonemapFast, color: pq, trimStart: 1.5}, 1920, 1080, true)
+	want := "trim=start=1.500,zscale=w=1920:h=1080:f=bicubic:tin=smpte2084:pin=bt2020:min=bt2020nc:rin=tv:t=bt709:p=bt709:m=bt709:r=tv:npl=100"
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if m := missingTonemapFilters(TonemapFast, " .S zscale V->V x\n"); len(m) != 0 {
+		t.Fatal("fast needs zscale only:", m)
+	}
+	if m := missingTonemapFilters("hable", " .S zscale V->V x\n"); len(m) != 1 {
+		t.Fatal("hable needs tonemap too:", m)
+	}
+	if !IsTonemapAlgorithm(TonemapFast) {
+		t.Fatal("fast is accepted from the env")
 	}
 }

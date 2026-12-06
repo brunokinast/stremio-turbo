@@ -6,7 +6,7 @@
     { "name": "HTTPS_PORT", "value": "0", "why": "no HTTPS listener" },
     { "name": "BT_LISTEN_PORT", "value": "49881", "why": "a fixed peer port, so it can be forwarded on the router" },
     { "name": "RIVULET_ENABLE_DLNA", "value": "1", "why": "casting to TVs (docs/roadmap/casting.md); TVs fetch from a separate media-only LAN listener with per-cast tokens, the API stays on loopback" },
-    { "name": "RIVULET_TRANSCODE_TONEMAP", "value": "hable", "why": "HDR to SDR for casting's re-encoded copies (H.264 for Google Cast and the TV browser, the DLNA ladder): without it a 4K HDR source looks washed out on the TV" },
+    { "name": "RIVULET_TRANSCODE_TONEMAP", "value": "fast", "why": "HDR to SDR for casting's re-encoded copies (H.264 for Google Cast and the TV browser, the DLNA ladder): without it a 4K HDR source looks washed out on the TV. fast = one zscale pass: real time on the S25 (hable's float chain wasn't)" },
     { "name": "RIVULET_SPEED_LIMITS", "value": "0", "why": "no download throttles: the official speed cap and soft limit stopped 4K streams at 11-17 peers (research/findings/42)" }
   ],
   "app": [

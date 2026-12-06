@@ -116,9 +116,9 @@ func (v Variant) FFmpegArgs(input string, start float64, h264, tonemap string) [
 		case h264Slot:
 			a = append(a, h264Args(h264)...)
 		case vfSlot:
-			vf := "scale=-2:'min(1080,ih)'"
+			vf := "scale=-2:'min(1080,ih)'" // an HDR source's tonemap chain scales in zscale
 			if tonemap != "" {
-				vf += "," + tonemap
+				vf = tonemap
 			}
 			a = append(a, "-vf", vf+",format=yuv420p")
 		default:
@@ -162,7 +162,7 @@ func (g *Gateway) tonemapFor(ctx context.Context, ffmpeg, filePath string) strin
 		logging.For("cast").Warn("probe for tone mapping failed; sending the colours as they are", "err", err)
 		return ""
 	}
-	chain = media.TonemapFilter(algo, out)
+	chain = media.TonemapFilter(algo, out, 1080)
 	g.mu.Lock()
 	g.hdr[filePath] = chain
 	g.mu.Unlock()

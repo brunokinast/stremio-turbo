@@ -22,9 +22,9 @@ func TestVariantArgs(t *testing.T) {
 	if strings.Contains(a, "zscale") || strings.Contains(a, "bt709") {
 		t.Fatal("ts-remux copies the video: no tone mapping", a)
 	}
-	// HDR source: tone mapped between the 1080p scale and the 8-bit format, tagged BT.709.
+	// HDR source: the tonemap chain (which scales to 1080p itself), then 8-bit, tagged BT.709.
 	a = strings.Join(v.FFmpegArgs("x", 0, "libx264", "zscale=t=linear,tonemap=tonemap=hable"), " ")
-	if !strings.Contains(a, "-vf scale=-2:'min(1080,ih)',zscale=t=linear,tonemap=tonemap=hable,format=yuv420p ") || !strings.Contains(a, "-color_trc:v bt709") || !strings.Contains(a, "transfer_characteristics=1") {
+	if !strings.Contains(a, "-vf zscale=t=linear,tonemap=tonemap=hable,format=yuv420p ") || !strings.Contains(a, "-color_trc:v bt709") || !strings.Contains(a, "transfer_characteristics=1") {
 		t.Fatal(a)
 	}
 	if a = strings.Join(v.FFmpegArgs("x", 0, "libx264", ""), " "); !strings.Contains(a, "-vf scale=-2:'min(1080,ih)',format=yuv420p ") || strings.Contains(a, "bt709") {
