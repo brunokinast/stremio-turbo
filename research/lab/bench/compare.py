@@ -5,7 +5,10 @@ usage: python compare.py <infoHash> <fileIdx> [key=value ...]
   rounds=3  secs=60 (per run, from the click)  settle=10 (seconds a client runs before the click,
   as when the app has just opened)  rows=official,turbo,qbt  out=<dir> (default
   research/data/bench-<time>; it holds peer addresses and is never published)
-  turboenv=NAME=value;NAME2=value (extra environment for Turbo's Rivulet, to bench a setting)
+  turboenv=NAME=value;NAME2=value (extra environment for Turbo's Rivulet, to bench a setting; @BIN=<exe>
+    runs that engine in place, @PORT=<n> listens on another BT port, e.g. one the router doesn't forward)
+  phone=<adb serial> adds the row 'phone': the Android app's own engine, reached through adb forward on
+    11470 (USB); the app is restarted per round and the phone's Wi-Fi, heat and CPU are recorded
   variants=turbo-a:NAME=v|turbo-b:NAME=w (Turbo rows with their own environment, interleaved in each round;
   @EXE=<path> in a variant copies that rivulet-engine build into Turbo's install first, to compare builds
   from the one firewall-allowed path)
@@ -131,18 +134,20 @@ class Turbo:
         self.name, self.env = name, env or {}
 
     def start(self, run_dir):
-        env_extra = dict(self.env)
+        env_extra = {**TURBO_ENV, **self.env}
         exe = env_extra.pop('@EXE', None)
         if exe:
             shutil.copyfile(exe, os.path.join(TURBO_DIR, 'rivulet-engine.exe'))
+        binary = env_extra.pop('@BIN', None) or os.path.join(TURBO_DIR, 'rivulet-engine.exe')
+        port = env_extra.pop('@PORT', None) or str(BT_PORT)
         # As the shell starts it (apps/windows/src/stremio_app/stremio_server/server.rs), with an owner
         # process of our own: when it ends, Rivulet exits on its own, cleanly.
         self.owner = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(86400)'], creationflags=subprocess.CREATE_NO_WINDOW)
-        env = dict(os.environ, BIND_ADDRESS='127.0.0.1', HTTP_PORT='11470', HTTPS_PORT='0', BT_LISTEN_PORT=str(BT_PORT),
+        env = dict(os.environ, BIND_ADDRESS='127.0.0.1', HTTP_PORT='11470', HTTPS_PORT='0', BT_LISTEN_PORT=port,
                    APP_PATH=TURBO_DATA, RIVULET_OWNER_PID=str(self.owner.pid),
                    RIVULET_LOG_FILE=os.path.join(run_dir, 'rivulet.log'), RIVULET_SPEED_LIMITS='0',
-                   PATH=TURBO_DIR + os.pathsep + os.environ.get('PATH', ''), **{**TURBO_ENV, **env_extra})
-        self.p = subprocess.Popen([os.path.join(TURBO_DIR, 'rivulet-engine.exe')], cwd=TURBO_DIR, env=env,
+                   PATH=TURBO_DIR + os.pathsep + os.environ.get('PATH', ''), **env_extra)
+        self.p = subprocess.Popen([binary], cwd=TURBO_DIR, env=env,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
         if not wait_up(SERVER + '/heartbeat'):
             raise RuntimeError('Rivulet did not start')
@@ -165,6 +170,45 @@ class Turbo:
         except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
+        port_free()
+
+
+class Phone(Turbo):
+    """The Android app's engine (apps/contract/engine-defaults.json, BT port 49881), through adb forward."""
+    name = 'phone'
+    PKG = 'br.com.kinast.stremioturbo'
+
+    def __init__(self, serial):
+        self.serial, self.env = serial, {}
+
+    def adb(self, *args, timeout=30):
+        return subprocess.run(['adb', '-s', self.serial, *args], capture_output=True, text=True, timeout=timeout).stdout
+
+    def facts(self):
+        wifi = self.adb('shell', 'dumpsys wifi | grep -m1 "mWifiInfo"')
+        thermal = self.adb('shell', 'dumpsys thermalservice | grep -m1 "Thermal Status"').strip()
+        screen = self.adb('shell', 'dumpsys power | grep -m1 "mWakefulness="').strip()
+        pid = self.adb('shell', 'pidof', self.PKG).strip()
+        stat = self.adb('shell', f'cat /proc/{pid}/stat').split() if pid else []
+        cpu = (int(stat[13]) + int(stat[14])) / 100 if len(stat) > 14 else None  # utime + stime, in clock ticks
+        return dict(at=time.time(), wifi=wifi.strip()[:600], thermal=thermal, screen=screen, pid=pid, cpuS=cpu)
+
+    def start(self, run_dir):
+        self.run_dir = run_dir
+        self.adb('shell', 'input', 'keyevent', 'KEYCODE_SHIFT_LEFT')  # the screen stays on
+        self.adb('shell', 'am', 'force-stop', self.PKG)
+        self.adb('shell', 'monkey', '-p', self.PKG, '-c', 'android.intent.category.LAUNCHER', '1')
+        self.adb('forward', 'tcp:11470', 'tcp:11470')
+        if not wait_up(SERVER + '/heartbeat', 60):
+            raise RuntimeError('the phone engine did not start')
+        self.before = self.facts()
+
+    def stop(self):
+        after = self.facts()
+        with open(os.path.join(self.run_dir, 'phone.json'), 'w', encoding='utf-8') as f:
+            json.dump(dict(before=self.before, after=after), f, indent=1)
+        self.adb('shell', 'am', 'force-stop', self.PKG)
+        self.adb('forward', '--remove', 'tcp:11470')
         port_free()
 
 
@@ -282,7 +326,7 @@ def cpu_seconds(proc):
 
 
 def run_player(client, run_dir):
-    cpu0 = cpu_seconds(client.p) if isinstance(client, Turbo) else None
+    cpu0 = cpu_seconds(client.p) if type(client) is Turbo else None
     samples, stop = [], threading.Event()
     th = threading.Thread(target=sample_server, args=(stop, samples), daemon=True)
     th.start()
@@ -299,6 +343,11 @@ def run_player(client, run_dir):
         s['t'] = round(s.pop('wall') - t0, 2)
     extra = {}
     head = {}
+    if isinstance(client, Phone):
+        f0, f1 = client.before, client.facts()
+        if f0.get('cpuS') is not None and f1.get('cpuS') is not None:
+            head['cpuS'] = round(f1['cpuS'] - f0['cpuS'], 1)
+        head['thermal'] = f1.get('thermal')
     if cpu0 is not None:
         cpu1 = cpu_seconds(client.p)
         if cpu1 is not None:
@@ -418,7 +467,9 @@ def setup():
 def main():
     turbos = [Turbo(n, e) for n, e in VARIANTS] or [Turbo()]
     info = setup()
-    clients = {c.name: c for c in (Official(), *turbos, Qbt(), Lt()) if c.name in ROWS or (VARIANTS and isinstance(c, Turbo))}
+    phones = [Phone(cfg['phone'])] if cfg.get('phone') else []
+    clients = {c.name: c for c in (Official(), *turbos, Qbt(), Lt(), *phones)
+               if c.name in ROWS or (VARIANTS and type(c) is Turbo) or isinstance(c, Phone)}
     order = list(clients)
     results = []
     for rnd in range(ROUNDS):

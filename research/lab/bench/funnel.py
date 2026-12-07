@@ -162,7 +162,7 @@ def main():
     per = collections.defaultdict(list)
     for run in runs:
         name = os.path.basename(run).split('-', 1)[1]
-        fn = dict(turbo=turbo, lt=lt, qbt=qbt, official=official).get(name.split('-')[0])
+        fn = dict(turbo=turbo, phone=turbo, pc=turbo, lt=lt, qbt=qbt, official=official).get(name.split('-')[0])  # phone, pc-*: Rivulet rows (phone-speed bench)
         if fn:
             r = fn(run)
             r['run'] = os.path.basename(run)
