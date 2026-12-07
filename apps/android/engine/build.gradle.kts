@@ -8,13 +8,16 @@ plugins {
     id("com.android.library")
 }
 
+// The ABIs to pack: both, or what scripts/Build.psm1 passes as -PturboAbis (arm64-v8a for a phone).
+val turboAbis = (findProperty("turboAbis") as String?)?.split(",") ?: listOf("arm64-v8a", "x86_64")
+
 android {
     namespace = "br.com.kinast.stremioturbo.engine"
     compileSdk = 37
     ndkVersion = "29.0.14206865"
     defaultConfig {
         minSdk = 29
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += turboAbis }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {

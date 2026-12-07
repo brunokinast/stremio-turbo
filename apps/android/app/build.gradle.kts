@@ -6,6 +6,9 @@ plugins {
     id("com.android.application")
 }
 
+// The ABIs to pack: both, or what scripts/Build.psm1 passes as -PturboAbis (arm64-v8a for a phone).
+val turboAbis = (findProperty("turboAbis") as String?)?.split(",") ?: listOf("arm64-v8a", "x86_64")
+
 android {
     namespace = "br.com.kinast.stremioturbo"
     compileSdk = 37
@@ -20,7 +23,7 @@ android {
         val turboVersion = (project.findProperty("turboVersion") as String?) ?: "0.0.0"
         versionName = turboVersion
         versionCode = turboVersion.split(".").map { it.toInt() }.let { (x, y, z) -> maxOf(1, x * 10000 + y * 100 + z) }
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += turboAbis }
     }
 
     compileOptions {

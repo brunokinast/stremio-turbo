@@ -39,12 +39,16 @@ function Build-Ui {
 # for arm64-v8a (phones) and x86_64 (emulator) into apps/android/engine/src/main/jniLibs/<abi>/, with
 # the flags of engine/Makefile's lib-android: cgo with the NDK clang (bionic's resolver; a pure-Go
 # build has no DNS on Android) and -checklinkname=0 (github.com/wlynxg/anet). Android needs
-# ANDROID_HOME and the NDK apps/android pins (ndkVersion, the one place it's named).
+# ANDROID_HOME and the NDK apps/android pins (ndkVersion, the one place it's named). -Abi limits the
+# Android build to some ABIs (arm64-v8a for a phone). Android builds with -tags nosqlite: torrent
+# piece completion uses bbolt, as on Windows (pure Go), instead of SQLite's C code, which c-shared
+# mode recompiles on every build (25 s of a 30 s engine build per ABI).
 function Build-Engine {
     param(
         [Parameter(Mandatory)] [ValidateSet('windows', 'android')] [string]$Target,
         [Parameter(Mandatory)] $Build,
-        [string]$Out
+        [string]$Out,
+        [ValidateSet('arm64-v8a', 'x86_64')] [string[]]$Abi = @('arm64-v8a', 'x86_64')
     )
     $stamp = "-X main.buildVersion=turbo-$($Build.Version) -X main.buildCommit=$($Build.Commit) -X main.buildDate=$($Build.Date)"
     $vars = 'CGO_ENABLED', 'GOOS', 'GOARCH', 'CC', 'CXX'
@@ -64,11 +68,11 @@ function Build-Engine {
         $api = 29 # minSdk
         foreach ($t in @(
                 @{ abi = 'arm64-v8a'; goarch = 'arm64'; cc = "aarch64-linux-android$api-clang" },
-                @{ abi = 'x86_64'; goarch = 'amd64'; cc = "x86_64-linux-android$api-clang" })) {
+                @{ abi = 'x86_64'; goarch = 'amd64'; cc = "x86_64-linux-android$api-clang" }) | Where-Object { $_.abi -in $Abi }) {
             $so = Join-Path $root "apps/android/engine/src/main/jniLibs/$($t.abi)/librivulet-engine.so"
             $env:CGO_ENABLED = '1'; $env:GOOS = 'android'; $env:GOARCH = $t.goarch
             $env:CC = Join-Path $bin "$($t.cc)$ext"; $env:CXX = Join-Path $bin "$($t.cc)++$ext"
-            go build -trimpath -buildmode=c-shared `
+            go build -tags nosqlite -trimpath -buildmode=c-shared `
                 -ldflags "-s -w -checklinkname=0 -linkmode=external -extldflags `"-lm -static-libstdc++`"" `
                 -o $so ./cmd/librivulet-engine
             Remove-Item ([IO.Path]::ChangeExtension($so, '.h')) -ErrorAction SilentlyContinue
@@ -87,14 +91,15 @@ function Get-NdkVersion {
 }
 
 # The Android app: the debug APK with the UI and engine built before (Gradle packs ui/build and the
-# jniLibs), stamped with the build's version. Returns the APK's path.
+# jniLibs), stamped with the build's version; -Abi packs only those ABIs. Returns the APK's path.
 function Build-AndroidApk {
-    param([Parameter(Mandatory)] $Build, [switch]$Test)
+    param([Parameter(Mandatory)] $Build, [switch]$Test, [string[]]$Abi)
     Push-Location (Join-Path $root 'apps/android')
     try {
         $gradlew = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
         $tasks = @(if ($Test) { 'test' }) + 'assembleDebug'
-        & $gradlew --console=plain @tasks "-PturboVersion=$($Build.Version)" | Out-Host
+        $props = @("-PturboVersion=$($Build.Version)") + @(if ($Abi) { "-PturboAbis=$($Abi -join ',')" })
+        & $gradlew --console=plain @tasks @props | Out-Host
     } finally { Pop-Location }
     Join-Path $root 'apps/android/app/build/outputs/apk/debug/app-debug.apk'
 }
