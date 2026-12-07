@@ -24,6 +24,9 @@
 | DLNA (Macast) | discovery; resume at 2:00; pause and seek; "Try another way" through all 4 formats, keeping the position; clean `ladder_end` |
 | Media server | the phone answers M-SEARCH; Browse lists the original (`video/mp4`) and two copies, and all three play |
 | Background | app in the background for 60 s with a DLNA cast: not frozen, the TV kept playing |
+| Hotspot, phone also on Wi-Fi (2026-12-07) | the engine keeps the Wi-Fi address; a device on the hotspot still reaches it (the phone accepts its own addresses on any interface) |
+| Hotspot only: Wi-Fi off, mobile data (2026-12-07) | the engine picks the hotspot address over the carrier's (100.64/10); the listener moved; the TV's browser (Edge on the PC, joined to the hotspot): resume at 1:00, seek, pause, subtitles, stop |
+| Media server over the hotspot (2026-12-07) | after the fix below: found by M-SEARCH from the hotspot side; description and a 1 MB range at 7.9 MB/s |
 
 ## Bugs found and fixed
 - **DLNA discovery never worked on Android.** goupnp starts its search with `net.Interfaces`, which Android 11+ blocks. `cast.DiscoverRoots` searches from the addresses anet lists.
@@ -39,10 +42,13 @@
   - it falls back to the file when HLS loads nothing for 20 s (desktop Edge says "maybe" to HLS, then stalls);
   - stop now reaches it (the media sequence wasn't bumped).
 
+- **The media server was deaf on the hotspot** (found 2026-12-07). It picked its interface with `net.Interfaces`, which Android blocks, so it joined the SSDP group on the default route, which is mobile data when the phone shares it. It now joins on every LAN interface (by index, through x/net) and sends NOTIFY from each address.
+
 ## Not verified
 - **Subtitles over DLNA.** Macast ignores sidecar subtitles. Real TVs use Samsung's `CaptionInfo.sec` header or an SRT resource.
 - **A real 4K remux (40–80 Mbps) on the phone.** The test clip was 16 Mbps, and software HEVC decoding scales with bitrate.
-- **Hotspot** (step 6) and **Smart View / second screen** (step 7): left for the owner (steps in the session summary).
+- **Smart View / second screen** (step 7): left for the owner.
+- **Over the hotspot:** DLNA discovery of a renderer (no renderer on the PC side) and the mobile data a fresh torrent uses (Sintel was already cached).
 - **Google Cast, LG, and real TV firmware.**
 
 ## PC notes for later DLNA tests

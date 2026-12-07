@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+	"golang.org/x/net/ipv4"
 )
 
 // MediaServerName is what TVs list.
@@ -138,34 +139,52 @@ func (m *MediaServer) notifyTypes() [][2]string { // {NT, USN}
 }
 
 // announce sends NOTIFY alive now and every 30 s, answers M-SEARCH, and
-// sends byebye when stopped or idle.
+// sends byebye when stopped or idle. It works on every LAN interface (Wi-Fi
+// and the phone's hotspot): the default multicast interface is mobile data
+// when the phone shares it, and Android blocks net.Interfaces.
 func (m *MediaServer) announce(location string, stop chan struct{}) {
 	log := logging.For("cast")
 	group, _ := net.ResolveUDPAddr("udp4", ssdpAddr)
-	var ifi *net.Interface
-	if ip, err := m.g.lanIP(); err == nil {
-		ifi = interfaceOf(ip)
-	}
-	out, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	ifs := lanInterfaces()
+	reply, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
 		log.Warn("media server: no SSDP socket", "err", err)
 		return
 	}
-	defer out.Close()
+	defer reply.Close()
+	// One NOTIFY socket per address: a multicast sent from an address leaves
+	// through its interface.
+	var outs []*net.UDPConn
+	for _, i := range ifs {
+		if c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: i.ip}); err == nil {
+			defer c.Close()
+			outs = append(outs, c)
+		}
+	}
+	if len(outs) == 0 {
+		outs = []*net.UDPConn{reply}
+	}
 	notify := func(nts string) {
 		for _, t := range m.notifyTypes() {
 			msg := "NOTIFY * HTTP/1.1\r\nHOST: " + ssdpAddr + "\r\nCACHE-CONTROL: max-age=" + strconv.Itoa(ssdpMaxAge) +
 				"\r\nLOCATION: " + location + "\r\nNT: " + t[0] + "\r\nNTS: " + nts + "\r\nSERVER: " + ssdpServer +
 				"\r\nUSN: " + t[1] + "\r\n\r\n"
-			_, _ = out.WriteToUDP([]byte(msg), group)
+			for _, out := range outs {
+				_, _ = out.WriteToUDP([]byte(msg), group)
+			}
 		}
 	}
-	in, err := net.ListenMulticastUDP("udp4", ifi, group)
+	in, err := net.ListenMulticastUDP("udp4", nil, group)
 	if err != nil {
 		log.Warn("media server: can't hear M-SEARCH, announcing only", "err", err)
 	} else {
 		defer in.Close()
-		go m.answer(in, out, location)
+		// Join by interface index (x/net), which needs no address lookup.
+		p := ipv4.NewPacketConn(in)
+		for i := range ifs {
+			_ = p.JoinGroup(&ifs[i].ifi, group) // already joined on the default one
+		}
+		go m.answer(in, reply, location)
 	}
 	notify("ssdp:alive")
 	tick := time.NewTicker(notifyEvery)
@@ -220,19 +239,6 @@ func (m *MediaServer) searchReply(req, location string) string {
 		}
 	}
 	return ""
-}
-
-func interfaceOf(ip net.IP) *net.Interface {
-	ifs, _ := net.Interfaces()
-	for i := range ifs {
-		addrs, _ := ifs[i].Addrs()
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-				return &ifs[i]
-			}
-		}
-	}
-	return nil
 }
 
 // route serves the server's description and SOAP control on the gateway

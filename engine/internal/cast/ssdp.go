@@ -78,3 +78,29 @@ func usableIPv4(addrs []net.Addr) []net.IP {
 	}
 	return out
 }
+
+// lanInterface is a multicast-capable interface with a private IPv4 address.
+type lanInterface struct {
+	ifi net.Interface
+	ip  net.IP
+}
+
+// lanInterfaces lists this device's LAN interfaces (Wi-Fi, the hotspot) as
+// anet sees them: net.Interfaces fails on Android 11+.
+func lanInterfaces() []lanInterface {
+	ifs, _ := anet.Interfaces()
+	var out []lanInterface
+	for _, ifi := range ifs {
+		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagMulticast == 0 || ifi.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := anet.InterfaceAddrsByInterface(&ifi)
+		for _, ip := range usableIPv4(addrs) {
+			if ip.IsPrivate() {
+				out = append(out, lanInterface{ifi: ifi, ip: ip})
+				break
+			}
+		}
+	}
+	return out
+}
