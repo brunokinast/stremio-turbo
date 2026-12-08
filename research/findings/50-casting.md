@@ -51,5 +51,6 @@
   - **DLNA on Android** needs its own SSDP search: goupnp's uses `net.Interfaces`, which Android 11+ blocks.
   - **Android freezes a backgrounded app within seconds,** so casting needs a foreground service (state `keepAlive`).
   - **TVs ignore a seek sent before playback starts** (Macast; Samsung by reputation).
+  - **A real 4K remux (HEVC 10-bit, ~70 Mbps)** converted at 0.27x real time for the TV page. Capping HLS at 1080p, dropping the 10 s pre-roll for indexed containers and decoding with MediaCodec (`-ndk_codec 1`) brought it to 1.35-1.8x where the data is on the phone; the DLNA H.264 copy runs at 2.2x. What remains is the torrent: a fresh part of the file streams below the bitrate while the whole-file download runs.
 - **Android's cacheDir is not a work folder:** at 93% storage use, Android empties app caches every minute, which deleted files ffmpeg was writing. The engine's TMPDIR is now `noBackupFilesDir/tmp`, emptied at each app start.
 - Kodi's UPnP client ignored the media server's SRT sidecar.

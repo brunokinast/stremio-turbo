@@ -9,13 +9,13 @@ import (
 
 func TestVariantArgs(t *testing.T) {
 	v, _ := VariantByName("ts-remux")
-	a := strings.Join(v.FFmpegArgs("http://127.0.0.1:11470/x/0", 90, "", "zscale=x"), " ")
+	a := strings.Join(v.FFmpegArgs("http://127.0.0.1:11470/x/0", 90, "", "zscale=x", nil), " ")
 	if !strings.Contains(a, "-ss 90.000 -i http://127.0.0.1:11470/x/0") || !strings.Contains(a, "-c:v copy -c:a ac3") || !strings.HasSuffix(a, "-f mpegts pipe:1") {
 		t.Fatal(a)
 	}
 	v, _ = VariantByName("ts-h264")
 	for enc, want := range map[string]string{"libx264": "-c:v libx264 -preset veryfast", "h264_mediacodec": "-c:v h264_mediacodec -bitrate_mode vbr -b:v 12M"} {
-		if a := strings.Join(v.FFmpegArgs("x", 0, enc, ""), " "); !strings.Contains(a, want+" ") || strings.Contains(a, h264Slot) {
+		if a := strings.Join(v.FFmpegArgs("x", 0, enc, "", nil), " "); !strings.Contains(a, want+" ") || strings.Contains(a, h264Slot) {
 			t.Fatal(a)
 		}
 	}
@@ -23,11 +23,11 @@ func TestVariantArgs(t *testing.T) {
 		t.Fatal("ts-remux copies the video: no tone mapping", a)
 	}
 	// HDR source: the tonemap chain (which scales to 1080p itself), then 8-bit, tagged BT.709.
-	a = strings.Join(v.FFmpegArgs("x", 0, "libx264", "zscale=t=linear,tonemap=tonemap=hable"), " ")
+	a = strings.Join(v.FFmpegArgs("x", 0, "libx264", "zscale=t=linear,tonemap=tonemap=hable", nil), " ")
 	if !strings.Contains(a, "-vf zscale=t=linear,tonemap=tonemap=hable,format=yuv420p ") || !strings.Contains(a, "-color_trc:v bt709") || !strings.Contains(a, "transfer_characteristics=1") {
 		t.Fatal(a)
 	}
-	if a = strings.Join(v.FFmpegArgs("x", 0, "libx264", ""), " "); !strings.Contains(a, "-vf scale=-2:'min(1080,ih)',format=yuv420p ") || strings.Contains(a, "bt709") {
+	if a = strings.Join(v.FFmpegArgs("x", 0, "libx264", "", nil), " "); !strings.Contains(a, "-vf scale=-2:'min(1080,ih)',format=yuv420p ") || strings.Contains(a, "bt709") {
 		t.Fatal("SDR source:", a)
 	}
 	r := httptest.NewRequest(http.MethodGet, "/x?t=2400", nil)

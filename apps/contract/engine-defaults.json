@@ -7,6 +7,9 @@
     { "name": "BT_LISTEN_PORT", "value": "49881", "why": "a fixed peer port, so it can be forwarded on the router" },
     { "name": "RIVULET_ENABLE_DLNA", "value": "1", "why": "casting to TVs (docs/roadmap/casting.md); TVs fetch from a separate media-only LAN listener with per-cast tokens, the API stays on loopback" },
     { "name": "RIVULET_TRANSCODE_TONEMAP", "value": "fast", "why": "HDR to SDR for casting's re-encoded copies (H.264 for Google Cast and the TV browser, the DLNA ladder): without it a 4K HDR source looks washed out on the TV. fast = one zscale pass: real time on the S25 (hable's float chain wasn't)" },
+    { "name": "RIVULET_TRANSCODE_MAX_HEIGHT", "value": "1080", "why": "casting's HLS copies (the TV browser, Google Cast's fallback) at 1080p H.264, like the DLNA ladder: converting a 4K HDR remux at full size ran at 0.27x real time on the S25" },
+    { "name": "RIVULET_HLS_SEEK_PREROLL", "value": "0", "why": "MKV and MP4 seek exactly by their index, so a segment doesn't decode 10 s before it (the full margin stays as the automatic retry); with the 1080p cap 0.27x -> 0.43x on the S25" },
+    { "name": "RIVULET_HLS_TRANSCODE_AHEAD", "value": "2", "why": "the next segments convert while the TV plays the current one, so playback after a seek waits for one segment only" },
     { "name": "RIVULET_SPEED_LIMITS", "value": "0", "why": "no download throttles: the official speed cap and soft limit stopped 4K streams at 11-17 peers (research/findings/42)" }
   ],
   "app": [

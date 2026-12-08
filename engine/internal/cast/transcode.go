@@ -102,12 +102,17 @@ func (v Variant) has(slot string) bool {
 }
 
 // FFmpegArgs is the command line for v of input, starting at start seconds,
-// with h264 the H.264 encoder (H264Encoders) for the variants that need one
-// and tonemap the HDR to SDR filter chain ("" for an SDR source).
-func (v Variant) FFmpegArgs(input string, start float64, h264, tonemap string) []string {
+// with h264 the H.264 encoder (H264Encoders) for the variants that need one,
+// tonemap the HDR to SDR filter chain ("" for an SDR source) and decode the
+// hardware decoder's input options (media.HWDecodeArgs; nil decodes in
+// software, and the remux variants copy the video without decoding it).
+func (v Variant) FFmpegArgs(input string, start float64, h264, tonemap string, decode []string) []string {
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if start > 0 {
 		a = append(a, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+	}
+	if v.Reencodes() {
+		a = append(a, decode...)
 	}
 	a = append(a, "-i", input, "-sn", "-dn")
 	for _, arg := range v.args {
@@ -299,31 +304,47 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	var tonemap string
+	var tonemap, codec string
+	var decode []string
 	if v.Reencodes() {
 		tonemap = g.tonemapFor(r.Context(), filePath)
+		if info, ok := g.Probe(r.Context(), filePath); ok {
+			codec = info.Video
+			decode = media.HWDecodeArgs(ffmpeg, codec)
+		}
 	}
-	ctx, cancel := context.WithCancel(r.Context())
+	w.WriteHeader(http.StatusOK)
+	n, stderr := g.runVariant(r.Context(), w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, decode))
+	if n == 0 && decode != nil && r.Context().Err() == nil {
+		// The hardware decoder failed before any output: decode in software,
+		// into the same response (nothing was sent yet).
+		media.HWDecodeFailed(codec, stderr)
+		n, stderr = g.runVariant(r.Context(), w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, nil))
+	}
+	if n == 0 && stderr != "" {
+		logging.For("cast").Warn("variant failed", "variant", name, "stderr", stderr)
+	}
+}
+
+// runVariant runs one ffmpeg with args and copies its output to w until it
+// ends or the TV goes away: the bytes written and ffmpeg's stderr (capped).
+func (g *Gateway) runVariant(ctx context.Context, w io.Writer, ffmpeg string, args []string) (int64, string) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap)...)
+	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return 0, err.Error()
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 4096}
 	if err := cmd.Start(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return 0, err.Error()
 	}
-	w.WriteHeader(http.StatusOK)
 	n, _ := io.Copy(w, out)
 	cancel()
 	_ = cmd.Wait()
-	if n == 0 && stderr.Len() > 0 {
-		logging.For("cast").Warn("variant failed", "variant", name, "stderr", stderr.String())
-	}
+	return n, stderr.String()
 }
 
 type limitedWriter struct {

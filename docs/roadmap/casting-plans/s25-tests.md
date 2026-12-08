@@ -27,6 +27,8 @@
 | Hotspot, phone also on Wi-Fi (2026-12-07) | the engine keeps the Wi-Fi address; a device on the hotspot still reaches it (the phone accepts its own addresses on any interface) |
 | Hotspot only: Wi-Fi off, mobile data (2026-12-07) | the engine picks the hotspot address over the carrier's (100.64/10); the listener moved; the TV's browser (Edge on the PC, joined to the hotspot): resume at 1:00, seek, pause, subtitles, stop |
 | Media server over the hotspot (2026-12-07) | after the fix below: found by M-SEARCH from the hotspot side; description and a 1 MB range at 7.9 MB/s |
+| Real 4K remux, TV page (HLS) (2026-12-08) | HEVC Main 10 + DV 7, ~70 Mbps MKV. Before: **0.27x** real time. After the fixes below: conversion 1.35-1.8x where the data is on the phone; 7 min in headless Edge from 10:00 at 1080p, two ~3 s pauses. Thermal status reached 3 with the whole-file download running alongside |
+| Real 4K remux, DLNA `ts-h264` (2026-12-08) | hardware decoding: 132 s of video in 60 s (**2.2x**), BT.709 tags; hardware vs software frame PSNR 44.7 dB |
 
 ## Bugs found and fixed
 - **DLNA discovery never worked on Android.** goupnp starts its search with `net.Interfaces`, which Android 11+ blocks. `cast.DiscoverRoots` searches from the addresses anet lists.
@@ -42,11 +44,17 @@
   - it falls back to the file when HLS loads nothing for 20 s (desktop Edge says "maybe" to HLS, then stalls);
   - stop now reaches it (the media sequence wasn't bumped).
 
+- **A real 4K remux played at 0.27x on the TV page** (found 2026-12-08). Three causes, all fixed:
+  - HLS converted at full 4K: `RIVULET_TRANSCODE_MAX_HEIGHT=1080` now, like the DLNA copies;
+  - each 4 s segment decoded 10 s first: `RIVULET_HLS_SEEK_PREROLL=0` (MKV/MP4 seek exactly; the full margin stays as the retry);
+  - HEVC was decoded in software: casting conversions now decode HEVC and H.264 with MediaCodec (`hevc_mediacodec -ndk_codec 1`, no Java needed), 0.87x → 1.85x on the same chain. A failed hardware decode is retried in software; three failures turn it off until the app restarts (one SIGABRT happened once and never again).
+  - `RIVULET_HLS_TRANSCODE_AHEAD=2` converts the next segments while the TV plays.
 - **The media server was deaf on the hotspot** (found 2026-12-07). It picked its interface with `net.Interfaces`, which Android blocks, so it joined the SSDP group on the default route, which is mobile data when the phone shares it. It now joins on every LAN interface (by index, through x/net) and sends NOTIFY from each address.
 
 ## Not verified
 - **Subtitles over DLNA.** Macast ignores sidecar subtitles. Real TVs use Samsung's `CaptionInfo.sec` header or an SRT resource.
-- **A real 4K remux (40–80 Mbps) on the phone.** The test clip was 16 Mbps, and software HEVC decoding scales with bitrate.
+- **Streams vs the whole-file download.** Playing a file marks it kept, so the whole file downloads alongside. A fresh part of the remux then streamed at 3.6-7 MB/s of the 15-18 MB/s total, below its ~9 MB/s bitrate: the stream's read-ahead window gets too small a share. This hits mpv on the phone too; it needs its own plan.
+- **Transcode-ahead depth** (1 vs 2 vs 3): not compared; the download share and thermal throttling dominated every run.
 - **Smart View / second screen** (step 7): left for the owner.
 - **Over the hotspot:** DLNA discovery of a renderer (no renderer on the PC side) and the mobile data a fresh torrent uses (Sintel was already cached).
 - **Google Cast, LG, and real TV firmware.**

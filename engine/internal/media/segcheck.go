@@ -287,9 +287,16 @@ var inputErrMarkers = []string{
 type stderrWatch struct {
 	tail []byte
 	hit  string
+	last []byte // the last stderrTail bytes, for the error of a failed run
 }
 
+const stderrTail = 512
+
 func (w *stderrWatch) Write(p []byte) (int, error) {
+	w.last = append(w.last, p...)
+	if len(w.last) > stderrTail {
+		w.last = append([]byte(nil), w.last[len(w.last)-stderrTail:]...)
+	}
 	if w.hit != "" {
 		return len(p), nil
 	}

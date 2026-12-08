@@ -5,6 +5,7 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,6 +89,7 @@ type hlsSession struct {
 	highBitDepth    bool                   // true if any video stream is 10/12-bit
 	srcWidth        int                    // probed video width; 0 if unknown/no video stream
 	srcHeight       int                    // probed video height; 0 if unknown/no video stream
+	videoCodec      string                 // probed codec_name of the first video stream (hardware decoding)
 	hasVideo        bool                   // first video stream is real video (not absent / cover art)
 	videoEnd        float64                // where that video stream ends, seconds; 0 if unknown
 	isTS            bool                   // source container is MPEG-TS
@@ -499,6 +501,7 @@ type probeMediaResult struct {
 	audioStreams    []audioStream
 	subtitleStreams []subtitleStream
 	highBitDepth    bool       // true if any video stream is 10/12-bit
+	videoCodec      string     // first video stream's codec_name ("hevc", "h264", …); "" if none
 	width           int        // first video stream's width; 0 if unknown/no video stream
 	height          int        // first video stream's height; 0 if unknown/no video stream
 	color           videoColor // first video stream's colour metadata (HDR detection)
@@ -591,6 +594,7 @@ func parseProbeOutput(out []byte) probeMediaResult {
 	var subCount int // tracks 0-based index among subtitle streams
 	var highBit bool
 	var width, height int
+	var videoCodec string
 	var color videoColor
 	var sawVideo, hasVideo bool
 	var videoEnd float64
@@ -620,6 +624,9 @@ func parseProbeOutput(out []byte) probeMediaResult {
 			// attached-pic streams, if any, are additional video streams).
 			if width == 0 && height == 0 {
 				width, height = st.Width, st.Height
+			}
+			if videoCodec == "" {
+				videoCodec = st.CodecName
 			}
 			if !sawVideo {
 				sawVideo = true
@@ -656,7 +663,7 @@ func parseProbeOutput(out []byte) probeMediaResult {
 	}
 	return probeMediaResult{
 		duration: d, audioStreams: audio, subtitleStreams: subs, highBitDepth: highBit,
-		width: width, height: height, hasVideo: hasVideo, videoEnd: videoEnd,
+		width: width, height: height, videoCodec: videoCodec, hasVideo: hasVideo, videoEnd: videoEnd,
 		isTS: strings.Contains(r.Format.FormatName, "mpegts"), color: color,
 		seekIndexed: isSeekIndexed(r.Format.FormatName),
 	}
@@ -851,6 +858,7 @@ func (m *hlsManager) StartHLSContext(ctx context.Context, id, mediaURL string, o
 			s.highBitDepth = res.highBitDepth
 			s.srcWidth = res.width
 			s.srcHeight = res.height
+			s.videoCodec = res.videoCodec
 			s.hasVideo = res.hasVideo
 			s.videoEnd = res.videoEnd
 			s.isTS = res.isTS
@@ -1567,6 +1575,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
 	sessionDur := s.duration
 	highBitDepth := s.highBitDepth
 	srcWidth, srcHeight := s.srcWidth, s.srcHeight
+	videoCodec := s.videoCodec
 	hasVideo, videoEnd := s.hasVideo, s.videoEnd
 	preRolls := m.segPreRollPlan(s.isTS, s.seekIndexed)
 	hasAudio := len(s.audioStreams) > 0
@@ -1660,6 +1669,7 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
 		start:        start,
 		dur:          dur,
 		highBitDepth: highBitDepth,
+		hwDecode:     HWDecodeArgs("ffmpeg", videoCodec),
 		outW:         outW,
 		outH:         outH,
 		scaled:       scaled,
@@ -1677,6 +1687,9 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
 		var watch stderrWatch
 		cmd.Stderr = &watch
 		err := cmd.Run()
+		if err != nil && len(watch.last) > 0 {
+			err = fmt.Errorf("%w: %s", err, bytes.TrimSpace(watch.last))
+		}
 		return watch.hit, err
 	}
 
@@ -1688,6 +1701,17 @@ func (m *hlsManager) transcodeSegment(ctx context.Context, s *hlsSession, n int,
 	sw := hwEncoder{codec: "libx264"}
 	var hwCanceled bool
 	encode := func(preRoll float64, out string) (string, error) {
+		if job.hwDecode != nil && kind != segAudioOnly {
+			// Hardware decoding first; on failure the same encode decodes in
+			// software (HWDecodeFailed counts it; enough failures turn it off).
+			hit, err := run(m.enc, preRoll, out)
+			if err == nil || ctx.Err() != nil || m.closing.Load() {
+				return hit, err
+			}
+			_ = os.Remove(out)
+			HWDecodeFailed(videoCodec, err.Error())
+			job.hwDecode = nil
+		}
 		if useHW {
 			// VAAPI/NVENC/etc. accelerates h264 video encoding only; audio is always SW.
 			hit, err := run(m.enc, preRoll, out)
@@ -1786,6 +1810,7 @@ type segmentJob struct {
 	inputURL, protoWL string
 	start, dur        float64
 	highBitDepth      bool
+	hwDecode          []string // input options for hardware video decoding (HWDecodeArgs); nil: software
 	outW, outH        int
 	scaled            bool
 	tc                sessionConfig
@@ -1836,6 +1861,9 @@ func (m *hlsManager) buildSegmentArgs(j segmentJob, enc hwEncoder, preRoll float
 	// fine output seek for the residual after -i.
 	if inputSeek > 0 {
 		a = append(a, "-ss", ftoa(inputSeek))
+	}
+	if kind != segAudioOnly {
+		a = append(a, j.hwDecode...) // the decoder: input options, before -i
 	}
 	a = append(a, "-protocol_whitelist", j.protoWL, "-i", j.inputURL)
 	// Output seek: precise, decodes from inputSeek and discards until start.
