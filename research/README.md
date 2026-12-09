@@ -41,6 +41,7 @@ Where two findings disagree, the higher number wins.
 - [51](findings/51-phone-speed.md) torrent speed on the S25: 20 MB/s with no port forward, faster than the PC (100 Mbps Ethernet); the 12-04 gap was the adb-over-Wi-Fi harness
 - [52](findings/52-stream-share.md) a stream's share of the swarm is its read-ahead window: 2 s gave a phone 41% while the whole file downloaded, 10 s (320 MiB) gives 63-75%, 13-18 MB/s for a 9 MB/s remux
 - [53](findings/53-background-downloads.md) Android downloads with the app out of sight: a user-initiated job (no 6-hour limit, through Doze, restarted after the process dies, Wi-Fi only), per-file notifications with Pause and Cancel; checked on the emulator and the S25 (the old build stopped for good when its process was killed; the job brings it back in 2 s)
+- [54](findings/54-phone-4k-soak.md) 30 minutes of 4K HDR on the S25: one start stall, thermal status 2, about 5 h of playback from full, but 0.67% of frames dropped (about one every 6 s, independent of load: mediacodec_embed presents frames off vsync)
 
 ## Lab
 - [`lab/bench`](lab/bench): the benchmark behind the README's numbers (Turbo, official Stremio and qBittorrent on the same torrent, fresh each run), its README runs published anonymised in [`docs/readme/bench-runs.json`](../docs/readme/bench-runs.json); and `ceiling.py`, one connection from a local libtorrent seeder with an optional delay.
