@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar and notification icon: the double arrow (white; Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="3.2" android:scaleY="3.2" android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#FFFFFF" android:pathData="M41.84,43.35 L56.61,54 L41.84,64.65 Z M56.22,43.35 L70.99,54 L56.22,64.65 Z" />
+    </group>
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The UI's background behind the launch screen and the recents card; the mark's purple. -->
+    <color name="background">#15122E</color>
+    <color name="accent">#7C5FFD</color>
+</resources>

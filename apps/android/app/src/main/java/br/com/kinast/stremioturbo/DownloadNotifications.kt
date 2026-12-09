@@ -14,8 +14,10 @@ import org.json.JSONObject
  * The download notifications, from the engine's state at each KeepAlive poll: one per kept file
  * being fetched, with its progress, Pause and Cancel. With one file the notification is the file's;
  * with several, each file has its own, grouped under a summary. The summary (id [SUMMARY]) is the
- * one the download job or service holds, so it can't be swiped away; a swiped file notification is
- * posted again. A file that completes gets a short "Downloaded" notice instead.
+ * one the download job or service holds. Android 14+ lets the user swipe any app's ongoing
+ * notification away (only call, media and device-management ones are exempt), so a swiped one is
+ * posted again at once (its delete intent) while the download runs. A file that completes gets a
+ * short "Downloaded" notice instead.
  */
 object DownloadNotifications {
     const val SUMMARY = 1
@@ -106,7 +108,8 @@ object DownloadNotifications {
     private fun done(context: Context, key: String, snapshot: JSONObject): Notification {
         val d = snapshot.optJSONObject("state")?.optJSONObject("downloads")?.optJSONObject(key)
         return Notification.Builder(context, DONE_CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.accent))
             .setContentTitle(context.getString(R.string.download_done))
             .setContentText(d?.let { DownloadNotices.title(it) }.orEmpty())
             .setContentIntent(open(context))
@@ -115,7 +118,8 @@ object DownloadNotifications {
     }
 
     private fun base(context: Context): Notification.Builder = Notification.Builder(context, CHANNEL)
-        .setSmallIcon(android.R.drawable.stat_sys_download)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setColor(context.getColor(R.color.accent))
         .setContentIntent(open(context))
         .setDeleteIntent(PendingIntent.getBroadcast(context, 0,
             Intent(context, DownloadActions::class.java).setAction(DownloadActions.REPOST), PendingIntent.FLAG_IMMUTABLE))

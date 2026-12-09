@@ -1,6 +1,7 @@
 package br.com.kinast.stremioturbo
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -32,7 +33,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import br.com.kinast.stremioturbo.engine.Engine
 import org.json.JSONObject
@@ -52,6 +52,9 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     private lateinit var subtitles: SubtitleView
     private lateinit var web: WebView
     private lateinit var splash: View
+    private var splashText: TextView? = null
+    private var splashBar: View? = null
+    private var splashAnim: android.animation.Animator? = null
     private lateinit var bridge: Bridge
     private lateinit var player: Player
     private var devUrl: String? = null
@@ -93,21 +96,12 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) { splash.visibility = View.GONE }
+                override fun onPageFinished(view: WebView, url: String) {
+                    splash.animate().alpha(0f).setDuration(200).withEndAction { splash.visibility = View.GONE; splashAnim?.cancel() }
+                }
             }
         }
-        splash = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.BLACK)
-            addView(TextView(context).apply {
-                text = getString(R.string.app_name)
-                setTextColor(Color.WHITE)
-                textSize = 22f
-                gravity = Gravity.CENTER
-            })
-            addView(ProgressBar(context).apply { isIndeterminate = true })
-        }
+        splash = splashView()
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -117,6 +111,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) fit() }
         }
         setContentView(root)
+        recentsColor()
         followNetwork()
 
         player = Player(this, this)
@@ -184,11 +179,62 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         }
     }, "startup").start()
 
-    private fun showError(message: String) {
-        (splash as LinearLayout).apply {
-            removeAllViews()
-            addView(TextView(context).apply { text = message; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(48, 0, 48, 0) })
+    /**
+     * Continues Android's launch screen (themes.xml: the mark on the UI's navy) until the UI has
+     * loaded: the same mark in the same place, the name and a bar below while the engine starts.
+     */
+    private fun splashView(): View {
+        val dp = resources.displayMetrics.density
+        // A thin track with a segment sliding across (the platform bar ignores its height).
+        fun pill(color: Int) = android.graphics.drawable.GradientDrawable().apply { setColor(color); cornerRadius = 2 * dp }
+        val segment = View(this).apply { background = pill(getColor(R.color.accent)) }
+        val bar = FrameLayout(this).apply {
+            background = pill(0x33FFFFFF)
+            clipToOutline = true
+            addView(segment, FrameLayout.LayoutParams((40 * dp).toInt(), -1))
         }
+        splashAnim = android.animation.ObjectAnimator.ofFloat(segment, View.TRANSLATION_X, -40 * dp, 120 * dp).apply {
+            duration = 1100
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            start()
+        }
+        splashText = TextView(this).apply {
+            text = getString(R.string.app_name)
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setPadding((24 * dp).toInt(), 0, (24 * dp).toInt(), 0)
+        }
+        splashBar = bar
+        val below = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(splashText)
+            addView(bar, LinearLayout.LayoutParams((120 * dp).toInt(), (4 * dp).toInt()).apply { topMargin = (16 * dp).toInt() })
+        }
+        return FrameLayout(this).apply {
+            setBackgroundColor(getColor(R.color.background))
+            // 288dp: the size Android draws the launch screen's icon at, so the mark doesn't move.
+            addView(android.widget.ImageView(context).apply { setImageResource(R.drawable.ic_splash) },
+                FrameLayout.LayoutParams((288 * dp).toInt(), (288 * dp).toInt(), Gravity.CENTER))
+            addView(below, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { topMargin = (100 * dp).toInt() })
+        }
+    }
+
+    /** The recents card in the UI's navy rather than the theme's default. */
+    @Suppress("DEPRECATION")
+    private fun recentsColor() {
+        val color = getColor(R.color.background)
+        setTaskDescription(if (Build.VERSION.SDK_INT >= 33) ActivityManager.TaskDescription.Builder().setPrimaryColor(color).build()
+            else ActivityManager.TaskDescription(null, null, color))
+    }
+
+    private fun showError(message: String) {
+        splashAnim?.cancel()
+        splashBar?.visibility = View.GONE
+        splashText?.apply { text = message; textSize = 16f }
     }
 
     // -- Bridge.Host --
