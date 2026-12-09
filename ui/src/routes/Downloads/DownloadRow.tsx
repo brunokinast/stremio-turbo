@@ -29,6 +29,9 @@ type Props = {
     // Every record (for a file waiting behind another of its torrent).
     downloads: Download[],
     checked: boolean,
+    // A phone: no checkbox until something is selected; a long press selects.
+    compact: boolean,
+    selecting: boolean,
     // Its other-source race is running.
     retrying: boolean,
     onToggle: (on: boolean) => void,
@@ -40,7 +43,7 @@ type Props = {
     onDelete: (item: Item) => void,
 };
 
-const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPause, onResume, onRetry, onWatch, onDelete }: Props) => {
+const DownloadRow = ({ item, group, downloads, checked, compact, selecting, retrying, onToggle, onPause, onResume, onRetry, onWatch, onDelete }: Props) => {
     const { t } = useTranslation();
     const { record } = item;
     const stalled = record.phase === 'stalled';
@@ -159,7 +162,7 @@ const DownloadRow = ({ item, group, downloads, checked, retrying, onToggle, onPa
     const showBar = item.progress !== null && !item.complete;
     const quality = qualityText(item);
     return (
-        <div className={classnames(styles['row'], styles['hoverable'], { [styles['selected']]: checked, [styles['live']]: item.live })} {...pressable(() => onToggle(!checked))}>
+        <div className={classnames(styles['row'], styles['hoverable'], { [styles['selected']]: checked, [styles['live']]: item.live, [styles['done']]: !showBar })} {...pressable(compact && !selecting ? null : () => onToggle(!checked), undefined, compact ? () => onToggle(!checked) : undefined)}>
             <Own><Checkbox className={styles['check']} name={`select-${item.key}`} checked={checked} onChange={({ checked: on }) => onToggle(on)} /></Own>
             <div className={styles['what']}>
                 <div className={styles['label']}>

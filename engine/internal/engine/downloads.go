@@ -240,6 +240,7 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 		return types.Download{}, types.ErrDownloadKind
 	}
 	ih := strings.ToLower(infoHash)
+	_, loadedBefore := m.GetEngine(ih)
 	eng, err := m.EnsureEngine(ih, opts)
 	if err != nil {
 		return types.Download{}, err
@@ -252,11 +253,14 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 	m.dl.mu.Unlock()
 	if becomesKept {
 		size, err := m.waitFileSize(e, idx)
-		if err != nil && !exists {
-			return types.Download{}, err
-		}
 		if err == nil && !m.fits(e, idx, size) {
-			return types.Download{}, types.ErrDiskFull
+			err = types.ErrDiskFull
+		} else if exists {
+			err = nil // a size still unknown doesn't block a file already recorded
+		}
+		if err != nil {
+			m.dropRefused(ih, loadedBefore)
+			return types.Download{}, err
 		}
 	}
 	trackers := requestTrackers(opts)
@@ -636,6 +640,27 @@ func (m *manager) UpdateDownload(infoHash string, idx int, patch types.DownloadP
 		m.startDownload(k.ih, k.idx)
 	}
 	return m.downloadView(k), nil
+}
+
+// dropRefused unloads a torrent this refused add loaded, with what it wrote,
+// so a file that didn't fit leaves nothing behind (it showed in Downloads as
+// an unkept partial). A torrent that was already loaded (a stream playing it)
+// or has other records stays.
+func (m *manager) dropRefused(ih string, loadedBefore bool) {
+	if loadedBefore {
+		return
+	}
+	m.dl.mu.Lock()
+	for k := range m.dl.entries {
+		if k.ih == ih {
+			m.dl.mu.Unlock()
+			return
+		}
+	}
+	m.dl.mu.Unlock()
+	if err := m.RemoveTorrentData(ih); err != nil && !errors.Is(err, ErrNoDownload) {
+		logging.For("engine").Warn("dropping a refused download's torrent", "info_hash", ih, "err", err)
+	}
 }
 
 // RemoveDownload forgets a download and deletes its data, unless the torrent

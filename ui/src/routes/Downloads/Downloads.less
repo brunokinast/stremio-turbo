@@ -776,29 +776,253 @@
     }
 }
 
+// A show's or season's size on its "N files" line: on a phone only (wider
+// windows have the size column).
+.meta-size {
+    display: none;
+}
+
+// ---- phones -------------------------------------------------------------------
+// Touch-first: the whole page scrolls; checkboxes and delete buttons appear
+// only while selecting (a long press starts it, the bulk bar deletes); a row
+// is its name, then its state with the size down by the bar, and round
+// Watch / Pause / Resume buttons.
+
 @media only screen and (max-width: @minimum) {
-    .header, .list {
-        padding-left: 1rem;
-        padding-right: 1rem;
+    .downloads-container .downloads-content {
+        overflow-y: auto;
     }
 
+    .header {
+        padding: 1rem 1rem 0.5rem;
+    }
+
+    .list {
+        flex: none;
+        overflow: visible;
+        padding: 0.25rem 0.75rem 2rem;
+    }
+
+    // The page scrolls, so the bar sticks to the bottom of the screen; the
+    // count sits over its size.
     .bulk {
-        left: 1rem;
-        right: 1rem;
+        position: sticky;
+        flex: none;
+        left: auto;
+        right: auto;
+        bottom: 0.75rem;
+        margin: 0 0.75rem;
+        padding: 0 0.5rem 0 1rem;
+        gap: 0.5rem;
+
+        .bulk-count {
+            flex-direction: column;
+            gap: 0;
+        }
+
+        .bulk-size {
+            font-size: 0.85rem;
+        }
+
+        .bulk-actions {
+            gap: 0.25rem;
+        }
+
+        .bulk-clear,
+        .bulk-delete {
+            padding: 0 0.9rem;
+        }
     }
 
-    // The state (progress, Stalled, Waiting) moves to a line of its own
-    // under the name; dense flow keeps size and actions on the first line.
+    .list.with-bulk {
+        padding-bottom: 1rem;
+    }
+
+    // Filters and sort share one row; the filters slide.
+    .toolbar {
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+
+        > :first-child {
+            flex: 1 1 auto;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .quick {
+            flex: none;
+            flex-wrap: nowrap;
+        }
+
+        .sort {
+            width: auto;
+        }
+    }
+
+    .group-header {
+        gap: 0.6rem;
+        padding: 0.6rem 0.75rem;
+
+        .group-toggle {
+            gap: 0.6rem;
+        }
+
+        .group-size {
+            display: none;
+        }
+    }
+
+    .seasons {
+        padding: 0.25rem 0.5rem 0.5rem;
+    }
+
+    .season {
+        .season-header {
+            gap: 0.6rem;
+            padding: 0.4rem 0.75rem;
+        }
+
+        .season-toggle {
+            gap: 0.5rem;
+        }
+
+        .season-name {
+            white-space: nowrap;
+        }
+
+        .season-size {
+            display: none;
+        }
+
+        .row {
+            padding-right: 0.5rem;
+        }
+    }
+
+    // The show's line is a flex row (its gap spaces it); the season's is text.
+    .meta-size {
+        display: inline;
+
+        &::before {
+            content: '· ';
+        }
+    }
+
+    .season-meta .meta-size {
+        margin-left: 0.3em;
+    }
+
+    // No long-press menu or text selection on what a long press selects.
+    .row, .group-header, .season-header {
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    .check, .slot, .action.danger {
+        display: none;
+    }
+
     .row {
-        grid-template-columns: auto minmax(0, 1fr) @size-col @slot-col;
-        grid-auto-flow: row dense;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "what actions" "state size";
+        column-gap: 0.6rem;
+        row-gap: 0.35rem;
+        padding: 0.6rem 0.5rem 0.6rem 0.75rem;
+
+        .what {
+            grid-area: what;
+        }
+
+        .label {
+            flex-wrap: wrap;
+            row-gap: 0.1rem;
+        }
+
+        .title {
+            white-space: normal;
+        }
 
         .quality {
             display: none;
         }
 
         .state-cell {
-            grid-column: 2 / -1;
+            grid-area: state;
+        }
+
+        // Down by the progress bar.
+        .size {
+            grid-area: size;
+            align-self: end;
+            line-height: 1;
+            font-size: 0.85rem;
+        }
+
+        .actions {
+            grid-area: actions;
+            align-self: start;
+        }
+
+        .watch {
+            width: 2.5rem;
+            height: 2.5rem;
+            padding: 0;
+            justify-content: center;
+            border-radius: 50%;
+
+            span {
+                display: none;
+            }
+
+            .watch-icon {
+                width: 1.1rem;
+                height: 1.1rem;
+            }
+        }
+
+        .action {
+            width: 2.5rem;
+            height: 2.5rem;
+            opacity: 0.85;
+            background-color: var(--overlay-color);
+        }
+    }
+
+    // No bar (complete): the size is a line under the name, the buttons
+    // centred beside them.
+    .row.done {
+        grid-template-areas: "what actions" "state actions" "size actions";
+        row-gap: 0.2rem;
+
+        .size {
+            text-align: left;
+            align-self: start;
+            line-height: inherit;
+            opacity: 0.7;
+        }
+
+        .actions {
+            align-self: center;
+        }
+    }
+
+    // Selecting: the checkboxes come back in front of every row and header.
+    .selecting {
+        .check {
+            display: flex;
+        }
+
+        .row {
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            grid-template-areas: "check what actions" ". state size";
+        }
+
+        .row.done {
+            grid-template-areas: "check what actions" ". state actions" ". size actions";
+        }
+
+        .row .check {
+            grid-area: check;
         }
     }
 }

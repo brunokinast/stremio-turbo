@@ -16,6 +16,7 @@ import { useDownloads } from 'stremio/smartPlay/downloads';
 import { canWatch, useWatchDownload } from 'stremio/smartPlay/downloads';
 import { useOnline } from 'stremio/smartPlay/offline';
 import { usePlatform } from 'stremio/common/Platform';
+import useMediaQuery from 'stremio/common/useMediaQuery';
 import { newId, startJob, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
@@ -79,6 +80,10 @@ const Downloads = () => {
     const selectedItems = useMemo(() => Array.from(selected).map((key) => byKey.get(key)).filter((item): item is Item => item !== undefined), [selected, byKey]);
     const selectedBytes = selectedItems.reduce((sum, item) => sum + item.onDisk, 0);
     const low = disk?.low === true;
+    // A phone (the narrow layout, @minimum): checkboxes and delete buttons
+    // appear only while selecting, which a long press starts.
+    const compact = useMediaQuery('(max-width: 640px)');
+    const selecting = selectedItems.length > 0;
 
     const toggle = useCallback((keys: string[], on: boolean) => {
         setSelected((current) => {
@@ -143,6 +148,8 @@ const Downloads = () => {
             group={g}
             downloads={downloads ?? []}
             checked={selected.has(item.key)}
+            compact={compact}
+            selecting={selecting}
             retrying={isRetrying(`${item.record.infoHash}:${item.record.fileIdx}`)}
             onToggle={(on) => toggle([item.key], on)}
             onPause={(record) => pause(record, true)}
@@ -153,7 +160,7 @@ const Downloads = () => {
         />
     );
     const group = (g: Group) => (
-        <DownloadGroup key={g.key} group={g} selected={selected} collapsed={collapsed} renderRow={row} onToggle={toggle} onToggleCollapsed={toggleCollapsed} onDelete={ask} />
+        <DownloadGroup key={g.key} group={g} selected={selected} collapsed={collapsed} compact={compact} renderRow={row} onToggle={toggle} onToggleCollapsed={toggleCollapsed} onDelete={ask} />
     );
 
     const usedOther = disk !== null && disk.total > 0 ? Math.max(0, disk.total - disk.free - total) : 0;
@@ -164,7 +171,7 @@ const Downloads = () => {
 
     return (
         <MainNavBars className={styles['downloads-container']} route={'downloads'}>
-            <div className={classnames(styles['downloads-content'], 'animation-fade-in')}>
+            <div className={classnames(styles['downloads-content'], 'animation-fade-in', { [styles['selecting']]: selecting })}>
                 <div className={styles['header']}>
                     <div className={styles['heading']}>
                         <h1 className={styles['page-title']}>{t('SMART_PLAY_DOWNLOADS')}</h1>

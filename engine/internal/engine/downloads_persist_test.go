@@ -99,10 +99,41 @@ func TestAddDownloadDiskFull(t *testing.T) {
 	if _, ok := recordOf(t, m, e.infoHash, e1); ok {
 		t.Fatal("a refused file was recorded")
 	}
+	if _, ok := m.GetEngine(e.infoHash); !ok {
+		t.Fatal("a refusal unloaded a torrent that was already loaded")
+	}
 	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{Kind: types.DownloadTemporary}); err != nil {
 		t.Fatalf("temporary refused: %v", err)
 	}
 	if disk := m.Disk(); !disk.Low || disk.Spare != diskSpare {
 		t.Fatalf("disk = %+v; want low with spare", disk)
+	}
+}
+
+// TestDropRefused: a refused add that loaded the torrent itself unloads it and
+// deletes what it wrote; one that found it loaded, or with records, keeps it.
+func TestDropRefused(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	m.dropRefused(e.infoHash, true)
+	if _, ok := m.GetEngine(e.infoHash); !ok {
+		t.Fatal("dropped a torrent that was loaded before the add")
+	}
+	m.dl.mu.Lock()
+	m.dl.entries[downloadKey{e.infoHash, 0}] = &downloadEntry{InfoHash: e.infoHash, FileIdx: 0, AddedAt: time.Now()}
+	m.dl.mu.Unlock()
+	m.dropRefused(e.infoHash, false)
+	if _, ok := m.GetEngine(e.infoHash); !ok {
+		t.Fatal("dropped a torrent with a record")
+	}
+	m.dl.mu.Lock()
+	delete(m.dl.entries, downloadKey{e.infoHash, 0})
+	m.dl.mu.Unlock()
+	m.dropRefused(e.infoHash, false)
+	if _, ok := m.GetEngine(e.infoHash); ok {
+		t.Fatal("kept the torrent a refused add loaded")
+	}
+	m.waitPurge(e.infoHash)
+	if _, err := os.Stat(filepath.Join(m.cfg.CacheRoot, e.infoHash)); !os.IsNotExist(err) {
+		t.Fatalf("its folder is still there: %v", err)
 	}
 }

@@ -70,6 +70,6 @@ Read from the code and Android's rules (targetSdk 36):
 - **Samsung's app sleeping:** with the app's battery setting "Restricted" (what Samsung's deep sleeping applies), the job stopped about a minute after leaving the app (`BACKGROUND_NOT_RESTRICTED` unsatisfied). With the restriction lifted it restarted by itself. Samsung only puts apps to sleep after days unused, so a download started from the app isn't affected; an app set to "Restricted" by hand downloads only while open.
 - **Offline 4K:** airplane mode, the downloaded file played from Downloads (4K HDR, muted).
 - **Bug found and fixed:** the Downloads screen still said "Downloads continue only while the app is open". Android now sets the bridge's `backgroundDownloads` capability.
-- **Found, not fixed:**
-  - Adding a kept download that doesn't fit the free space is refused with 507, but leaves the torrent loaded with an unkept 16 MB partial that shows in Downloads.
-  - On a narrow phone the Downloads rows cut the size ("21.8 G") and the name.
+- **Found, then fixed (2026-12-09):**
+  - Adding a kept download that doesn't fit the free space was refused with 507, but left the torrent loaded with an unkept 16 MB partial that showed in Downloads. Now `AddDownload` drops a torrent it loaded only for the refused file (`dropRefused`, nothing else recorded on it); on the S25 a 90 GB add leaves no record and no folder.
+  - On a narrow phone the Downloads rows cut the size ("21.8 G") and the name. The phone layout (≤ 640 px) is now touch-first: the page scrolls as one; a row is its name (titles wrap) over its state, with the size level with the bar (under the name when complete); round Watch / Pause / Resume buttons; no checkboxes or delete buttons until a long press starts selecting, then taps toggle and the sticky bar deletes; show and season sizes join their "N files" line.
