@@ -1584,7 +1584,7 @@ func (e *engine) Files() []types.FileInfo {
 
 // NewReader returns a streaming, seek-capable reader for the file at idx. The
 // readahead window starts small (8 MiB) so playback begins quickly, then grows
-// with measured throughput up to 64 MiB for a deep buffer (see pinnedReader).
+// with measured throughput up to 320 MiB for a deep buffer (see pinnedReader).
 func (e *engine) NewReader(idx int) (io.ReadSeekCloser, int64, error) {
 	return e.newReader(idx, false)
 }
@@ -1674,7 +1674,8 @@ func (e *engine) newReader(idx int, probe bool) (io.ReadSeekCloser, int64, error
 // Streaming readahead bounds + timing.
 const (
 	minReadahead            int64         = 8 << 20          // 8 MiB floor — fast start
-	maxReadahead            int64         = 64 << 20         // 64 MiB ceiling — deep buffer on fast swarms
+	maxReadahead            int64         = 320 << 20        // 320 MiB ceiling: 20 of a 4K release's 16 MiB pieces
+	readaheadSeconds        float64       = 10               // window in seconds of measured speed (readaheadFor)
 	readaheadAdjustInterval time.Duration = 3 * time.Second  // how often a live reader recomputes its window
 	startupReadTimeout      time.Duration = 90 * time.Second // bound the first read so a dead swarm errors instead of hanging
 )
@@ -1700,11 +1701,18 @@ func maxUnverifiedBytes(memoryCacheSize int64) int64 {
 }
 
 // readaheadFor returns the streaming readahead window for a measured download
-// speed: ~2 s of throughput, clamped to [minReadahead, maxReadahead].
+// speed: readaheadSeconds of throughput, clamped to [minReadahead, maxReadahead].
+// The window is the stream's share of the swarm while the whole-file download
+// runs: peers serve requests in arrival order (research/findings/44), so the
+// window's requests queue behind the Normal-priority ones, and the stream gets
+// about its window per queue wait. With 2 s (64 MiB cap) a phone streaming a
+// fresh part of a 4K remux got 41% of 20 MB/s, 8 MB/s against the ~9 MB/s it
+// plays at; with 10 s it got 68%, 14 MB/s (research/findings/52). The floor
+// keeps starts and seeks on the piece under the playhead.
 func readaheadFor(speed float64) int64 {
 	ra := minReadahead
 	if speed > 0 {
-		if s := int64(2 * speed); s > ra {
+		if s := int64(readaheadSeconds * speed); s > ra {
 			ra = s
 		}
 	}

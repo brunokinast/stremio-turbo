@@ -152,20 +152,20 @@ func TestEvictIdle(t *testing.T) {
 	}
 }
 
-// TestReadaheadFor verifies the adaptive readahead window: ~2 s of throughput,
-// clamped to the [8 MiB, 64 MiB] floor/ceiling.
+// TestReadaheadFor verifies the adaptive readahead window: ~10 s of
+// throughput, clamped to the [8 MiB, 320 MiB] floor/ceiling.
 func TestReadaheadFor(t *testing.T) {
 	const mib = 1 << 20
 	cases := []struct {
 		speed float64
 		want  int64
 	}{
-		{0, 8 * mib},          // no measurement -> floor
-		{1 * mib, 8 * mib},    // 2 MiB scaled < floor
-		{3 * mib, 8 * mib},    // 6 MiB scaled < floor
-		{10 * mib, 20 * mib},  // within range
-		{32 * mib, 64 * mib},  // 64 MiB scaled == ceiling
-		{100 * mib, 64 * mib}, // 200 MiB scaled -> ceiling
+		{0, 8 * mib},           // no measurement -> floor
+		{mib / 2, 8 * mib},     // 5 MiB scaled < floor
+		{2 * mib, 20 * mib},    // within range
+		{18 * mib, 180 * mib},  // a phone's swarm rate
+		{32 * mib, 320 * mib},  // scaled == ceiling
+		{100 * mib, 320 * mib}, // 1000 MiB scaled -> ceiling
 	}
 	for _, c := range cases {
 		if got := readaheadFor(c.speed); got != c.want {

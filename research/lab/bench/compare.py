@@ -3,7 +3,8 @@ on one torrent file, cold, in alternating rounds. Also records why a client is s
 
 usage: python compare.py <infoHash> <fileIdx> [key=value ...]
   rounds=3  secs=60 (per run, from the click)  settle=10 (seconds a client runs before the click,
-  as when the app has just opened)  rows=official,turbo,qbt  out=<dir> (default
+  as when the app has just opened)  start=0 (mpvplay's start: +N resumes N s in, a cold resume; turbo
+  and official rows)  rows=official,turbo,qbt  out=<dir> (default
   research/data/bench-<time>; it holds peer addresses and is never published)
   turboenv=NAME=value;NAME2=value (extra environment for Turbo's Rivulet, to bench a setting; @BIN=<exe>
     runs that engine in place, @PORT=<n> listens on another BT port, e.g. one the router doesn't forward)
@@ -36,7 +37,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 if len(sys.argv) < 3:
     sys.exit(__doc__)
 IH, IDX = sys.argv[1].lower(), int(sys.argv[2])
-cfg = dict(rounds='3', secs='60', settle='10', rows='official,turbo,qbt,lt', out='', turboenv='', variants='')
+cfg = dict(rounds='3', secs='60', settle='10', start='0', rows='official,turbo,qbt,lt', out='', turboenv='', variants='')
 for a in sys.argv[3:]:
     k, v = a.split('=', 1)
     cfg[k] = v
@@ -331,7 +332,7 @@ def run_player(client, run_dir):
     th = threading.Thread(target=sample_server, args=(stop, samples), daemon=True)
     th.start()
     r = subprocess.run([sys.executable, os.path.join(LAB, 'player', 'mpvplay.py'), IH, str(IDX), client.name,
-                        f'server={SERVER}', f'secs={SECS}', 'remove=0', f'out={run_dir}'],
+                        f'server={SERVER}', f'secs={SECS}', f'start={cfg["start"]}', 'remove=0', f'out={run_dir}'],
                        capture_output=True, text=True, encoding='utf-8', errors='replace')
     stop.set()
     th.join()

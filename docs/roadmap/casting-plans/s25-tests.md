@@ -28,6 +28,7 @@
 | Hotspot only: Wi-Fi off, mobile data (2026-12-07) | the engine picks the hotspot address over the carrier's (100.64/10); the listener moved; the TV's browser (Edge on the PC, joined to the hotspot): resume at 1:00, seek, pause, subtitles, stop |
 | Media server over the hotspot (2026-12-07) | after the fix below: found by M-SEARCH from the hotspot side; description and a 1 MB range at 7.9 MB/s |
 | Real 4K remux, TV page (HLS) (2026-12-08) | HEVC Main 10 + DV 7, ~70 Mbps MKV. Before: **0.27x** real time. After the fixes below: conversion 1.35-1.8x where the data is on the phone; 7 min in headless Edge from 10:00 at 1080p, two ~3 s pauses. Thermal status reached 3 with the whole-file download running alongside |
+| Real 4K remux, a fresh part while the whole file downloads (2026-12-09) | Stream's read-ahead 2 s → 10 s (findings/52): the stream gets 13-18 MB/s of 21-24 (was 6.6-9.9 of 17-24). TV page from 1:20:00 in headless Edge: 407 s of video in 415 s, no stall after the start, thermal status ≤ 2 |
 | Real 4K remux, DLNA `ts-h264` (2026-12-08) | hardware decoding: 132 s of video in 60 s (**2.2x**), BT.709 tags; hardware vs software frame PSNR 44.7 dB |
 
 ## Bugs found and fixed
@@ -53,8 +54,7 @@
 
 ## Not verified
 - **Subtitles over DLNA.** Macast ignores sidecar subtitles. Real TVs use Samsung's `CaptionInfo.sec` header or an SRT resource.
-- **Streams vs the whole-file download.** Playing a file marks it kept, so the whole file downloads alongside. A fresh part of the remux then streamed at 3.6-7 MB/s of the 15-18 MB/s total, below its ~9 MB/s bitrate: the stream's read-ahead window gets too small a share. This hits mpv on the phone too; it needs its own plan.
-- **Transcode-ahead depth** (1 vs 2 vs 3): not compared; the download share and thermal throttling dominated every run.
+- **Transcode-ahead depth:** kept at 2. With the larger stream window (findings/52) the 2-segment run had no stalls, so deeper wasn't compared.
 - **Smart View / second screen** (step 7): left for the owner.
 - **Over the hotspot:** DLNA discovery of a renderer (no renderer on the PC side) and the mobile data a fresh torrent uses (Sintel was already cached).
 - **Google Cast, LG, and real TV firmware.**

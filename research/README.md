@@ -39,6 +39,7 @@ Where two findings disagree, the higher number wins.
 - [49](findings/49-architecture-cleanup.md) architecture cleanup (finding 48's fix plan): safety net, timing baseline, spikes, then before/after
 - [50](findings/50-casting.md) casting: every method behind one LAN gateway, measured with Kodi and Edge as stand-in TVs; what still needs real hardware
 - [51](findings/51-phone-speed.md) torrent speed on the S25: 20 MB/s with no port forward, faster than the PC (100 Mbps Ethernet); the 12-04 gap was the adb-over-Wi-Fi harness
+- [52](findings/52-stream-share.md) a stream's share of the swarm is its read-ahead window: 2 s gave a phone 41% while the whole file downloaded, 10 s (320 MiB) gives 63-75%, 13-18 MB/s for a 9 MB/s remux
 
 ## Lab
 - [`lab/bench`](lab/bench): the benchmark behind the README's numbers (Turbo, official Stremio and qBittorrent on the same torrent, fresh each run), its README runs published anonymised in [`docs/readme/bench-runs.json`](../docs/readme/bench-runs.json); and `ceiling.py`, one connection from a local libtorrent seeder with an optional delay.
