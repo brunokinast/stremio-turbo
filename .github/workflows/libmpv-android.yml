@@ -1,0 +1,45 @@
+# Builds the Android app's libmpv (scripts/libmpv-android.sh: MakD/libmpv-android's buildscripts with
+# mpv from deps/mpv) and publishes the AAR as a prerelease, libmpv-android-<revision>, never marked
+# latest (the apps' updates follow releases/latest). scripts/binaries.json pins the one the app ships;
+# scripts/Upstreams.psm1 downloads it into apps/android/app/libs. Run by hand when deps/mpv or the
+# script changes.
+name: libmpv-android
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Revision tag suffix (e.g. 0.42.0-r1)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libmpv-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Java from mise.toml (21; MakD's CI uses 17: drop to 17 here if their Gradle build refuses 21).
+      - uses: ./.github/actions/toolchain
+        with:
+          install_args: java
+      # MakD/libmpv-android's build.yaml toolchain.
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
+          sudo pip3 install --break-system-packages meson
+      - run: bash scripts/libmpv-android.sh out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: libmpv-android-${{ inputs.revision }}
+        run: |
+          gh release create "$TAG" out/libmpv-android.aar --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "$TAG" --notes "$(cat out/BUILD.txt; echo; echo "sha256: $(sha256sum out/libmpv-android.aar | cut -d' ' -f1)")"
