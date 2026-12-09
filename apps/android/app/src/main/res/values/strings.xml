@@ -5,5 +5,18 @@
     <string name="engine_failed">The streaming engine didn\'t start. Restart the app; if it keeps happening, reinstall it.</string>
     <string name="keep_alive_channel">Casting and downloads</string>
     <string name="keep_alive_cast">Casting to a TV</string>
-    <string name="keep_alive_downloads">Downloading</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloaded_channel">Finished downloads</string>
+    <string name="downloads_starting">Resuming downloads</string>
+    <string name="download_pause">Pause</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_done">Downloaded</string>
+    <string name="download_summary">Downloading %1$d files</string>
+    <string name="download_summary_detail">%1$d%% · %2$.1f MB/s</string>
+    <string name="download_detail">%1$d%% · %2$.1f MB/s%3$s</string>
+    <string name="download_minutes_left">" · %1$d min left"</string>
+    <string name="download_hours_left">" · %1$d h %2$d min left"</string>
+    <string name="download_queued">Getting the file’s details</string>
+    <string name="download_peers">%1$d%% · Looking for peers</string>
+    <string name="download_waiting_wifi">%1$d%% · Waiting for Wi-Fi</string>
 </resources>

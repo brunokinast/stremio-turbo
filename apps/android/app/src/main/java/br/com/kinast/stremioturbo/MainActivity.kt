@@ -36,8 +36,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import br.com.kinast.stremioturbo.engine.Engine
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * The app: the engine (in this process), the UI in a transparent WebView over the video, mpv
@@ -138,6 +136,20 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
         val dev = devUrl
         if (dev != null) web.loadUrl(dev) else startEngine()
+        KeepAlive.onWork = { main.post { askNotifications() } }
+    }
+
+    /**
+     * The download and cast notifications need the permission (Android 13+). Asked once, the first
+     * time the engine has work while the app is in front; declining still downloads and casts.
+     */
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || isFinishing || !hasWindowFocus()) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("app", MODE_PRIVATE)
+        if (prefs.getBoolean("askedNotifications", false)) return
+        prefs.edit().putBoolean("askedNotifications", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS_REQUEST)
     }
 
     /**
@@ -162,29 +174,14 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
     /** Extracts the UI, starts the engine and loads the UI once the engine answers. */
     private fun startEngine() = Thread({
-        val webDir = runCatching { WebAssets.extract(this) }.onFailure { Log.e("App", "UI extract failed", it) }.getOrNull()
-        if (webDir == null) {
-            main.post { showError(getString(R.string.no_ui)) }
-            return@Thread
-        }
-        Engine.start(this, webDir)
-        val until = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < until) {
-            val ok = runCatching {
-                (URL(Engine.URL + "settings").openConnection() as HttpURLConnection).run {
-                    connectTimeout = 1000; readTimeout = 2000
-                    responseCode == 200
-                }
-            }.getOrDefault(false)
-            if (ok) {
+        when (EngineHost.start(this)) {
+            EngineHost.Result.READY -> {
                 val server = java.net.URLEncoder.encode(Engine.URL.trimEnd('/'), "UTF-8")
                 main.post { web.loadUrl("${Engine.URL}web/#/?streamingServerUrl=$server") }
-                KeepAlive.watch(this)
-                return@Thread
             }
-            Thread.sleep(200)
+            EngineHost.Result.NO_UI -> main.post { showError(getString(R.string.no_ui)) }
+            EngineHost.Result.FAILED -> main.post { showError(getString(R.string.engine_failed)) }
         }
-        main.post { showError(getString(R.string.engine_failed)) }
     }, "startup").start()
 
     private fun showError(message: String) {
@@ -383,6 +380,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     }
 
     override fun onDestroy() {
+        KeepAlive.onWork = null
         connectivity.unregisterNetworkCallback(network)
         audio.abandonAudioFocusRequest(focus)
         externalDisplay.stop()
@@ -448,5 +446,6 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
     private companion object {
         const val MAX_TORRENT = 16 * 1024 * 1024 // the UI's limit (ShellOpenHandler)
+        const val NOTIFICATIONS_REQUEST = 7
     }
 }

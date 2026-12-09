@@ -7,11 +7,15 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
-    <!-- KeepAlive: a foreground service while a TV fetches from the engine or downloads run,
-         so Android doesn't freeze the engine with the app in the background. -->
+    <!-- KeepAlive: a foreground service while a TV fetches from the engine (and, before Android 14,
+         while downloads run), so Android doesn't freeze the engine with the app in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Downloads with the app out of sight: a user-initiated job on Android 14+ (DownloadJob; the
+         dataSync service above before that), and their notifications with Pause and Cancel. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="@string/app_name"
@@ -46,5 +50,12 @@
             android:name=".KeepAliveService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|dataSync" />
+        <service
+            android:name=".DownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".DownloadActions"
+            android:exported="false" />
     </application>
 </manifest>
