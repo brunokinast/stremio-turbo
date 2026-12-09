@@ -80,6 +80,7 @@ class Player(context: Context, private val events: Events) {
         mpv.addLogObserver(object : MPVLib.LogObserver {
             override fun logMessage(prefix: String, level: Int, text: String) {
                 if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_WARN) Log.w("mpv", "[$prefix] ${text.trim()}")
+                else if (prefix == "vo" || prefix == "cplayer" || prefix.startsWith("vd") || prefix == "mediacodec") Log.d("mpv", "[$prefix] ${text.trim()}")
             }
         })
         mpv.requestLogMessages("warn")
@@ -184,6 +185,30 @@ class Player(context: Context, private val events: Events) {
         mpv.setOptionString("force-window", "no")
         mpv.detachSurface()
     }
+
+    /**
+     * Debug builds' frame-timing diagnostics (`am start ... --ez mpv-diag true`): every 2 s, mpv's
+     * own counters for how frames reach the screen go to logcat (tag PlayerDiag), and mpv's log at
+     * verbose level for its video output and sync. For finding where dropped frames come from
+     * (research/findings/54); off otherwise. [options] ("name=value;name=value", the `mpv-opts`
+     * extra) sets mpv options for an experiment.
+     */
+    fun startDiagnostics(options: String?) { handler.post {
+        mpv.requestLogMessages("v")
+        options?.split(';')?.mapNotNull { it.split('=', limit = 2).takeIf { kv -> kv.size == 2 } }?.forEach { (k, v) ->
+            Log.i("PlayerDiag", "option $k=$v: ${runCatching { mpv.setPropertyString(k.trim(), v.trim()) }.exceptionOrNull() ?: "ok"}")
+        }
+        val props = listOf("time-pos", "frame-drop-count", "decoder-frame-drop-count", "vo-delayed-frame-count",
+            "mistimed-frame-count", "video-sync", "display-fps", "estimated-display-fps", "estimated-vf-fps",
+            "container-fps", "avsync", "total-avsync-change", "vsync-jitter", "vsync-ratio", "current-vo", "hwdec-current")
+        val tick = object : Runnable {
+            override fun run() {
+                Log.i("PlayerDiag", props.joinToString(" ") { "$it=${runCatching { mpv.getPropertyString(it) }.getOrNull()}" })
+                handler.postDelayed(this, 2000)
+            }
+        }
+        handler.post(tick)
+    } }
 
     fun release() { handler.post {
         mpv.destroy()

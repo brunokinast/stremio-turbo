@@ -115,6 +115,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         followNetwork()
 
         player = Player(this, this)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.getBooleanExtra("mpv-diag", false)) player.startDiagnostics(intent.getStringExtra("mpv-opts"))
         // The phone's view draws only while no TV has the video.
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) { if (screen == null) player.attach(holder.surface) }
