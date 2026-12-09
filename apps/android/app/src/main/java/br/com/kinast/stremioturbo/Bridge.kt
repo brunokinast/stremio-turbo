@@ -130,6 +130,11 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
                 addEventListener: (type, listener) => { if (type === 'message') listeners.add(listener); },
                 removeEventListener: (type, listener) => { if (type === 'message') listeners.delete(listener); },
               };
+              // As the Windows app: stremio-video sends a file to the server's transcoder (HLS,
+              // H.264 1080p) whenever the WebView's own <video> can't play it, unless window.qt
+              // exists. mpv plays every format, so the original goes to mpv.
+              window.qt = { webChannelTransport: { send: window.chrome.webview.postMessage } };
+              listeners.add((event) => { const t = window.qt.webChannelTransport; if (t.onmessage) t.onmessage(event); });
             })();
         """.trimIndent()
     }

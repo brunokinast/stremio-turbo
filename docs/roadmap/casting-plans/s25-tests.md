@@ -30,6 +30,7 @@
 | Real 4K remux, TV page (HLS) (2026-12-08) | HEVC Main 10 + DV 7, ~70 Mbps MKV. Before: **0.27x** real time. After the fixes below: conversion 1.35-1.8x where the data is on the phone; 7 min in headless Edge from 10:00 at 1080p, two ~3 s pauses. Thermal status reached 3 with the whole-file download running alongside |
 | Real 4K remux, a fresh part while the whole file downloads (2026-12-09) | Stream's read-ahead 2 s → 10 s (findings/52): the stream gets 13-18 MB/s of 21-24 (was 6.6-9.9 of 17-24). TV page from 1:20:00 in headless Edge: 407 s of video in 415 s, no stall after the start, thermal status ≤ 2 |
 | Background downloads (2026-12-09, findings/53) | 21.8 GB 4K file: 20-41 MB/s at Home, locked, in light Doze and swiped from recents; after the process is killed the job brings it back in 2 s (the old build stopped). Metered Wi-Fi: "Waiting for Wi-Fi", back in 5 s on unmetered. Pause and Cancel from the notification; offline 4K play |
+| Smart View to the PC's Wireless Display (2026-12-09, a4-smart-view.md) | The mirror is display 7, 1920×1080, `FLAG_PRESENTATION`. mpv plays full screen on it (4K HDR10 HEVC + E-AC-3; 4K DV 7 remux with embedded English subtitles drawn on the TV); the phone is the remote (mute, ±10 s, pause, seek bar); ending the mirror brings the video back to the phone at the same position. The cast sheet lists the PC as "screen mirroring" (Wi-Fi Direct); Mirror screen opens Smart View's picker |
 | Real 4K remux, DLNA `ts-h264` (2026-12-08) | hardware decoding: 132 s of video in 60 s (**2.2x**), BT.709 tags; hardware vs software frame PSNR 44.7 dB |
 
 ## Bugs found and fixed
@@ -53,10 +54,14 @@
   - `RIVULET_HLS_TRANSCODE_AHEAD=2` converts the next segments while the TV plays.
 - **The media server was deaf on the hotspot** (found 2026-12-07). It picked its interface with `net.Interfaces`, which Android blocks, so it joined the SSDP group on the default route, which is mobile data when the phone shares it. It now joins on every LAN interface (by index, through x/net) and sends NOTIFY from each address.
 
+- **The phone transcoded every HEVC, E-AC-3 or embedded-subtitle file** (found 2026-12-09). stremio-video sends a file to the server's HLS transcoder (H.264 1080p, tone-mapped) when the WebView's `<video>` can't play it, unless `window.qt` exists. The Windows app defines it; the Android app didn't, so mpv got a 1080p SDR copy made by ffmpeg instead of the 4K HDR original. The Android shim now defines it too (apps/contract/bridge.md); the same file now opens as 3840×2160 HEVC with E-AC-3 and no ffmpeg runs.
+- **Mirror screen opened a "Google Cast" page that finds no Miracast TV** (One UI's `ACTION_CAST_SETTINGS`). It now opens Samsung's Smart View picker (`smartmirroring/.CastingDialog`) first.
+- **The cast sheet said "No cast devices found" above a listed mirroring screen.** The line is hidden while mirroring-only screens are listed.
+
 ## Not verified
 - **Subtitles over DLNA.** Macast ignores sidecar subtitles. Real TVs use Samsung's `CaptionInfo.sec` header or an SRT resource.
 - **Transcode-ahead depth:** kept at 2. With the larger stream window (findings/52) the 2-segment run had no stalls, so deeper wasn't compared.
-- **Smart View / second screen** (step 7): left for the owner.
+- **Smart View on a network that isolates devices,** and on a real TV (the PC's receiver is SDR, 1080p). Windows' receiver also needed a restart before it accepted a second connection.
 - **Over the hotspot:** DLNA discovery of a renderer (no renderer on the PC side) and the mobile data a fresh torrent uses (Sintel was already cached).
 - **Google Cast, LG, and real TV firmware.**
 

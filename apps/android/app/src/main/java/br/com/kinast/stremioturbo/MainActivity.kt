@@ -231,12 +231,21 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     }
 
     override fun openCastPicker() {
-        for (action in listOf(android.provider.Settings.ACTION_CAST_SETTINGS, android.provider.Settings.ACTION_WIRELESS_SETTINGS)) {
+        // Samsung's Smart View picker lists Miracast TVs; One UI's ACTION_CAST_SETTINGS opens a
+        // "Google Cast" page that finds none of them (S25, 2026-12-09).
+        val pickers = listOf(
+            Intent().setClassName("com.samsung.android.smartmirroring", "com.samsung.android.smartmirroring.CastingDialog"),
+            Intent(android.provider.Settings.ACTION_CAST_SETTINGS),
+            Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS),
+        )
+        for (intent in pickers) {
             try {
-                startActivity(Intent(action))
+                startActivity(intent)
                 return
             } catch (e: android.content.ActivityNotFoundException) {
-                Log.w("MainActivity", "no screen for $action")
+                Log.w("MainActivity", "no screen for $intent")
+            } catch (e: SecurityException) {
+                Log.w("MainActivity", "not allowed: $intent", e)
             }
         }
     }

@@ -13,7 +13,7 @@ One cast button opens one sheet:
 Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
 
 1. **mpv on the external display (HDMI cable and mirroring).** When Android or Windows reports a second display, mpv plays full screen on it (Android `Presentation`) and the phone becomes the remote. mpv keeps doing the hard parts (HDR tone mapping, TrueHD/DTS, every subtitle format), so the TV only receives the system's 1080p mirror stream. Reaches every TV with HDMI, and with mirroring every Miracast or Cast-mirroring TV. Lives in the apps (an OS chore).
-2. **"Mirror screen" button.** Opens the system picker: Smart View on the S25 (`Settings.ACTION_CAST_SETTINGS`, landing screen to confirm on One UI), the Win+K panel on Windows. Apps can't choose the TV or connect themselves (AOSP: only the system holds `CONFIGURE_WIFI_DISPLAY`). Reaches Samsung, LG, Roku, Fire TV (after its "Enable Display Mirroring"), Hisense VIDAA; Google TV, Sony and Vizio through Google Home's "Cast my screen".
+2. **"Mirror screen" button.** Opens the system picker: Smart View's own picker on Samsung (`smartmirroring/.CastingDialog`; One UI's `Settings.ACTION_CAST_SETTINGS` is a Google Cast page that finds no Miracast TV), else `ACTION_CAST_SETTINGS`, the Win+K panel on Windows. Apps can't choose the TV or connect themselves (AOSP: only the system holds `CONFIGURE_WIFI_DISPLAY`). Reaches Samsung, LG, Roku, Fire TV (after its "Enable Display Mirroring"), Hisense VIDAA; Google TV, Sony and Vizio through Google Home's "Cast my screen".
 3. **DLNA push of the original file.** The engine's `casting.go` (goupnp, off by default today): SetAVTransportURI with DIDL-Lite, play, pause, seek, position polled every second, resume by seeking once playing. Subtitles as an SRT sidecar plus Samsung's `CaptionInfo.sec`. Reaches Samsung, LG, Sony, Philips, Panasonic, Sharp, Vizio, Hisense. Needs the engine reachable on the LAN (decision below).
 4. **Google Cast, Default Media Receiver.** Engine sender (go-chromecast, Apache-2.0; Android's `NsdManager` for discovery if Go's mDNS fails). The engine repackages: video copied into fMP4 HLS, TrueHD/DTS to E-AC-3 or AAC, text subtitles to WebVTT with CORS. Reaches Google TV, Chromecast, LG 2022+, Samsung 2026, Vizio, Sony, TCL, Hisense and Philips Google TV sets.
 5. **Mirroring-only TVs in the list.** The Android app lists Wi-Fi Direct peers that are Miracast sinks (`WifiP2pManager`, `WifiP2pDevice.getWfdInfo()`, Android 11+, "nearby devices" permission). Tapping one opens the system picker (method 2) with "Pick <TV name>". Brings Roku, Fire TV and Hisense into the same list.
@@ -26,11 +26,11 @@ Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
 ## Status (2026-12-06, overnight build; details in `casting-plans/part-N.md`, measurements in research/findings/50)
 | # | Method | Built | Verified here | Needs a real device |
 |---|---|---|---|---|
-| 1 | mpv on the external display | yes (Part 0) | emulator overlay display | S25 + HDMI / Smart View |
-| 2 | Mirror screen button | yes | emulator settings screen; Win+K panel | S25 Smart View |
+| 1 | mpv on the external display | yes (Part 0) | emulator overlay display; **S25 Smart View → PC** (4K HDR, DV, subtitles, phone as remote) | S25 + HDMI, a real TV |
+| 2 | Mirror screen button | yes | emulator settings screen; Win+K panel; **S25: opens Smart View's picker** | — |
 | 3 | DLNA push | yes, on by default | Kodi: load, resume, seek (also paused), subtitles; **S25 → Macast**: discovery, resume, seek, ladder (casting-plans/s25-tests.md) | Samsung/LG/Sony quirks, subtitles |
 | 4 | Google Cast | yes (own CASTV2 sender) | fake device | any Chromecast / Google TV |
-| 5 | Wi-Fi Direct TVs in the list | yes (Android) | unit tests | S25 near a Miracast TV |
+| 5 | Wi-Fi Direct TVs in the list | yes (Android) | unit tests; **S25 lists the PC's receiver** | Roku, Fire TV, Samsung TVs |
 | 6 | TV's browser | yes | headless Edge, also served from the S25: direct MP4, resume, subtitles, controls, stop | a TV browser |
 | 7 | LG via SSAP | yes | fake TV | an LG TV (one "Allow") |
 | 8 | TV's media app (DLNA server) | yes | Kodi's UPnP browser; S25: M-SEARCH and Browse, all items play | Roku, TV media menus |

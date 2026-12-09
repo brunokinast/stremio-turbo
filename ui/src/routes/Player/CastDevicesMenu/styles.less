@@ -17,4 +17,9 @@
         opacity: 0.7;
         text-align: center;
     }
+
+    // Turbo: "no devices" while the sheet lists mirroring-only screens (data-nearby) would contradict them.
+    &:has([data-nearby]) .none {
+        display: none;
+    }
 }

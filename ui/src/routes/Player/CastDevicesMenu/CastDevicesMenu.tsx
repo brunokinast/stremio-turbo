@@ -45,7 +45,7 @@ const CastDevicesMenu = memo(forwardRef<HTMLDivElement, Props>(({ className, dev
                         />
                     ))
                     :
-                    <div className={styles['message']}>
+                    <div className={classNames(styles['message'], { [styles['none']]: !message && !loading })}>
                         {
                             message ? message : loading ?
                                 t('CAST_SEARCHING')

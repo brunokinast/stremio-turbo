@@ -121,9 +121,13 @@ const CastSheetExtras = ({ baseUrl, onMirrorScreen, onDevicesChanged, onCastToDe
     return (
         <>
             {
-                nearby.screens.map((screen) => (
-                    <Option key={screen.address} icon={'cast'} label={t('CAST_NEARBY_SCREEN', { name: screen.name })} onClick={onMirrorScreen} />
-                ))
+                nearby.screens.length > 0 ?
+                    <div data-nearby={true}>
+                        {nearby.screens.map((screen) => (
+                            <Option key={screen.address} icon={'cast'} label={t('CAST_NEARBY_SCREEN', { name: screen.name })} onClick={onMirrorScreen} />
+                        ))}
+                    </div>
+                    : null
             }
             {nearby.denied ? <div className={styles['note']}>{t('CAST_NEARBY_DENIED')}</div> : null}
             <div className={styles['divider']} />
