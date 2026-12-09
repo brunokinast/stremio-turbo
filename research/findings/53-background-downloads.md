@@ -46,7 +46,30 @@ Read from the code and Android's rules (targetSdk 36):
 
 - **The Doze run:** the file being fetched had lost its only peer when its torrent unloaded and reloaded. The download kept going in Doze after the process-kill test, but a measured Doze run with bytes flowing is left to the S25.
 
-## Still to check on the S25 (Samsung's own background limits)
-- Bytes over ~10 min in each case: app in front, Home pressed, screen locked, forced Doze, swiped away from recents, process killed.
-- Whether Samsung's app sleeping or battery settings stop the job.
-- Whether the job's notification can be swiped away there.
+## Checked on the Galaxy S25 (Android 17, One UI), 2026-12-09
+- **Setup:** USB adb, home Wi-Fi 5 GHz, battery setting "Optimized" (default). A kept download of a 21.8 GB 4K HDR file from a healthy public swarm, from 0, once per build. Bytes completed read once at each end of a step, so polling didn't keep the app awake.
+- **Killing the process:** `am kill` refuses a process with a running service or job, so it was killed with `am crash`. Swiping from recents used `cmd activity stack remove <task>`.
+
+| Step | Before (d8a4c5ef6, `dataSync` service) | After (54f194c07, user-initiated job) |
+|---|---|---|
+| App in front | 18.4 MB/s (start of the download) | 32.4 MB/s |
+| Home pressed | 28.8 MB/s | 41.3 MB/s |
+| Screen locked | 28.8 MB/s | 23.6 MB/s |
+| Doze | 29.1 MB/s (forced deep Doze) | 22.8 MB/s (light Doze only, see below) |
+| Swiped from recents | 28.2 MB/s, process kept by the service | 20-33 MB/s, process kept by the job |
+| Process killed | **stopped**: nothing restarted it | **new process within 2 s**, download resumed |
+| Notification | hidden (permission never asked) | shown, with progress, Pause, Cancel |
+
+- **The speeds:** they follow the swarm; only the process-kill row differs between the builds.
+- **Deep Doze:** it couldn't be forced on the second run, because Android won't enter it with an alarm due within the hour (a calendar reminder). The emulator covers the job through deep Doze; on the S25 the job ran through light Doze.
+- **File complete:** the progress notification became "Downloaded", the job finished itself and Android froze the app.
+- **Swiping the notification:** One UI lets the user swipe it away (Android 14+ allows it for jobs' notifications). It is posted again within a few seconds.
+- **Wi-Fi only:** the home Wi-Fi was marked metered (`cmd netpolicy set metered-network`, instead of using mobile data). The job stopped, the notification read "0% · Waiting for Wi-Fi", and Android froze the app within a minute. Marked unmetered again, the job was back within 5 s ("Looking for peers").
+- **Pause from the notification:** the file paused and stayed kept; its notification went away and the job ended. Resuming from outside the app (the API, with the app in the background) doesn't start the job again until the app is opened, because Android only accepts a user-initiated job from a visible app. Resuming is done in the app, so that's fine.
+- **Cancel from the notification,** after the process had been killed and restarted by the job: record and `.part` file gone, job ended.
+- **Samsung's app sleeping:** with the app's battery setting "Restricted" (what Samsung's deep sleeping applies), the job stopped about a minute after leaving the app (`BACKGROUND_NOT_RESTRICTED` unsatisfied). With the restriction lifted it restarted by itself. Samsung only puts apps to sleep after days unused, so a download started from the app isn't affected; an app set to "Restricted" by hand downloads only while open.
+- **Offline 4K:** airplane mode, the downloaded file played from Downloads (4K HDR, muted).
+- **Bug found and fixed:** the Downloads screen still said "Downloads continue only while the app is open". Android now sets the bridge's `backgroundDownloads` capability.
+- **Found, not fixed:**
+  - Adding a kept download that doesn't fit the free space is refused with 507, but leaves the torrent loaded with an unkept 16 MB partial that shows in Downloads.
+  - On a narrow phone the Downloads rows cut the size ("21.8 G") and the name.

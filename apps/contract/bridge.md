@@ -23,7 +23,7 @@ The player half speaks mpv's vocabulary, whatever the player: `mpv-observe-prop`
 - **The app owns the output:** the UI's `vo`, `hwdec` and `audio-spdif` are ignored. Each file starts with `vid=no`; at `FILE_LOADED` the app picks `mediacodec_embed` (hardware, HDR passthrough) or `gpu-next` with software decoding (Dolby Vision profile 5, a codec the device can't decode, or a decoder that fails to start), then selects the video. The UI never sees the transient `vid` / `track-list` changes. Software decoding is announced with `player-software-decoding` (a reason code); the UI shows the notice.
 - **`fullscreenPlayer`:** the UI enters fullscreen when the player opens and leaves it with the player, with no fullscreen button anywhere; the app hides the system bars and turns to landscape (portrait for a picture taller than wide). Back walks the UI's routes, so one press leaves the player. The UI fits the picture inside the safe area unless the user lets it use the camera area, and sends the margins as `video-margin-ratio-*`, which the app applies to the video view's layout (not to mpv).
 - **`softwareDolbyVision5`:** mpv has no hardware path for Dolby Vision profile 5 here, so smart play tests releases with an HDR10 base layer first.
-- **`backgroundDownloads`:** the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Android leaves it out: its engine stops with the app, and the Downloads screen says so while something downloads.
+- **`backgroundDownloads`:** the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Android sets it: kept files go on in a user-initiated job (Android 14+) or a foreground service (10–13), with the app out of sight only on Wi-Fi; the notification says "Waiting for Wi-Fi" otherwise (research/findings/53).
 - **Subtitles:** on `mediacodec_embed` mpv can't draw on the frame, so the app draws the current text line (`sub-text/ass`) natively between the video and the UI, following `sub-scale`, `sub-pos`, the colours and `sub-bold`. On `gpu-next` mpv draws them itself.
 
 ## Required and optional
@@ -51,7 +51,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | Name | Type | Required | Meaning |
 |---|---|---|---|
 | `audioPassthrough` | boolean |  | capability: audio-spdif passthrough works |
-| `backgroundDownloads` | boolean |  | capability: the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Without it downloads stop with the app, and the Downloads screen says so |
+| `backgroundDownloads` | boolean |  | capability: the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish; Android: a background job on Wi-Fi). Without it downloads stop with the app, and the Downloads screen says so |
 | `cacheDirectoryPicker` | boolean |  | capability: pick-cache-directory works |
 | `externalDisplay` | boolean |  | capability: the app moves the video to a second screen by itself (HDMI, Smart View / Miracast) and sends external-display; the phone stays the remote |
 | `fullscreenPlayer` | boolean |  | capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle |

@@ -89,8 +89,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         private const val INVOKE = 6
 
         /**
-         * The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent. No
-         * backgroundDownloads: the engine runs in this process and stops with it.
+         * The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent.
          */
         fun handshake(version: String, streamingServerUrl: String): String {
             fun prop(name: String, value: String) = JSONArray().put("").put(name).put("").put(value)
@@ -102,6 +101,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
                 .put(prop("externalDisplay", "true")) // ExternalDisplay: HDMI or mirroring takes the video
                 .put(prop("nearbyScreens", "true")) // find-nearby-screens: Wi-Fi Direct (NearbyScreens)
                 .put(prop("mirrorScreen", "true")) // open-cast-picker: the system's Smart View / cast settings
+                .put(prop("backgroundDownloads", "true")) // KeepAlive: DownloadJob (14+) or the service, on Wi-Fi
             val transport = JSONObject().put("properties", properties).put("signals", JSONArray())
                 .put("methods", JSONArray().put(JSONArray().put("onEvent").put("")))
             return JSONObject().put("id", 0).put("object", "transport").put("type", 3)

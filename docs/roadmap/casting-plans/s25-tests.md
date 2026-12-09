@@ -29,6 +29,7 @@
 | Media server over the hotspot (2026-12-07) | after the fix below: found by M-SEARCH from the hotspot side; description and a 1 MB range at 7.9 MB/s |
 | Real 4K remux, TV page (HLS) (2026-12-08) | HEVC Main 10 + DV 7, ~70 Mbps MKV. Before: **0.27x** real time. After the fixes below: conversion 1.35-1.8x where the data is on the phone; 7 min in headless Edge from 10:00 at 1080p, two ~3 s pauses. Thermal status reached 3 with the whole-file download running alongside |
 | Real 4K remux, a fresh part while the whole file downloads (2026-12-09) | Stream's read-ahead 2 s → 10 s (findings/52): the stream gets 13-18 MB/s of 21-24 (was 6.6-9.9 of 17-24). TV page from 1:20:00 in headless Edge: 407 s of video in 415 s, no stall after the start, thermal status ≤ 2 |
+| Background downloads (2026-12-09, findings/53) | 21.8 GB 4K file: 20-41 MB/s at Home, locked, in light Doze and swiped from recents; after the process is killed the job brings it back in 2 s (the old build stopped). Metered Wi-Fi: "Waiting for Wi-Fi", back in 5 s on unmetered. Pause and Cancel from the notification; offline 4K play |
 | Real 4K remux, DLNA `ts-h264` (2026-12-08) | hardware decoding: 132 s of video in 60 s (**2.2x**), BT.709 tags; hardware vs software frame PSNR 44.7 dB |
 
 ## Bugs found and fixed
