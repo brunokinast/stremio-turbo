@@ -552,3 +552,32 @@ func TestFirstFileRule(t *testing.T) {
 		}
 	}
 }
+
+// TestNotePlayedTooBig: a played file that doesn't fit streams but isn't kept,
+// and is listed in Disk().TooBig; with room it's kept as before and leaves the
+// list.
+func TestNotePlayedTooBig(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	e1 := fileIndex(t, e, "Show.S01E01.mkv")
+	old := freeSpace
+	freeSpace = func(string) (int64, int64) { return diskSpare / 2, 1 << 40 }
+	t.Cleanup(func() { freeSpace = old })
+
+	m.notePlayed(e.infoHash, e1)
+	if d, ok := recordOf(t, m, e.infoHash, e1); ok && d.Kind == types.DownloadKept {
+		t.Fatal("a file that doesn't fit was kept")
+	}
+	tooBig := m.Disk().TooBig
+	if len(tooBig) != 1 || tooBig[0].InfoHash != e.infoHash || tooBig[0].FileIdx != e1 || tooBig[0].Needed <= 0 {
+		t.Fatalf("tooBig = %+v", tooBig)
+	}
+
+	freeSpace = func(string) (int64, int64) { return 1 << 40, 1 << 41 }
+	m.notePlayed(e.infoHash, e1)
+	if d, ok := recordOf(t, m, e.infoHash, e1); !ok || d.Kind != types.DownloadKept {
+		t.Fatalf("with room: record %+v, %v; want kept", d, ok)
+	}
+	if n := len(m.Disk().TooBig); n != 0 {
+		t.Fatalf("tooBig has %d after keeping", n)
+	}
+}

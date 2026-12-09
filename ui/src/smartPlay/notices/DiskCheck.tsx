@@ -1,8 +1,9 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
 // Disk notices, from the engine's disk info: once per app start when space is
-// low (the engine's rule), and when a download was paused because writing to
-// the disk failed. The toasts open the Downloads screen, where data is
+// low (the engine's rule), when a download was paused because writing to the
+// disk failed, and once per file when a played file is too big to keep (it
+// streams, not saved: the engine's choice, so the user is told). The toasts open the Downloads screen, where data is
 // deleted and paused downloads resumed.
 
 import { useEffect, useRef } from 'react';
@@ -16,6 +17,7 @@ import { gb } from '../format';
 const OLD_SEEN_KEY = 'smartPlay.leftoversSeen';
 
 let lowShown = false;
+const tooBigShown = new Set<string>();
 
 // Mounted in App beside the routes: useNavigate there re-rendered the whole
 // tree in a loop (measured), so the toast sets the hash (the app uses a hash
@@ -52,6 +54,16 @@ const DiskCheck = () => {
             ref.current.toast.show({ type: 'alert', title: ref.current.t('SMART_PLAY_DOWNLOADS_WRITE_TOAST'), timeout: 20000, onSelect: open });
         }
     }, [writeError]);
+
+    useEffect(() => {
+        (disk?.tooBig ?? []).forEach((file) => {
+            const key = `${file.infoHash}:${file.fileIdx}`;
+            if (!tooBigShown.has(key)) {
+                tooBigShown.add(key);
+                ref.current.toast.show({ type: 'info', title: ref.current.t('SMART_PLAY_DOWNLOADS_TOO_BIG_TOAST', { needed: gb(file.needed), spare: gb(disk?.spare ?? 0), free: gb(disk?.free ?? 0) }), timeout: 12000, onSelect: open });
+            }
+        });
+    }, [disk]);
 
     return null;
 };

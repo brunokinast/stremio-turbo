@@ -73,6 +73,10 @@ type DiskInfo = {
     // WriteError is the last failed write of downloaded data (disk full,
     // drive gone), empty once every torrent it paused is resumed.
     writeError?: string,
+    // TooBig lists played files that don't fit in the free space (leaving
+    // Spare): they stream but aren't kept or downloaded whole. Only files of
+    // loaded torrents; a file leaves the list once it's kept.
+    tooBig?: TooBigFile[],
 };
 
 // Download is one record (GET /downloads).
@@ -616,4 +620,13 @@ type SwapCommand = {
     fileIdx: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand };
+// TooBigFile is a played file the disk has no room to keep (DiskInfo.TooBig).
+type TooBigFile = {
+    infoHash: string,
+    fileIdx: number,
+    // Needed is what keeping it would still write: its size less what's on
+    // disk.
+    needed: number,
+};
+
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };

@@ -146,6 +146,9 @@ type downloads struct {
 	// writeFailed holds the torrents whose data writes failed (with the
 	// error), until resumed (downloads_writeerr.go).
 	writeFailed map[string]string
+	// tooBig holds played files that didn't fit, with the bytes keeping them
+	// would still write (notePlayed; DiskInfo.TooBig). Not persisted.
+	tooBig map[downloadKey]int64
 }
 
 func newDownloads(appPath string) *downloads {
@@ -265,6 +268,9 @@ func (m *manager) AddDownload(infoHash string, idx int, opts types.AddOptions, r
 	}
 	trackers := requestTrackers(opts)
 	m.dl.mu.Lock()
+	if kind == types.DownloadKept {
+		delete(m.dl.tooBig, key)
+	}
 	delete(m.dl.entries, downloadKey{ih, leftoverIdx})
 	en, ok := m.dl.entries[key]
 	if !ok {
@@ -314,7 +320,21 @@ func (m *manager) notePlayed(ih string, idx int) {
 	}
 	now := time.Now()
 	key := downloadKey{ih, idx}
+	if needed, tooBig := m.playedTooBig(key); tooBig {
+		m.dl.mu.Lock()
+		_, seen := m.dl.tooBig[key]
+		if m.dl.tooBig == nil {
+			m.dl.tooBig = map[downloadKey]int64{}
+		}
+		m.dl.tooBig[key] = needed
+		m.dl.mu.Unlock()
+		if !seen {
+			logging.For("engine").Info("played file doesn't fit: streaming only", "info_hash", ih, "file_idx", idx, "needed", needed)
+		}
+		return
+	}
 	m.dl.mu.Lock()
+	delete(m.dl.tooBig, key)
 	delete(m.dl.entries, downloadKey{ih, leftoverIdx})
 	en, ok := m.dl.entries[key]
 	if !ok {
@@ -339,6 +359,35 @@ func (m *manager) notePlayed(ih string, idx int) {
 		e.setHeld(idx, false)
 	}
 	m.startDownload(ih, idx)
+}
+
+// playedTooBig reports whether keeping a played file would break the free
+// space rule (fits), with the bytes it would still write. A file already kept
+// stays kept (it was checked when it became kept); a size not yet known
+// doesn't block.
+func (m *manager) playedTooBig(key downloadKey) (int64, bool) {
+	m.dl.mu.Lock()
+	en, ok := m.dl.entries[key]
+	kept := ok && en.kind() == types.DownloadKept
+	m.dl.mu.Unlock()
+	if kept {
+		return 0, false
+	}
+	m.mu.RLock()
+	e, loaded := m.engines[key.ih]
+	m.mu.RUnlock()
+	if !loaded || !e.hasInfo() {
+		return 0, false
+	}
+	files := e.t.Files()
+	if key.idx >= len(files) {
+		return 0, false
+	}
+	size := files[key.idx].Length()
+	if m.fits(e, key.idx, size) {
+		return 0, false
+	}
+	return size - files[key.idx].BytesCompleted(), true
 }
 
 func mergeStrings(a, b []string) []string {
@@ -745,7 +794,31 @@ func (m *manager) Disk() types.DiskInfo {
 		info.SaveError = err.Error()
 	}
 	info.WriteError = m.dl.writeError()
+	info.TooBig = m.tooBigFiles()
 	return info
+}
+
+// tooBigFiles lists the played files that didn't fit, of loaded torrents.
+func (m *manager) tooBigFiles() []types.TooBigFile {
+	m.dl.mu.Lock()
+	keys := make(map[downloadKey]int64, len(m.dl.tooBig))
+	for k, n := range m.dl.tooBig {
+		keys[k] = n
+	}
+	m.dl.mu.Unlock()
+	var out []types.TooBigFile
+	for k, n := range keys {
+		if _, loaded := m.GetEngine(k.ih); loaded {
+			out = append(out, types.TooBigFile{InfoHash: k.ih, FileIdx: k.idx, Needed: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].InfoHash != out[j].InfoHash {
+			return out[i].InfoHash < out[j].InfoHash
+		}
+		return out[i].FileIdx < out[j].FileIdx
+	})
+	return out
 }
 
 // Free space under lowDiskShare of the disk or lowDiskBytes is low; a new

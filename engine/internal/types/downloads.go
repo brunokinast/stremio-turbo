@@ -104,6 +104,19 @@ type DiskInfo struct {
 	// WriteError is the last failed write of downloaded data (disk full,
 	// drive gone), empty once every torrent it paused is resumed.
 	WriteError string `json:"writeError,omitempty"`
+	// TooBig lists played files that don't fit in the free space (leaving
+	// Spare): they stream but aren't kept or downloaded whole. Only files of
+	// loaded torrents; a file leaves the list once it's kept.
+	TooBig []TooBigFile `json:"tooBig,omitempty"`
+}
+
+// TooBigFile is a played file the disk has no room to keep (DiskInfo.TooBig).
+type TooBigFile struct {
+	InfoHash string `json:"infoHash"`
+	FileIdx  int    `json:"fileIdx"`
+	// Needed is what keeping it would still write: its size less what's on
+	// disk.
+	Needed int64 `json:"needed"`
 }
 
 // PauseDisk is the PauseReason of a record paused because writing its
