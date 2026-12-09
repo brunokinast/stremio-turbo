@@ -12,6 +12,8 @@ $script:Upstreams = @(
     [pscustomobject]@{ Prefix = 'engine'; Remote = 'up-server'; Url = 'https://github.com/rivulet-kodi/rivulet-engine.git'; Branch = 'main'; Filtered = $false }
     [pscustomobject]@{ Prefix = 'deps/torrent'; Remote = 'up-torrent'; Url = 'https://github.com/anacrolix/torrent.git'; Branch = 'master'; Filtered = $false }
     [pscustomobject]@{ Prefix = 'deps/go-utp'; Remote = 'up-utp'; Url = 'https://github.com/anacrolix/go-utp.git'; Branch = 'master'; Filtered = $false }
+    # mpv's release branch matching libmpv-android's pinned FFmpeg and libplacebo (scripts/libmpv-android.sh).
+    [pscustomobject]@{ Prefix = 'deps/mpv'; Remote = 'up-mpv'; Url = 'https://github.com/mpv-player/mpv.git'; Branch = 'release/0.42'; Filtered = $false }
     [pscustomobject]@{ Prefix = 'apps/windows'; Remote = $null; Url = 'https://github.com/Stremio/stremio-shell-ng.git'; Branch = 'main'; Filtered = $true }
 )
 

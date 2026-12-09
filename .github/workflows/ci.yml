@@ -58,14 +58,15 @@ jobs:
           $all = $all -or [bool]($files | Where-Object { $_ -match '^(\.github/|mise\.toml$|scripts/)' -and $_ -ne 'scripts/readme-images.mjs' })
           # engine builds on deps/torrent, which builds on deps/go-utp.
           $go = @()
-          if (& $has '^(engine|deps)/') { $go += 'engine' }
-          if (& $has '^deps/') { $go += 'torrent' }
+          if (& $has '^(engine|deps/(torrent|go-utp))/') { $go += 'engine' }
+          if (& $has '^deps/(torrent|go-utp)/') { $go += 'torrent' }
           if (& $has '^deps/go-utp/') { $go += 'utp' }
           # apps/contract is the bridge every app and the UI keep.
           $ui = & $has '^(ui|apps/contract)/'
           $windows = & $has '^apps/(windows|contract)/'
-          # The Android job builds the whole APK, which packs the UI and the engine.
-          $android = & $has '^(apps/(android|contract)|ui|engine|deps)/'
+          # The Android job builds the whole APK, which packs the UI and the engine. deps/mpv reaches
+          # the APK only through the libmpv-android workflow's pinned AAR (scripts/binaries.json).
+          $android = & $has '^(apps/(android|contract)|ui|engine|deps/(torrent|go-utp))/'
           "ui=$($ui.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "go=$(ConvertTo-Json -Compress @($go))" >> $env:GITHUB_OUTPUT
           "windows=$($windows.ToString().ToLower())" >> $env:GITHUB_OUTPUT

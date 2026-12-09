@@ -15,19 +15,45 @@
  * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <time.h>
+
 #include <libavcodec/mediacodec.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_mediacodec.h>
 
 #include "common/common.h"
+#include "osdep/timer.h"
 #include "vo.h"
 #include "video/mp_image.h"
 #include "video/hwdec.h"
 
+// Frames are handed to MediaCodec this long before their display time, each
+// with that time attached: Android then shows it at the first vsync at or
+// after it ("about two VSYNCs" ahead is what MediaCodec asks for; 100 ms is
+// two refreshes at 24 Hz). Rendering immediately instead leaves the choice of
+// vsync to when the release happens, so the frames' phase drifts against the
+// display and its jitter makes frames collide and repeat in bursts each time
+// it crosses the compositor's deadline.
+#define PRESENT_AHEAD_NS MP_TIME_MS_TO_NS(100)
+
+// MediaCodec ignores a render time further than this from now.
+#define MAX_RENDER_DISTANCE_NS MP_TIME_MS_TO_NS(900)
+
 struct priv {
     struct mp_image *next_image;
+    int64_t next_pts; // display time of next_image (mp_time_ns), 0: now
     struct mp_hwdec_ctx hwctx;
 };
+
+// The time base av_mediacodec_render_buffer_at_time() expects:
+// System.nanoTime(), which is CLOCK_MONOTONIC on Android. (mp_time_ns() may
+// count from CLOCK_MONOTONIC_RAW, so its values are converted by difference.)
+static int64_t monotonic_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return MP_TIME_S_TO_NS(ts.tv_sec) + ts.tv_nsec;
+}
 
 static AVBufferRef *create_mediacodec_device_ref(struct vo *vo)
 {
@@ -62,6 +88,7 @@ static int preinit(struct vo *vo)
     }
 
     hwdec_devices_add(vo->hwdec_devs, &p->hwctx);
+    vo_set_queue_params(vo, PRESENT_AHEAD_NS, 1, 0);
     return 0;
 }
 
@@ -72,7 +99,12 @@ static void flip_page(struct vo *vo)
         return;
 
     AVMediaCodecBuffer *buffer = (AVMediaCodecBuffer *)p->next_image->planes[3];
-    av_mediacodec_release_buffer(buffer, 1);
+    int64_t ahead = p->next_pts ? p->next_pts - mp_time_ns() : 0;
+    if (ahead > 0 && ahead < MAX_RENDER_DISTANCE_NS) {
+        av_mediacodec_render_buffer_at_time(buffer, monotonic_ns() + ahead);
+    } else {
+        av_mediacodec_release_buffer(buffer, 1);
+    }
     mp_image_unrefp(&p->next_image);
 }
 
@@ -86,6 +118,7 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
 
     talloc_free(p->next_image);
     p->next_image = mpi;
+    p->next_pts = frame->pts;
     return VO_TRUE;
 }
 
