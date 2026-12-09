@@ -14,6 +14,8 @@
     "SMART_PLAY_OFFLINE_HINT": "Showing what's downloaded. Other shows come back when you're online.",
     "SMART_PLAY_OFFLINE_NOT_DOWNLOADED": "Not downloaded: unavailable offline",
     "SMART_PLAY_ADDON_ADDED": "Added {{name}}: your downloads stay available offline",
+    "SMART_PLAY_ADDON_ADDED_CATALOG": "Added {{name}}: Turbo needs it for shows, movies and episode lists",
+    "SMART_PLAY_ADDON_ADDED_STREAMS": "Added {{name}}: Turbo needs a torrent add-on for qualities, smart play and downloads",
     "SMART_PLAY_WATCH": "Watch",
     "SMART_PLAY_CANCEL": "Cancel",
     "SMART_PLAY_QUALITY_CHANGED": "{{quality}} isn't offered for this episode · using {{fallback}}",

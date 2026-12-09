@@ -12,10 +12,27 @@ const SERVER = 'http://127.0.0.1:11470/';
 const TURBO = 'http://127.0.0.1:11470/turbo-addon/manifest.json';
 
 describe('required add-ons', () => {
-    it('lists Turbo Downloads on the streaming server, and finds it missing until installed', () => {
-        expect(requiredAddons(SERVER)).toEqual([TURBO]);
-        expect(missingAddons(['https://v3-cinemeta.strem.io/manifest.json'], SERVER)).toEqual([TURBO]);
-        expect(missingAddons(['https://v3-cinemeta.strem.io/manifest.json', TURBO], SERVER)).toEqual([]);
+    const CINEMETA = 'https://v3-cinemeta.strem.io/manifest.json';
+    const TORRENTIO = 'https://torrentio.strem.fun/manifest.json';
+    const addon = (transportUrl, id, resources) => ({ transportUrl, manifest: { id, resources } });
+    const cinemeta = addon(CINEMETA, 'com.linvo.cinemeta', ['catalog', 'meta']);
+    const watchhub = addon('https://watchhub.strem.io/manifest.json', 'org.stremio.watchhub', ['stream']);
+    const turbo = addon(TURBO, 'turbo.downloads', ['catalog', 'meta', 'stream']);
+
+    it('lists Turbo Downloads, Cinemeta and Torrentio', () => {
+        expect(requiredAddons(SERVER)).toEqual([TURBO, CINEMETA, TORRENTIO]);
+    });
+
+    it('finds each missing until installed; Stremio\'s own stream add-ons are not torrent add-ons', () => {
+        expect(missingAddons([], SERVER)).toEqual([TURBO, CINEMETA, TORRENTIO]);
+        expect(missingAddons([cinemeta, watchhub], SERVER)).toEqual([TURBO, TORRENTIO]);
+        expect(missingAddons([cinemeta, watchhub, turbo], SERVER)).toEqual([TORRENTIO]);
+    });
+
+    it('takes any other stream add-on as the torrent add-on', () => {
+        const comet = addon('https://comet.example/manifest.json', 'comet.elfhosted.com', [{ name: 'stream', types: ['movie', 'series'] }]);
+        expect(missingAddons([cinemeta, turbo, comet], SERVER)).toEqual([]);
+        expect(missingAddons([cinemeta, turbo, addon(TORRENTIO + '?x', 'com.stremio.torrentio.addon', ['stream'])], SERVER)).toEqual([]);
     });
 
     it('backs the add-on list up once, before the first change', () => {
