@@ -23,7 +23,10 @@ class DownloadActions : BroadcastReceiver() {
         val pending = goAsync()
         Thread({
             try {
-                if (EngineHost.start(app) == EngineHost.Result.READY && ih != null && idx >= 0) {
+                val job = intent.getStringExtra(JOB)
+                if (action == STOP && job != null && EngineHost.start(app) == EngineHost.Result.READY) {
+                    call("DELETE", "jobs/$job", null) // a download choosing its source stops
+                } else if (EngineHost.start(app) == EngineHost.Result.READY && ih != null && idx >= 0) {
                     val path = "downloads/$ih/$idx"
                     when (action) {
                         PAUSE -> call("PATCH", path, """{"paused":true}""")
@@ -37,7 +40,7 @@ class DownloadActions : BroadcastReceiver() {
                 pending.finish()
             }
         }, "download-action").start()
-        if (action != REPOST) app.getSystemService(NotificationManager::class.java).cancel(1000 + ("$ih:$idx".hashCode() and 0xfffffff))
+        if (action != REPOST && action != STOP) app.getSystemService(NotificationManager::class.java).cancel(1000 + ("$ih:$idx".hashCode() and 0xfffffff))
     }
 
     private fun call(method: String, path: String, body: String?) {
@@ -60,6 +63,8 @@ class DownloadActions : BroadcastReceiver() {
     companion object {
         const val PAUSE = "br.com.kinast.stremioturbo.download.PAUSE"
         const val CANCEL = "br.com.kinast.stremioturbo.download.CANCEL"
+        const val STOP = "br.com.kinast.stremioturbo.download.STOP"
+        const val JOB = "job"
         const val REPOST = "br.com.kinast.stremioturbo.download.REPOST"
         const val INFO_HASH = "infoHash"
         const val FILE_IDX = "fileIdx"

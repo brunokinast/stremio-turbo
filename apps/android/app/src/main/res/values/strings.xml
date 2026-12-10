@@ -9,7 +9,14 @@
     <string name="downloaded_channel">Finished downloads</string>
     <string name="downloads_starting">Resuming downloads</string>
     <string name="download_pause">Pause</string>
-    <string name="download_cancel">Cancel</string>
+    <string name="download_cancel">Delete</string>
+    <string name="download_stop">Cancel</string>
+    <string name="download_choosing">Choosing the best source…</string>
+    <string name="download_failed">Couldn’t download %1$s</string>
+    <string name="download_reason_no_source">No source answered</string>
+    <string name="download_reason_no_space">Not enough free space</string>
+    <string name="download_reason_no_metadata">Its torrent didn’t answer in time</string>
+    <string name="download_reason_failed">The download couldn’t start</string>
     <string name="download_done">Downloaded</string>
     <string name="download_summary">Downloading %1$d files</string>
     <string name="download_summary_detail">%1$d%% · %2$.1f MB/s</string>

@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 /**
  * What the download notifications show, read from the engine's state (`GET /state`): one entry per
- * kept file still being fetched (`downloading` or `queued`). Paused and complete files have none.
+ * episode choosing its source and per kept file still being fetched (`downloading` or `queued`),
+ * and the downloads that failed. Paused and complete files have none.
  * Plain data, so it is tested on the JVM; [DownloadNotifications] turns it into notifications.
  */
 object DownloadNotices {
@@ -16,7 +17,8 @@ object DownloadNotices {
         val size: Long,
         val done: Long,
         val rate: Double, // bytes per second over the last 5 s
-        val phase: String, // the engine's phase: fetching, waiting, stalled, queued...
+        val phase: String, // the engine's phase: fetching, waiting, stalled, queued...; "choosing": no file yet
+        val job: String? = null, // a download choosing its source: the job Cancel stops
     ) {
         /** Whole percent, 0 while the size is unknown. */
         val percent: Int get() = if (size > 0) (done * 100 / size).toInt().coerceIn(0, 100) else 0
@@ -25,16 +27,49 @@ object DownloadNotices {
         val minutesLeft: Long? get() = if (rate >= 1 && size > done) Math.ceil((size - done) / rate / 60).toLong() else null
     }
 
-    /** The files to show, in the order of their keys (stable between polls). */
+    /**
+     * The files to show, in the order of their keys (stable between polls): the episodes choosing
+     * their source (the engine's `episodes`; no file yet), then the kept files being fetched.
+     */
     fun files(snapshot: JSONObject): List<File> {
-        val downloads = snapshot.optJSONObject("state")?.optJSONObject("downloads") ?: return emptyList()
-        return downloads.keys().asSequence().sorted().mapNotNull { key ->
+        val state = snapshot.optJSONObject("state") ?: return emptyList()
+        val choosing = state.optJSONObject("episodes")?.let { episodes ->
+            episodes.keys().asSequence().sorted().mapNotNull { key ->
+                val e = episodes.getJSONObject(key)
+                if (e.optString("state") != "choosing") return@mapNotNull null
+                File("choose:$key", "", -1, episodeTitle(e), 0, 0, 0.0, "choosing", e.optString("job").ifEmpty { null })
+            }.toList()
+        }.orEmpty()
+        val downloads = state.optJSONObject("downloads") ?: return choosing
+        return choosing + downloads.keys().asSequence().sorted().mapNotNull { key ->
             val d = downloads.getJSONObject(key)
-            val state = d.optString("state")
-            if (d.optString("kind") != "kept" || (state != "downloading" && state != "queued")) return@mapNotNull null
+            val st = d.optString("state")
+            if (d.optString("kind") != "kept" || (st != "downloading" && st != "queued")) return@mapNotNull null
             File(key, d.optString("infoHash"), d.optInt("fileIdx"), title(d), d.optLong("size"),
                 d.optLong("bytesCompleted"), d.optDouble("rate", 0.0), d.optString("phase"))
         }.toList()
+    }
+
+    /** A download that failed: its title, the engine's reason (no_source, no_space...) and its job. */
+    data class Failed(val job: String, val title: String, val reason: String)
+
+    /** The episodes whose download failed (until dismissed), by job. */
+    fun failed(snapshot: JSONObject): List<Failed> {
+        val episodes = snapshot.optJSONObject("state")?.optJSONObject("episodes") ?: return emptyList()
+        return episodes.keys().asSequence().sorted().mapNotNull { key ->
+            val e = episodes.getJSONObject(key)
+            val job = e.optString("job")
+            if (e.optString("state") != "failed" || job.isEmpty() || e.optString("reason") == "cancelled") return@mapNotNull null
+            Failed(job, episodeTitle(e), e.optString("reason"))
+        }.toList()
+    }
+
+    /** An episode's name for people: "Show S01E02", else its id. */
+    fun episodeTitle(e: JSONObject): String {
+        val name = e.optString("name")
+        val episode = e.optInt("episode")
+        if (name.isEmpty()) return e.optString("videoId")
+        return if (episode == 0) name else "%s S%02dE%02d".format(name, e.optInt("season"), episode)
     }
 
     /** The keys of files the state lists as complete (for the "Downloaded" notice). */

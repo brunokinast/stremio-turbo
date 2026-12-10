@@ -25,6 +25,7 @@ object DownloadNotifications {
     private const val DONE_CHANNEL = "downloaded"
     private const val GROUP = "downloads"
     private var shown = emptySet<String>() // files with a notification (summary or their own)
+    private var failedShown = emptySet<String>() // failed downloads already said (by job)
 
     /** The latest summary, for a job or service that starts between polls. */
     @Volatile var current: Notification? = null
@@ -52,6 +53,27 @@ object DownloadNotifications {
             current = summary
         }
         shown = keys
+        // A failed download is said once (the app shows it until dismissed).
+        val failed = DownloadNotices.failed(snapshot)
+        failed.filter { it.job !in failedShown }.forEach { manager.notify(fileId("failed:${it.job}"), failedNotice(context, it)) }
+        failedShown = failed.map { it.job }.toSet()
+    }
+
+    private fun failedNotice(context: Context, f: DownloadNotices.Failed): Notification {
+        val reason = when (f.reason) {
+            "no_source" -> R.string.download_reason_no_source
+            "no_space" -> R.string.download_reason_no_space
+            "no_metadata" -> R.string.download_reason_no_metadata
+            else -> R.string.download_reason_failed
+        }
+        return Notification.Builder(context, DONE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.accent))
+            .setContentTitle(context.getString(R.string.download_failed, f.title))
+            .setContentText(context.getString(reason))
+            .setContentIntent(open(context))
+            .setAutoCancel(true)
+            .build()
     }
 
     /** Before the first poll answers (a job started in a fresh process). */
@@ -61,6 +83,19 @@ object DownloadNotifications {
     }
 
     private fun file(context: Context, f: DownloadNotices.File, waiting: Boolean, single: Boolean): Notification {
+        if (f.phase == "choosing") {
+            val builder = base(context)
+                .setContentTitle(f.title)
+                .setContentText(context.getString(R.string.download_choosing))
+                .setProgress(0, 0, true)
+            if (f.job != null) {
+                val stop = Intent(context, DownloadActions::class.java).setAction(DownloadActions.STOP).putExtra(DownloadActions.JOB, f.job)
+                builder.addAction(Notification.Action.Builder(null, context.getString(R.string.download_stop),
+                    PendingIntent.getBroadcast(context, ("stop" + f.job).hashCode(), stop, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
+            }
+            if (!single) builder.setGroup(GROUP).setSortKey(f.key)
+            return builder.build()
+        }
         val builder = base(context)
             .setContentTitle(f.title)
             .setContentText(detail(context, f, waiting))

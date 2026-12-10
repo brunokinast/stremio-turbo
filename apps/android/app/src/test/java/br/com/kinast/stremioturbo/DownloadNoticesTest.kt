@@ -44,4 +44,22 @@ class DownloadNoticesTest {
         assertEquals(emptyList<DownloadNotices.File>(), DownloadNotices.files(JSONObject("""{"rev":1,"state":{"keepAlive":null}}""")))
         assertEquals(emptySet<String>(), DownloadNotices.complete(JSONObject("{}")))
     }
+
+    // An episode choosing its source shows before its file exists; a failed download is said
+    // (not a cancelled one).
+    @Test
+    fun choosingAndFailedEpisodes() {
+        val state = JSONObject("""{"rev":2,"state":{"downloads":{},"episodes":{
+            "tt1|tt1:6:4":{"metaId":"tt1","videoId":"tt1:6:4","name":"Peaky Blinders","season":6,"episode":4,"state":"choosing","job":"d1"},
+            "tt1|tt1:6:5":{"metaId":"tt1","videoId":"tt1:6:5","name":"Peaky Blinders","season":6,"episode":5,"state":"failed","job":"d2","reason":"no_space"},
+            "tt1|tt1:6:6":{"metaId":"tt1","videoId":"tt1:6:6","name":"Peaky Blinders","season":6,"episode":6,"state":"failed","job":"d3","reason":"cancelled"},
+            "tt1|tt1:6:1":{"metaId":"tt1","videoId":"tt1:6:1","name":"Peaky Blinders","season":6,"episode":1,"state":"done"}
+        }}}""")
+        val files = DownloadNotices.files(state)
+        assertEquals(listOf("choose:tt1|tt1:6:4"), files.map { it.key })
+        assertEquals("Peaky Blinders S06E04", files[0].title)
+        assertEquals("choosing", files[0].phase)
+        assertEquals("d1", files[0].job)
+        assertEquals(listOf(DownloadNotices.Failed("d2", "Peaky Blinders S06E05", "no_space")), DownloadNotices.failed(state))
+    }
 }
