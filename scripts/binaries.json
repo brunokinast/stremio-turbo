@@ -62,7 +62,7 @@
   },
   "androidMpv": {
     "_comment": "The Android app's libmpv: MakD/libmpv-android's build with mpv from deps/mpv (scripts/libmpv-android.sh), published by the libmpv-android workflow. Rebuild with that workflow and update both fields when deps/mpv or the script changes.",
-    "url": "https://github.com/brunokinast/stremio-turbo/releases/download/libmpv-android-0.42.0-r1/libmpv-android.aar",
-    "sha256": "B6AD64D4F5A6ED9BE3DD30DAE01675A568FA3815DFB165C06C31BB472FEB989B"
+    "url": "https://github.com/brunokinast/stremio-turbo/releases/download/libmpv-android-0.42.0-r3/libmpv-android.aar",
+    "sha256": "9EDB6B1560B9BE3B13072A6DD6B9F4BD1F02C20333BE410BDEA2C075A9409404"
   }
 }
