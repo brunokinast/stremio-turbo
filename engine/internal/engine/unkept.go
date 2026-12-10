@@ -5,12 +5,14 @@
 package engine
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	g "github.com/anacrolix/generics"
 	"github.com/anacrolix/torrent/metainfo"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
@@ -42,6 +44,7 @@ type progressEntry struct {
 type unkeptFile struct {
 	path, display string
 	length        int64
+	offset        int64 // in the torrent
 	begin, end    int   // pieces wholly inside it
 	done          int64 // live progress (loaded torrent), -1 when unloaded
 	streaming     bool
@@ -57,7 +60,7 @@ func (m *manager) torrentFiles(ih string) (files []unkeptFile, pieceLen int64) {
 		info := e.t.Info()
 		for i, f := range e.t.Files() {
 			_, begin, end := e.fileLayout(i)
-			files = append(files, unkeptFile{path: filepath.ToSlash(f.Path()), display: f.DisplayPath(), length: f.Length(),
+			files = append(files, unkeptFile{path: filepath.ToSlash(f.Path()), display: f.DisplayPath(), length: f.Length(), offset: f.Offset(),
 				begin: begin, end: end, done: f.BytesCompleted(), streaming: e.isReading(i)})
 		}
 		return files, info.PieceLength
@@ -67,9 +70,33 @@ func (m *manager) torrentFiles(ih string) (files []unkeptFile, pieceLen int64) {
 		return nil, 0
 	}
 	for _, f := range l.files {
-		files = append(files, unkeptFile{path: f.path, display: f.display, length: f.length, begin: f.begin, end: f.end, done: -1})
+		files = append(files, unkeptFile{path: f.path, display: f.display, length: f.length, offset: f.offset, begin: f.begin, end: f.end, done: -1})
 	}
 	return files, l.pieceLen
+}
+
+// ownData reports whether a piece wholly inside the file is complete. A file
+// whose bytes all lie in pieces it shares with a neighbour (a season pack's
+// next episode, written when its neighbour was fetched or tested) has no data
+// of its own: it isn't listed, and it goes with its folder (finding 55: these
+// showed as 0% episodes nobody asked for).
+func (m *manager) ownData(ih, rel string, size int64, tf unkeptFile) bool {
+	if !strings.HasSuffix(rel, ".part") && size == tf.length {
+		return true // complete (as unkeptProgress takes it)
+	}
+	if tf.begin >= tf.end {
+		return false
+	}
+	if m.completion == nil {
+		return true // can't tell: shown, as before
+	}
+	h := metainfo.NewHashFromHex(ih)
+	for i := tf.begin; i < tf.end; i++ {
+		if c, err := m.completion.Get(metainfo.PieceKey{InfoHash: h, Index: i}); err == nil && c.Ok && c.Complete {
+			return true
+		}
+	}
+	return false
 }
 
 // unkeptViews lists the unkept files in the folders of torrents that have a
@@ -161,6 +188,10 @@ func (m *manager) unkeptViews() []types.Download {
 			v := types.Download{
 				InfoHash: ih, FileIdx: leftoverIdx, Kind: types.DownloadUnkept, Name: c.base,
 				BytesOnDisk: c.onDisk, State: types.DownloadIdle, AddedAt: c.info.ModTime(), Path: c.rel,
+			}
+			// Spill is written only next to a recorded file of the torrent.
+			if i, ok := indexOf[c.base]; ok && f.hasRecord && !m.ownData(ih, c.rel, c.info.Size(), files[i]) {
+				continue
 			}
 			if i, ok := indexOf[c.base]; ok {
 				tf := files[i]
@@ -267,7 +298,7 @@ func (m *manager) RemoveUnkept(infoHash, path string) error {
 		m.unloadLocked(ih, e)
 	}
 	m.mu.Unlock()
-	if err := os.Remove(full); err != nil {
+	if err := m.removeUnkeptData(ih, base, full); err != nil {
 		return err
 	}
 	logging.For("engine").Info("removed unkept file on request", "info_hash", ih, "path", filepath.ToSlash(rel))
@@ -276,6 +307,64 @@ func (m *manager) RemoveUnkept(infoHash, path string) error {
 	}
 	if loaded && m.hasRecords(ih) {
 		m.kick(jobDownloads) // reload the torrent for its records
+	}
+	return nil
+}
+
+// removeUnkeptData deletes an unkept file's data. Next to another download
+// of the torrent, the bytes it shares with its neighbours (the pieces at its
+// ends) stay, in a sparse .part file of its size: deleting them would make a
+// finished neighbour incomplete again, to be fetched from a swarm that may be
+// gone. Only the pieces wholly inside it are deleted (and marked incomplete).
+func (m *manager) removeUnkeptData(ih, base, full string) error {
+	files, pieceLen := m.torrentFiles(ih)
+	var tf *unkeptFile
+	for i := range files {
+		if files[i].path == base {
+			tf = &files[i]
+		}
+	}
+	if tf == nil || pieceLen <= 0 || !m.hasRecords(ih) || tf.begin >= tf.end {
+		return os.Remove(full)
+	}
+	head := min(max(int64(tf.begin)*pieceLen-tf.offset, 0), tf.length)
+	tail := min(max(int64(tf.end)*pieceLen-tf.offset, head), tf.length)
+	if head == 0 && tail == tf.length {
+		return os.Remove(full)
+	}
+	src, err := os.Open(full)
+	if err != nil {
+		return err
+	}
+	headBytes := make([]byte, head)
+	n, _ := src.ReadAt(headBytes, 0)
+	headBytes = headBytes[:n]
+	tailBytes := make([]byte, tf.length-tail)
+	n, _ = src.ReadAt(tailBytes, tail)
+	tailBytes = tailBytes[:n]
+	_ = src.Close()
+	if err := os.Remove(full); err != nil {
+		return err
+	}
+	part := filepath.Join(m.cfg.CacheRoot, ih, filepath.FromSlash(base)) + ".part"
+	dst, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	setSparse(dst)
+	_, err1 := dst.WriteAt(headBytes, 0)
+	_, err2 := dst.WriteAt(tailBytes, tail)
+	err3 := dst.Truncate(tf.length)
+	if err := errors.Join(err1, err2, err3, dst.Close()); err != nil {
+		return err
+	}
+	if m.completion != nil {
+		h := metainfo.NewHashFromHex(ih)
+		for i := tf.begin; i < tf.end; i++ {
+			if err := m.completion.Set(metainfo.PieceKey{InfoHash: h, Index: i}, g.Some(false)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -302,18 +391,34 @@ func (m *manager) folderHasOtherData(ih, path string) bool {
 	}
 	dir := filepath.Join(m.cfg.CacheRoot, ih)
 	path = filepath.ToSlash(path)
+	files, _ := m.torrentFiles(ih)
+	indexOf := make(map[string]int, len(files))
+	for i, tf := range files {
+		indexOf[tf.path] = i
+	}
 	found := false
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || found {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, p)
-		if err != nil || (path != "" && strings.TrimSuffix(filepath.ToSlash(rel), ".part") == path) {
+		if err != nil {
 			return nil
 		}
-		if info, err := d.Info(); err == nil && allocatedSize(p, info) >= unkeptMinBytes {
-			found = true
+		base := strings.TrimSuffix(filepath.ToSlash(rel), ".part")
+		if path != "" && base == path {
+			return nil
 		}
+		info, err := d.Info()
+		if err != nil || allocatedSize(p, info) < unkeptMinBytes {
+			return nil
+		}
+		// A neighbour's spill (no piece of its own) isn't data worth keeping
+		// the folder for.
+		if i, ok := indexOf[base]; ok && !m.ownData(ih, filepath.ToSlash(rel), info.Size(), files[i]) {
+			return nil
+		}
+		found = true
 		return nil
 	})
 	return found

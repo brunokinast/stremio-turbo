@@ -5,6 +5,7 @@
 package engine
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	g "github.com/anacrolix/generics"
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
@@ -330,6 +332,13 @@ func TestUnkeptFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	size := e.t.Files()[e2].Length()
+	// A piece wholly inside it is complete: data of its own (a neighbour's
+	// spill alone isn't listed: TestUnkeptSpill).
+	_, begin, _ := e.fileLayout(e2)
+	ih := metainfo.NewHashFromHex(e.infoHash)
+	if err := m.completion.Set(metainfo.PieceKey{InfoHash: ih, Index: begin}, g.Some(true)); err != nil {
+		t.Fatal(err)
+	}
 
 	var unkept []types.Download
 	for _, d := range m.Downloads() {
@@ -350,11 +359,9 @@ func TestUnkeptFiles(t *testing.T) {
 	}
 
 	// Unloaded: size from the saved list, progress from the piece database.
-	_, begin, _ := e.fileLayout(e2)
 	m.mu.Lock()
 	m.unloadLocked(e.infoHash, e)
 	m.mu.Unlock()
-	ih := metainfo.NewHashFromHex(e.infoHash)
 	for i := begin; i < begin+3; i++ {
 		if err := m.completion.Set(metainfo.PieceKey{InfoHash: ih, Index: i}, g.Some(true)); err != nil {
 			t.Fatal(err)
@@ -409,15 +416,19 @@ func TestUnkeptDelete(t *testing.T) {
 	m.saveMetainfo(e.infoHash, e.t)
 	pack := filepath.Join(m.cfg.CacheRoot, e.infoHash, "pack")
 	_ = os.MkdirAll(pack, 0o700)
-	for _, name := range []string{"Show.S01E01.mkv.part", "Show.S01E02.mkv.part", "Extra.mkv"} {
+	for _, name := range []string{"Show.S01E01.mkv.part", "Extra.mkv"} {
 		if err := os.WriteFile(filepath.Join(pack, name), make([]byte, 2<<20), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// E02 is complete (its final name, full size): data of its own.
+	if err := os.WriteFile(filepath.Join(pack, "Show.S01E02.mkv"), make([]byte, e.t.Files()[fileIndex(t, e, "Show.S01E02.mkv")].Length()), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := m.RemoveUnkept(e.infoHash, "pack/Extra.mkv"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); !ok {
+	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv"); !ok {
 		t.Fatal("the other unkept file went too")
 	}
 
@@ -427,14 +438,14 @@ func TestUnkeptDelete(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(pack, "Show.S01E01.mkv.part")); !os.IsNotExist(err) {
 		t.Fatalf("deleted record's file kept: %v", err)
 	}
-	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); !ok {
+	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv"); !ok {
 		t.Fatal("unkept file deleted with the last record")
 	}
 	if _, ok := m.dl.entries[downloadKey{e.infoHash, leftoverIdx}]; !ok {
 		t.Fatal("no marker for the folder's unkept data")
 	}
 
-	if err := m.RemoveUnkept(e.infoHash, "pack/Show.S01E02.mkv.part"); err != nil {
+	if err := m.RemoveUnkept(e.infoHash, "pack/Show.S01E02.mkv"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(m.cfg.CacheRoot, e.infoHash)); !os.IsNotExist(err) {
@@ -580,4 +591,109 @@ func TestNotePlayedTooBig(t *testing.T) {
 	if n := len(m.Disk().TooBig); n != 0 {
 		t.Fatalf("tooBig has %d after keeping", n)
 	}
+}
+
+// TestUnkeptSpill: a file whose only bytes are a kept neighbour's boundary
+// piece (a season pack's next episode) isn't an unkept row, and doesn't keep
+// the folder when the neighbour is deleted (finding 55).
+func TestUnkeptSpill(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	e1 := fileIndex(t, e, "Show.S01E01.mkv")
+	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := recordOf(t, m, e.infoHash, e1); !ok {
+		t.Fatal("no record")
+	}
+	m.saveMetainfo(e.infoHash, e.t)
+	pack := filepath.Join(m.cfg.CacheRoot, e.infoHash, "pack")
+	_ = os.MkdirAll(pack, 0o700)
+	if err := os.WriteFile(filepath.Join(pack, "Show.S01E02.mkv.part"), make([]byte, 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); ok {
+		t.Fatal("a neighbour's spill is listed")
+	}
+	if err := m.RemoveDownload(e.infoHash, e1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(m.cfg.CacheRoot, e.infoHash)); !os.IsNotExist(err) {
+		t.Fatalf("folder kept for a spill: %v", err)
+	}
+}
+
+// TestUnkeptDeleteKeepsSharedEnds: deleting an unkept file next to another
+// download keeps the bytes of the pieces it shares with its neighbours (a
+// finished neighbour stays finished); the rest goes, and it's no longer listed.
+func TestUnkeptDeleteKeepsSharedEnds(t *testing.T) {
+	const pieceLen = 256 << 10
+	m, e := newTestEngine(t, 0, newUnalignedPackTorrent(t, pieceLen))
+	e1 := fileIndex(t, e, "Show.S01E01.mkv")
+	e2 := fileIndex(t, e, "Show.S01E02.mkv")
+	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := recordOf(t, m, e.infoHash, e1); !ok {
+		t.Fatal("no record")
+	}
+	m.saveMetainfo(e.infoHash, e.t)
+	f := e.t.Files()[e2]
+	_, begin, end := e.fileLayout(e2)
+	head := int64(begin)*pieceLen - f.Offset()
+	if head <= 0 {
+		t.Fatal("E02 should start inside a piece")
+	}
+	pack := filepath.Join(m.cfg.CacheRoot, e.infoHash, "pack")
+	_ = os.MkdirAll(pack, 0o700)
+	data := make([]byte, f.Length())
+	for i := range data {
+		data[i] = byte(i%251 + 1)
+	}
+	final := filepath.Join(pack, "Show.S01E02.mkv")
+	if err := os.WriteFile(final, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RemoveUnkept(e.infoHash, "pack/Show.S01E02.mkv"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(final + ".part")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int64(len(got)) != f.Length() || !bytes.Equal(got[:head], data[:head]) {
+		t.Fatalf("shared head lost: %d bytes", len(got))
+	}
+	if tail := int64(end)*pieceLen - f.Offset(); tail < f.Length() && !bytes.Equal(got[tail:], data[tail:]) {
+		t.Fatal("shared tail lost")
+	}
+	if got[head] != 0 {
+		t.Fatal("its own data stayed")
+	}
+	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); ok {
+		t.Fatal("still listed")
+	}
+}
+
+// newUnalignedPackTorrent is a season pack whose episodes share their
+// boundary pieces (E01 ends inside a piece, where E02 starts).
+func newUnalignedPackTorrent(t *testing.T, pieceLen int64) *metainfo.MetaInfo {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "pack")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, size := range map[string]int64{"Show.S01E01.mkv": pieceLen*8 + pieceLen/3, "Show.S01E02.mkv": pieceLen*12 + pieceLen/2} {
+		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info := metainfo.Info{PieceLength: pieceLen}
+	if err := info.BuildFromFilePath(dir); err != nil {
+		t.Fatal(err)
+	}
+	infoBytes, err := bencode.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &metainfo.MetaInfo{InfoBytes: infoBytes}
 }

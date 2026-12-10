@@ -49,7 +49,20 @@ type Picking = {
 const KEEPALIVE = 60000;
 const NO_TIERS: RankedTier[] = [];
 
-const newSessionId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+// A page's session is its episode's: a page that comes back (within the
+// engine's idle time) finds its race and tests where it left them.
+const pageSessionId = (metaId: string | null, videoId: string | null) => {
+    const id = `p-${metaId ?? ''}-${videoId ?? ''}`.replace(/[^A-Za-z0-9_-]/g, '_');
+    if (id.length <= 64) {
+        return id;
+    }
+    // FNV-1a over the whole id keeps long ids apart.
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < id.length; i++) {
+        hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193) >>> 0;
+    }
+    return `${id.slice(0, 55)}_${hash.toString(36)}`;
+};
 
 // The part of core's streams the engine reads.
 const groupsFor = (groups: StreamGroup[]): PlayRequest['groups'] => groups.map(({ addon, streams }) => ({
@@ -77,9 +90,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
     const { autoplay } = useSmartPlayState();
     const { t } = useTranslation();
     const toast = useToast();
-    // One session per page and episode.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const id = useMemo(() => newSessionId(), [metaId, videoId]);
+    const id = useMemo(() => pageSessionId(metaId, videoId), [metaId, videoId]);
     const session: PlaySession | null = usePlaySession(id);
     // The engine's ranking, each source carrying core's own stream (the
     // stream cards need all of it; the engine reads a part).
@@ -142,11 +153,19 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         void endPlay(id);
     }, [id]);
 
-    // The session's events, said out loud once each.
-    const said = useRef(0);
+    // The session's events, said out loud once each (a page that comes back
+    // doesn't say again what was said before it left).
+    const said = useRef<number | null>(null);
     const events = session?.events;
     useEffect(() => {
-        (events ?? []).filter((e) => e.seq > said.current).forEach((e: PlayEvent) => {
+        if (events === undefined) {
+            return;
+        }
+        if (said.current === null) {
+            said.current = Math.max(0, ...events.map((e) => e.seq));
+            return;
+        }
+        events.filter((e) => e.seq > (said.current ?? 0)).forEach((e: PlayEvent) => {
             said.current = e.seq;
             if (e.kind === 'step-down') {
                 toast.show({ type: 'info', title: e.best === undefined ? t('SMART_PLAY_STEP_DOWN_NONE', { from: e.from, to: e.to }) : t('SMART_PLAY_STEP_DOWN', { from: e.from, best: times(e.best), to: e.to }), timeout: 6000 });
@@ -181,8 +200,14 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
 
     // The handoff: the chosen source opens in the player.
     const result = session?.state === 'handoff' ? session.result ?? null : null;
-    const opened = useRef<unknown>(null);
+    // A handoff already there when the page came back isn't this page's (the
+    // engine resets it as the page's input arrives).
+    const opened = useRef<unknown>(undefined);
     useEffect(() => {
+        if (opened.current === undefined && session !== null) {
+            opened.current = result;
+            return;
+        }
         if (result === null || opened.current === result || metaId === null) {
             return;
         }
@@ -200,7 +225,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         const original = tiers.flatMap((tier) => tier.sources).find((source) => source.infoHash === result.source.infoHash && source.fileIdx === result.source.fileIdx);
         core.transport.analytics({ event: 'StreamClicked', args: { stream: original?.stream ?? result.source.stream } });
         navigate(toPath(player));
-    }, [result, metaId, tiers, core.transport, navigate, shell]);
+    }, [result, session, metaId, tiers, core.transport, navigate, shell]);
 
     const play = useCallback((tierKey: string, rememberQuality = true) => {
         playCommand(id, { action: 'play', tier: tierKey, remember: rememberQuality }).catch(() => undefined);

@@ -85,8 +85,9 @@ type savedFile struct {
 	path        string // relative to the torrent's cache folder, slash-separated
 	display     string // what anacrolix shows (without the torrent's folder name)
 	length      int64
-	begin, end  int // pieces wholly inside the file ([begin, end))
-	first, last int // pieces the file touches ([first, last])
+	offset      int64 // in the torrent
+	begin, end  int   // pieces wholly inside the file ([begin, end))
+	first, last int   // pieces the file touches ([first, last])
 }
 
 // savedLayout is a torrent's file list and piece size from saved metadata.
@@ -137,6 +138,7 @@ func (m *manager) savedFileList(ih string) *savedLayout {
 			path:    strings.Join(append([]string{info.BestName()}, fi.BestPath()...), "/"),
 			display: fi.DisplayPath(&info),
 			length:  fi.Length,
+			offset:  fi.TorrentOffset,
 		}
 		off, stop := fi.TorrentOffset, fi.TorrentOffset+fi.Length
 		f.begin = int((off + l.pieceLen - 1) / l.pieceLen)

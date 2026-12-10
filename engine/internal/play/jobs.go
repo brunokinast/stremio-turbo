@@ -13,6 +13,82 @@ import (
 
 func plog() *slog.Logger { return logging.For("play") }
 
+// Choosing reports whether a download job is choosing its sources (the
+// device stays up for it, as for a download).
+func (s *Service) Choosing() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, j := range s.jobs {
+		if j.view.State == types.JobRacing {
+			return true
+		}
+	}
+	return false
+}
+
+// episodeBusyLocked refuses a download of an episode that a job is choosing
+// for, or that's already downloading or on disk from the asked quality (or
+// file). Another quality is fine: a 1080p copy doesn't stop a 4K one.
+func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier, req types.JobRequest, records []types.Download) error {
+	for _, j := range s.jobs {
+		if j.view.State != types.JobRacing || j.view.MetaID != metaID {
+			continue
+		}
+		for _, e := range j.view.Episodes {
+			if e.VideoID == videoID {
+				return ErrAlreadyChoosing
+			}
+		}
+	}
+	asked := func(ih string, idx int) bool {
+		if req.File != nil {
+			return req.File.InfoHash == ih && req.File.FileIdx == idx
+		}
+		for _, t := range tiers {
+			if t.Key != req.Tier {
+				continue
+			}
+			for _, src := range t.Sources {
+				if src.InfoHash == ih && src.FileIdx != nil && *src.FileIdx == idx {
+					return true
+				}
+			}
+			if t.Disk != nil && t.Disk.InfoHash == ih && t.Disk.FileIdx != nil && *t.Disk.FileIdx == idx {
+				return true
+			}
+		}
+		return false
+	}
+	for _, d := range records {
+		if d.Kind != types.DownloadKept || d.Meta == nil || d.Meta.MetaID != metaID || d.Meta.VideoID != videoID || !asked(d.InfoHash, d.FileIdx) {
+			continue
+		}
+		switch d.Phase {
+		case types.DownloadPhaseComplete:
+			return ErrOnDisk
+		case types.DownloadPhaseStalled:
+			// A stalled copy can be replaced.
+		default:
+			return ErrAlreadyDownloading
+		}
+	}
+	return nil
+}
+
+// keepReason is why keeping a winner failed.
+func keepReason(err error) types.JobReason {
+	switch {
+	case errors.Is(err, types.ErrDiskFull):
+		return types.JobReasonNoSpace
+	case errors.Is(err, types.ErrDownloadNoMetadata):
+		return types.JobReasonNoMetadata
+	}
+	return types.JobReasonKeepFailed
+}
+
 // logRate is a rate for a log line (nil when unmeasured).
 func logRate(r *float64) any {
 	if r = finite(r); r == nil {
@@ -35,6 +111,17 @@ func logRate(r *float64) any {
 const JobKeep = 10 * time.Minute
 
 var ErrNoEpisode = errors.New("the session has no episode")
+
+// One download per episode and quality (finding 55: nothing refused a second
+// download of an episode already downloading).
+var (
+	// A job is already choosing a source for the episode.
+	ErrAlreadyChoosing = errors.New("this episode is already choosing a source")
+	// The episode is already downloading from this quality (or this file).
+	ErrAlreadyDownloading = errors.New("this episode is already downloading in this quality")
+	// The episode is already on disk in this quality (or this file).
+	ErrOnDisk = errors.New("this episode is already on disk in this quality")
+)
 
 type seasonSession struct {
 	id      string
@@ -242,6 +329,11 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 			s.mu.Unlock()
 			return ErrNoTier
 		}
+		if err := s.episodeBusyLocked(m.MetaID, ss.req.VideoID, tiers, req, records); err != nil {
+			s.mu.Unlock()
+			plog().Info("download refused", "job", id, "video", ss.req.VideoID, "tier", req.Tier, "err", err)
+			return err
+		}
 		planned, tier, quality, season = []*Planned{p}, req.Tier, p.Label, m.Season
 	case types.JobKindSeason:
 		sn, ok := s.seasons[req.Season]
@@ -328,7 +420,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 			plog().Info("download retry found no other source", "job", j.view.ID, "video", planned[0].Video.ID)
 			s.endJob(j, func(v *types.DownloadJob) {
 				v.Error = "no other source"
-				v.Episodes[0].State = types.JobFailed
+				v.Episodes[0].State, v.Episodes[0].Reason = types.JobFailed, types.JobReasonNoSource
 			})
 			return
 		}
@@ -363,10 +455,12 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	}
 	kept := map[string]bool{}
 	results := make([]*RankedSource, len(planned))
+	reasons := make([]types.JobReason, len(planned))
 	for i, p := range planned {
 		w := ChooseWinner(p.Sources, rates)
 		if w == nil || w.FileIdx == nil {
 			plog().Info("download found no source", "job", j.view.ID, "video", p.Video.ID)
+			reasons[i] = types.JobReasonNoSource
 			continue
 		}
 		measured := rates[w.InfoHash] != nil && *rates[w.InfoHash] > 0
@@ -374,6 +468,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 			Season: p.Video.Season, Episode: p.Video.Episode, Title: p.Video.Title}
 		if err := s.host.Keep(w, meta, "manual", OrderOf(p.Video.Season, p.Video.Episode)); err != nil {
 			plog().Info("download couldn't keep its winner", "job", j.view.ID, "video", p.Video.ID, "info_hash", w.InfoHash, "file_idx", *w.FileIdx, "measured", measured, "err", err)
+			reasons[i] = keepReason(err)
 			continue
 		}
 		plog().Info("download kept", "job", j.view.ID, "video", p.Video.ID, "info_hash", w.InfoHash, "file_idx", *w.FileIdx, "measured", measured, "rate", logRate(rates[w.InfoHash]))
@@ -383,14 +478,17 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	// Tests that didn't win go now, not when their lease lapses.
 	for _, src := range tested {
 		if !kept[fileRef{src.InfoHash, *src.FileIdx}.key()] {
-			s.host.Drop(src)
+			s.owned(j.view.ID).Drop(src)
 		}
 	}
 	queued := false
 	s.endJob(j, func(v *types.DownloadJob) {
 		for i, w := range results {
 			if w == nil {
-				v.Episodes[i].State = types.JobFailed
+				v.Episodes[i].State, v.Episodes[i].Reason = types.JobFailed, reasons[i]
+				if v.Error == "" {
+					v.Error = string(reasons[i])
+				}
 				continue
 			}
 			queued = true
@@ -440,7 +538,7 @@ func (s *Service) planRetry(ctx context.Context, show types.JobShow, video types
 func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owned, measured, allTested []*RankedSource, rates map[string]*float64) {
 	meter := NewRateMeter()
 	for _, src := range owned {
-		s.host.Test(src, 0)
+		s.owned(j.view.ID).Test(src, 0)
 	}
 	started := s.clock.Now()
 	renewed := started
@@ -474,7 +572,7 @@ func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owne
 		if now.Sub(renewed) >= renewEvery {
 			renewed = now
 			for _, src := range allTested {
-				s.host.Test(src, 0)
+				s.owned(j.view.ID).Test(src, 0)
 			}
 		}
 		if s.clock.Sleep(ctx, RacePoll) != nil {
@@ -484,6 +582,8 @@ func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owne
 }
 
 func (s *Service) endJob(j *job, change func(*types.DownloadJob)) {
+	// Its winners are kept and its other tests dropped by now.
+	s.tests.forget(j.view.ID)
 	s.mu.Lock()
 	change(&j.view)
 	j.view.State = types.JobDone

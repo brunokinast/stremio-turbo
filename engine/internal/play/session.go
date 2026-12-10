@@ -73,6 +73,8 @@ type Service struct {
 	addons   *Addons
 	changed  func()
 
+	tests testOwners
+
 	mu       sync.Mutex
 	sessions map[string]*session
 	seasons  map[string]*seasonSession
@@ -108,6 +110,7 @@ type session struct {
 	bgSig     string
 	bgTimer   *time.Timer
 	pageEnded bool // the page is gone; the session waits for its player
+	left      bool // the page is gone; the session idles out unless it comes back
 
 	player *player            // a player session's state
 	swap   *types.SwapCommand // the latest swap for its player
@@ -175,6 +178,7 @@ func (s *Service) loop() {
 func (s *Service) tick() {
 	s.mu.Lock()
 	var renew []*RankedSource
+	var renewOwner []string
 	var startFraction []float64
 	gone := false
 	now := s.clock.Now()
@@ -186,13 +190,14 @@ func (s *Service) tick() {
 		}
 		if w := ss.keptTest(); w != nil {
 			renew = append(renew, w)
+			renewOwner = append(renewOwner, ss.id)
 			startFraction = append(startFraction, ss.req.StartFraction)
 		}
 	}
 	gone = s.tickJobsLocked(now) || gone
 	s.mu.Unlock()
 	for i, w := range renew {
-		s.host.Test(w, startFraction[i])
+		s.owned(renewOwner[i]).Test(w, startFraction[i])
 	}
 	if gone {
 		s.notify()
@@ -232,6 +237,21 @@ func (s *Service) Update(id string, req types.PlayRequest) {
 		ss.result, ss.winner, ss.owned, ss.played, ss.err = nil, nil, false, false, ""
 		ss.state = types.PlayIdle
 	}
+	if ss.left {
+		// The page came back (a page's id is its episode's): it finds its
+		// race and tests where it left them.
+		ss.left, ss.pageEnded = false, false
+		if ss.state == types.PlayHandoff {
+			// Its player never opened the file: the page doesn't jump to
+			// the player again.
+			if ss.owned && ss.winner != nil {
+				go s.owned(ss.id).Drop(ss.winner)
+			}
+			ss.result, ss.winner, ss.owned, ss.played, ss.err = nil, nil, false, false, ""
+			ss.state = types.PlayIdle
+			ss.bgSig = ""
+		}
+	}
 	ss.req = req
 	ss.touched = s.clock.Now()
 	ss.ranked = RankTiers(GroupByQuality(req.Groups, req.VideoID), liveOf(ss.live))
@@ -239,18 +259,6 @@ func (s *Service) Update(id string, req types.PlayRequest) {
 	s.backgroundLocked(ss)
 	s.mu.Unlock()
 	s.notify()
-}
-
-// Touch keeps a session alive.
-func (s *Service) Touch(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ss, ok := s.sessions[id]
-	if !ok {
-		return ErrNoSession
-	}
-	ss.touched = s.clock.Now()
-	return nil
 }
 
 func liveOf(m map[string]types.ScrapeResult) Live {
@@ -439,7 +447,7 @@ func (s *Service) startRunLocked(ss *session, key string, waiting, remember bool
 		},
 	}
 	go func() {
-		res, err := Race(ctx, s.host, opts)
+		res, err := Race(ctx, s.owned(ss.id), opts)
 		s.mu.Lock()
 		r.done = true
 		if err == nil {
@@ -467,7 +475,7 @@ func (s *Service) abortRun(ss *session, leader *RankedSource) {
 	r.leader = leader
 	r.cancel()
 	if res := r.result; res != nil && res.Owned && res.Source != leader && res.Source != ss.winner {
-		go s.host.Drop(res.Source)
+		go s.owned(ss.id).Drop(res.Source)
 	}
 }
 
@@ -598,14 +606,26 @@ func (s *Service) playLocked(ss *session, key string, remember bool) error {
 	return nil
 }
 
-// End closes a session: the page is gone. A handed-off session stays until
-// its player opens the file (or it idles out).
+// End says a session's page is gone. A page's session stays until it idles
+// out (SessionIdle), so a page that comes back finds its race and tests (a
+// page's id is its episode's): a race the user waited on stops waiting, so
+// nothing plays by itself. A handed-off session stays until its player
+// opens the file. Other sessions close.
 func (s *Service) End(id string) {
 	s.mu.Lock()
 	ss, ok := s.sessions[id]
-	if ok && ss.kind == "page" && ss.state == types.PlayHandoff {
-		ss.pageEnded = true
+	if ok && ss.kind == "page" {
+		if ss.state == types.PlayHandoff {
+			ss.pageEnded = true
+		} else {
+			ss.left = true
+			if r := ss.run; r != nil && r.waiting {
+				r.waiting = false
+				ss.state = types.PlayIdle
+			}
+		}
 		s.mu.Unlock()
+		s.notify()
 		return
 	}
 	if ok {
@@ -625,6 +645,9 @@ func (s *Service) closeLocked(id string) {
 	ss.cancel()
 	if ss.player != nil && ss.player.cancelRace != nil {
 		ss.player.cancelRace()
+	}
+	for _, owner := range []string{id, "next:" + id, "swap:" + id} {
+		s.tests.forget(owner)
 	}
 }
 

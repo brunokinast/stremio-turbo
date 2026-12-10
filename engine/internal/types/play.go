@@ -440,7 +440,23 @@ type JobEpisode struct {
 	State   JobState   `json:"state"`  // racing, queued or failed
 	Rate    *float64   `json:"rate"`   // its sources' best measured rate (bytes/s)
 	Winner  *JobSource `json:"winner"` // the kept source
+	// Why it failed (JobReason*), when it did.
+	Reason JobReason `json:"reason,omitempty"`
 }
+
+// JobReason is why a job's episode failed.
+type JobReason string
+
+const (
+	// No source offered the quality or below.
+	JobReasonNoSource JobReason = "no_source"
+	// The winner doesn't fit on the disk (keeping a spare).
+	JobReasonNoSpace JobReason = "no_space"
+	// The winner's torrent gave no metadata in time.
+	JobReasonNoMetadata JobReason = "no_metadata"
+	// Keeping the winner failed otherwise.
+	JobReasonKeepFailed JobReason = "keep_failed"
+)
 
 // DownloadJob is a job as published (kept a while after it ends, for its
 // toast).

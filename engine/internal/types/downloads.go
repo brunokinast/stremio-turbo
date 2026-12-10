@@ -15,6 +15,9 @@ import (
 type Downloader interface {
 	AddDownload(infoHash string, fileIdx int, opts AddOptions, req DownloadRequest) (Download, error)
 	Downloads() []Download
+	// Download is one record (no unkept files: no disk walk), false when
+	// there's none.
+	Download(infoHash string, fileIdx int) (Download, bool)
 	UpdateDownload(infoHash string, fileIdx int, patch DownloadPatch) (Download, error)
 	RemoveDownload(infoHash string, fileIdx int) error
 	// RemoveTorrentData forgets every record of a torrent and deletes its

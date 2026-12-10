@@ -350,7 +350,8 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	}
 	seconds := math.Max(0, (*f.Duration-*f.Time)/1000) + *f.Duration/1000
 	playing := f.InfoHash
-	res, err := Race(ss.ctx, s.host, RaceOptions{Steps: steps, Runtime: &seconds, Memory: s.memory, Clock: s.clock,
+	host := s.owned("next:" + ss.id)
+	res, err := Race(ss.ctx, host, RaceOptions{Steps: steps, Runtime: &seconds, Memory: s.memory, Clock: s.clock,
 		Trusted: func(src *RankedSource) bool { return src.InfoHash == playing }})
 	if err != nil {
 		if ss.ctx.Err() == nil {
@@ -365,7 +366,7 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	// A replacement that isn't healthy either only goes in when it's faster.
 	if replacing != nil && res.Weak && ratioOr0(res.Ratio) <= ratioOr0(oldRatio) {
 		if res.Owned && !(src.InfoHash == replacing.InfoHash && *src.FileIdx == replacing.FileIdx) {
-			s.host.Drop(src)
+			host.Drop(src)
 		}
 		return
 	}
@@ -461,7 +462,8 @@ func (s *Service) swap(ss *session, f types.PlayerFacts, cur fileRef, ratio *flo
 		return
 	}
 	runtime := *f.Duration / 1000
-	res, err := Race(ss.ctx, s.host, RaceOptions{Steps: steps, StartFraction: *f.Time / *f.Duration, Runtime: &runtime, Memory: s.memory, Clock: s.clock})
+	host := s.owned("swap:" + ss.id)
+	res, err := Race(ss.ctx, host, RaceOptions{Steps: steps, StartFraction: *f.Time / *f.Duration, Runtime: &runtime, Memory: s.memory, Clock: s.clock})
 	if err != nil {
 		return
 	}
@@ -472,7 +474,7 @@ func (s *Service) swap(ss *session, f types.PlayerFacts, cur fileRef, ratio *flo
 	if !still || src.FileIdx == nil || (res.Weak && ratioOr0(res.Ratio) <= ratioOr0(ratio)) {
 		s.mu.Unlock()
 		if res.Owned && src.FileIdx != nil {
-			s.host.Drop(src)
+			host.Drop(src)
 		}
 		return
 	}

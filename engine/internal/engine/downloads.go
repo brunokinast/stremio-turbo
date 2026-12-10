@@ -531,6 +531,19 @@ func (e *engine) releaseAll() {
 }
 
 // Downloads lists every download with its progress.
+// Download is one record's view.
+func (m *manager) Download(infoHash string, fileIdx int) (types.Download, bool) {
+	k := downloadKey{strings.ToLower(infoHash), fileIdx}
+	m.dl.mu.Lock()
+	en, ok := m.dl.entries[k]
+	ok = ok && en.kind() != downloadLeftover
+	m.dl.mu.Unlock()
+	if !ok {
+		return types.Download{}, false
+	}
+	return m.downloadView(k), true
+}
+
 func (m *manager) Downloads() []types.Download {
 	m.dl.mu.Lock()
 	keys := make([]downloadKey, 0, len(m.dl.entries))

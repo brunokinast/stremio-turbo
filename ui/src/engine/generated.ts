@@ -256,10 +256,15 @@ type JobEpisode = {
     rate: number | null,
     // the kept source
     winner: JobSource | null,
+    // Why it failed (JobReason*), when it did.
+    reason?: JobReason,
 };
 
 // JobKind is what a download job does.
 type JobKind = 'episode' | 'season' | 'keep' | 'retry';
+
+// JobReason is why a job's episode failed.
+type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed';
 
 // JobRequest starts a download job (POST /jobs/{id}).
 type JobRequest = {
@@ -629,4 +634,4 @@ type TooBigFile = {
     needed: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };

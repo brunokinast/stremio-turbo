@@ -227,11 +227,45 @@ func TestSessionLeaderAndEnd(t *testing.T) {
 	if !p.Result.Weak || !p.Result.Remember { // a weak play of the exact quality keeps it
 		t.Fatalf("result %+v", p.Result)
 	}
-	// Cancel resets; End removes the session.
+	// Cancel resets; End leaves the session for a return; idle, it closes.
 	_ = s.Command("p1", types.PlayCommand{Action: types.PlayActionCancel})
 	s.End("p1")
+	if _, ok := s.Snapshot()["p1"]; !ok {
+		t.Fatal("session closed at once")
+	}
+	s.clock.(*syncClock).mu.Lock()
+	s.clock.(*syncClock).now = s.clock.(*syncClock).now.Add(SessionIdle)
+	s.clock.(*syncClock).mu.Unlock()
+	s.tick()
 	if _, ok := s.Snapshot()["p1"]; ok {
 		t.Fatal("session still there")
 	}
 	_ = host
+}
+
+// A page that leaves and comes back finds its race and tests; a Play it
+// waited on stops waiting, so nothing plays by itself.
+func TestSessionPageComesBack(t *testing.T) {
+	s, host := newTestService(map[string]float64{"a": 0, "b": 0})
+	defer s.Close()
+	req := request(stream("a", "4K", 10*gb), stream("b", "4K", 10*gb))
+	s.Update("p1", req)
+	waitFor(t, s, "p1", "tiers", func(p types.PlaySession) bool { return p.Settled })
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionPlay, Tier: "4k"}); err != nil {
+		t.Fatal(err)
+	}
+	s.End("p1")
+	if p := s.Snapshot()["p1"]; p.State != types.PlayIdle {
+		t.Fatalf("a left page's play still waits: %q", p.State)
+	}
+	s.Update("p1", req)
+	time.Sleep(20 * time.Millisecond)
+	if p := s.Snapshot()["p1"]; p.State == types.PlayHandoff {
+		t.Fatal("the page came back to a handoff")
+	}
+	for _, ih := range host.droppedList() {
+		if ih == "a" || ih == "b" {
+			t.Fatalf("a test was dropped when the page left: %v", host.droppedList())
+		}
+	}
 }

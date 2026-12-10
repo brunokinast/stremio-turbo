@@ -61,10 +61,14 @@ func (s *server) buildState() (types.EngineState, bool) {
 		for _, d := range dl.Downloads() {
 			s.withShowInfo(&d)
 			st.Downloads[types.DownloadStateKey(d)] = d
-			fetching = fetching || d.State == types.DownloadDownloading || d.State == types.DownloadQueued
-			active = active || fetching || d.Streaming
+			moving := d.State == types.DownloadDownloading || d.State == types.DownloadQueued
+			// Tests are a race's, not downloads: a page's race doesn't keep
+			// the device awake.
+			fetching = fetching || (moving && d.Kind == types.DownloadKept)
+			active = active || moving || d.Streaming
 		}
-		if fetching {
+		// A download choosing its source is a download too.
+		if fetching || (s.play != nil && s.play.Choosing()) {
 			st.KeepAlive = append(st.KeepAlive, "downloads")
 		}
 		disk := dl.Disk()

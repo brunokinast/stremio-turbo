@@ -48,6 +48,11 @@ func (f *fakeDownloadsEM) Downloads() []types.Download {
 	return out
 }
 
+func (f *fakeDownloadsEM) Download(ih string, idx int) (types.Download, bool) {
+	d, ok := f.entries[dlKey(ih, idx)]
+	return d, ok
+}
+
 func (f *fakeDownloadsEM) UpdateDownload(ih string, idx int, p types.DownloadPatch) (types.Download, error) {
 	d, ok := f.entries[dlKey(ih, idx)]
 	if !ok {

@@ -45,12 +45,7 @@ type playHost struct {
 }
 
 func (h playHost) record(ih string, idx int) (types.Download, bool) {
-	for _, d := range h.dl.Downloads() {
-		if d.InfoHash == ih && d.FileIdx == idx {
-			return d, true
-		}
-	}
-	return types.Download{}, false
+	return h.dl.Download(ih, idx)
 }
 
 func (h playHost) Test(src *play.RankedSource, startFraction float64) {
@@ -333,8 +328,17 @@ func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if err := s.play.StartJob(id, req); err != nil {
 		status, code := http.StatusConflict, "conflict"
-		if errors.Is(err, play.ErrNoSession) {
+		switch {
+		case errors.Is(err, play.ErrNoSession):
 			status, code = http.StatusNotFound, "no_session"
+		case errors.Is(err, play.ErrAlreadyChoosing):
+			code = "already_choosing"
+		case errors.Is(err, play.ErrAlreadyDownloading):
+			code = "already_downloading"
+		case errors.Is(err, play.ErrOnDisk):
+			code = "on_disk"
+		case errors.Is(err, play.ErrNoTier):
+			code = "no_tier"
 		}
 		logging.For("play").Info("download job refused", "job", id, "kind", req.Kind, "page", req.Page, "tier", req.Tier, "code", code, "err", err)
 		writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})

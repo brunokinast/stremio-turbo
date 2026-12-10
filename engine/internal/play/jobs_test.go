@@ -25,6 +25,8 @@ type jobHost struct {
 	log     []string
 	// Torrents whose bytes can't be read (they never get a rate).
 	unread map[string]bool
+	// Keep's error, when set.
+	keepErr error
 }
 
 func newJobHost(speeds map[string]float64, seeders map[string]int, records ...types.Download) *jobHost {
@@ -122,6 +124,9 @@ func (h *jobHost) Scrape(_ context.Context, reqs []types.ScrapeRequest, on func(
 func (h *jobHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string, order int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.keepErr != nil {
+		return h.keepErr
+	}
 	h.add(s.InfoHash, *s.FileIdx, types.DownloadKept, &meta)
 	h.log[len(h.log)-1] += fmt.Sprintf(" %s %d", origin, order)
 	return nil
@@ -301,7 +306,6 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 // must not delete a test the job still measures (finding 55: S6E6's first
 // download lost its tests when its page closed, measured nothing and failed).
 func TestPageEndKeepsTestsAJobUses(t *testing.T) {
-	t.Skip("fails today (finding 55); test ownership lands in downloads-plans part 1")
 	const mb = 1e6
 	h := newJobHost(map[string]float64{"a": 5 * mb, "b": 5 * mb}, map[string]int{"a": 50, "b": 40})
 	h.unread = map[string]bool{"b": true} // the job keeps measuring its full step
@@ -326,12 +330,97 @@ func TestPageEndKeepsTestsAJobUses(t *testing.T) {
 	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
 		t.Fatal(err)
 	}
+	// The page leaves and its session closes (as when it idles out).
 	s.End("p1")
+	s.mu.Lock()
+	s.closeLocked("p1")
+	s.mu.Unlock()
 	jobOutcome(t, s, "j1")
 	h.mu.Lock()
 	calls := strings.Join(h.log, ", ")
 	h.mu.Unlock()
 	if strings.Contains(calls, "delete a:0, ") && strings.Index(calls, "delete a:0") < strings.Index(calls, " kept manual") {
 		t.Fatalf("the page deleted the job's test before the job kept its winner: %s", calls)
+	}
+}
+
+func TestTestOwners(t *testing.T) {
+	var o testOwners
+	idx := 0
+	a := &RankedSource{InfoHash: "a", FileIdx: &idx}
+	o.add(a, "page")
+	o.add(a, "job")
+	if o.release(a, "page") {
+		t.Fatal("dropped while the job uses it")
+	}
+	if !o.release(a, "job") {
+		t.Fatal("kept with no owner left")
+	}
+	o.add(a, "page")
+	o.forget("page")
+	if len(o.owners) != 0 {
+		t.Fatalf("forget left %v", o.owners)
+	}
+}
+
+// One download per episode and quality; another quality is fine.
+func TestJobGuards(t *testing.T) {
+	const mb = 1e6
+	meta := &types.DownloadMeta{MetaID: "tt1", VideoID: "tt1:1:8", Type: "series", Season: 1, Episode: 8}
+	streams := []string{"a:0:50:10:4k", "b:0:40:3:1080p"}
+	for _, c := range []struct {
+		name  string
+		phase types.DownloadPhase
+		tier  string
+		want  error
+	}{
+		{"downloading", types.DownloadPhaseFetching, "4k", ErrAlreadyDownloading},
+		{"on disk", types.DownloadPhaseComplete, "4k", ErrOnDisk},
+		{"stalled can be replaced", types.DownloadPhaseStalled, "4k", nil},
+		{"another quality", types.DownloadPhaseFetching, "1080p", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newJobHost(map[string]float64{"a": 5 * mb, "b": 5 * mb}, map[string]int{"a": 50, "b": 40},
+				types.Download{InfoHash: "a", FileIdx: 0, Kind: types.DownloadKept, Phase: c.phase, Meta: meta})
+			s := newJobService(h, nil)
+			defer s.Close()
+			page(s, "p1", "tt1:1:8", 8, streams)
+			if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: c.tier}); err != c.want {
+				t.Fatalf("got %v, want %v", err, c.want)
+			}
+		})
+	}
+	t.Run("already choosing", func(t *testing.T) {
+		h := newJobHost(map[string]float64{"a": 5 * mb}, map[string]int{"a": 50})
+		h.unread = map[string]bool{"a": true}
+		s := newJobService(h, nil)
+		defer s.Close()
+		page(s, "p1", "tt1:1:8", 8, streams)
+		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.StartJob("j2", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "1080p"}); err != ErrAlreadyChoosing {
+			t.Fatalf("second job: %v", err)
+		}
+		if !s.Choosing() {
+			t.Fatal("a choosing job doesn't keep the device up")
+		}
+	})
+}
+
+// A failed episode says why.
+func TestJobFailureReason(t *testing.T) {
+	h := newJobHost(map[string]float64{"a": 5e6}, map[string]int{"a": 50})
+	h.keepErr = fmt.Errorf("adding: %w", types.ErrDiskFull)
+	s := newJobService(h, nil)
+	defer s.Close()
+	page(s, "p1", "tt1:1:9", 9, []string{"a:0:50:10:4k"})
+	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+		t.Fatal(err)
+	}
+	jobOutcome(t, s, "j1")
+	v := s.JobsSnapshot()["j1"]
+	if v.Episodes[0].State != types.JobFailed || v.Episodes[0].Reason != types.JobReasonNoSpace || v.Error != "no_space" {
+		t.Fatalf("job %+v", v)
 	}
 }
