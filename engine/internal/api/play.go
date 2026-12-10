@@ -193,10 +193,7 @@ func (s *server) handlePlay(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 		if err := s.play.Command(id, cmd); err != nil {
-			status, code := http.StatusConflict, "conflict"
-			if errors.Is(err, play.ErrNoSession) {
-				status, code = http.StatusNotFound, "no_session"
-			}
+			status, code := playErrorCode(err)
 			logging.For("play").Info("play command refused", "session", id, "action", cmd.Action, "code", code, "err", err)
 			writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
 			return
@@ -303,7 +300,29 @@ func (s *server) handleSeasons(w http.ResponseWriter, r *http.Request, id string
 	}
 }
 
-// handleJobs is POST /jobs/{id}.
+// playErrorCode is a play or job error's HTTP status and code.
+func playErrorCode(err error) (int, string) {
+	switch {
+	case errors.Is(err, play.ErrNoSession):
+		return http.StatusNotFound, "no_session"
+	case errors.Is(err, play.ErrAlreadyChoosing):
+		return http.StatusConflict, "already_choosing"
+	case errors.Is(err, play.ErrAlreadyDownloading):
+		return http.StatusConflict, "already_downloading"
+	case errors.Is(err, play.ErrOnDisk):
+		return http.StatusConflict, "on_disk"
+	case errors.Is(err, play.ErrNoTier):
+		return http.StatusConflict, "no_tier"
+	case errors.Is(err, play.ErrNoEpisode):
+		return http.StatusConflict, "no_episode"
+	case errors.Is(err, play.ErrNoLeader):
+		return http.StatusConflict, "no_leader"
+	}
+	return http.StatusConflict, "conflict"
+}
+
+// handleJobs is POST /jobs/{id} (start) and DELETE /jobs/{id} (cancel a
+// job that's choosing, or dismiss a done one).
 func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
 	if s.play == nil {
 		http.NotFound(w, r)
@@ -313,12 +332,21 @@ func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid job id"})
 		return
 	}
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
+	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "POST, DELETE")
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
 	if !s.requireWrite(w, r) {
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if err := s.play.DismissJob(id); err != nil {
+			status, code := playErrorCode(err)
+			writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	var req types.JobRequest
@@ -327,19 +355,7 @@ func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	if err := s.play.StartJob(id, req); err != nil {
-		status, code := http.StatusConflict, "conflict"
-		switch {
-		case errors.Is(err, play.ErrNoSession):
-			status, code = http.StatusNotFound, "no_session"
-		case errors.Is(err, play.ErrAlreadyChoosing):
-			code = "already_choosing"
-		case errors.Is(err, play.ErrAlreadyDownloading):
-			code = "already_downloading"
-		case errors.Is(err, play.ErrOnDisk):
-			code = "on_disk"
-		case errors.Is(err, play.ErrNoTier):
-			code = "no_tier"
-		}
+		status, code := playErrorCode(err)
 		logging.For("play").Info("download job refused", "job", id, "kind", req.Kind, "page", req.Page, "tier", req.Tier, "code", code, "err", err)
 		writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
 		return

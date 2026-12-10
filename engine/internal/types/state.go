@@ -23,6 +23,10 @@ type EngineState struct {
 	Seasons map[string]SeasonView `json:"seasons"`
 	// Jobs is the download jobs running or recently ended, by id.
 	Jobs map[string]DownloadJob `json:"jobs"`
+	// Episodes is every episode's download with something to show
+	// (choosing, downloading, paused, stuck, failed, on disk), by
+	// EpisodeKey: what clients show; Downloads and Jobs are the detail.
+	Episodes map[string]EpisodeDownload `json:"episodes"`
 	// KeepAlive is why the engine needs its device to keep it running even
 	// with the app in the background: "cast" (a TV fetches from it),
 	// "downloads" (files are being fetched). Empty when it may be suspended;

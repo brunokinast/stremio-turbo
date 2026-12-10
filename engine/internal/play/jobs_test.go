@@ -260,7 +260,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "episode 4k 10000000000; tt1:1:4 queued k")
-		check("calls", strings.Join(h.log, ", "), "add t:0 temporary, renew k:0 kept manual 1004, delete t:0")
+		check("calls", strings.Join(h.log, ", "), "add t:0 temporary, delete t:0, renew k:0 kept manual 1004")
 	})
 
 	t.Run("nothing measured keeps the best seeded", func(t *testing.T) {
@@ -273,7 +273,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "episode 4k 10000000000; tt1:1:5 queued y")
-		check("calls", strings.Join(h.log, ", "), "add y:0 temporary, add x:0 temporary, renew y:0 kept manual 1005, delete x:0")
+		check("calls", strings.Join(h.log, ", "), "add y:0 temporary, add x:0 temporary, delete x:0, renew y:0 kept manual 1005")
 	})
 
 	t.Run("keep a chosen source", func(t *testing.T) {

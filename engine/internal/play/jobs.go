@@ -33,6 +33,9 @@ func (s *Service) Choosing() bool {
 // for, or that's already downloading or on disk from the asked quality (or
 // file). Another quality is fine: a 1080p copy doesn't stop a 4K one.
 func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier, req types.JobRequest, records []types.Download) error {
+	if _, ok := s.aheadChoosing[types.EpisodeKey(metaID, videoID)]; ok {
+		return ErrAlreadyChoosing
+	}
 	for _, j := range s.jobs {
 		if j.view.State != types.JobRacing || j.view.MetaID != metaID {
 			continue
@@ -110,6 +113,9 @@ func logRate(r *float64) any {
 // JobKeep is how long an ended job stays published.
 const JobKeep = 10 * time.Minute
 
+// FailedJobKeep is how long a failed job stays when nobody dismisses it.
+const FailedJobKeep = 24 * time.Hour
+
 var ErrNoEpisode = errors.New("the session has no episode")
 
 // One download per episode and quality (finding 55: nothing refused a second
@@ -140,6 +146,9 @@ type job struct {
 	view   types.DownloadJob
 	cancel context.CancelFunc
 	ended  time.Time
+	// A page download's episode (download.go).
+	show  types.JobShow
+	video types.JobVideo
 }
 
 func seasonSig(req types.SeasonRequest) string {
@@ -291,50 +300,25 @@ func (s *Service) seasonView(sn *seasonSession, records []types.Download) types.
 
 // StartJob starts a download job.
 func (s *Service) StartJob(id string, req types.JobRequest) error {
+	if req.Kind == types.JobKindEpisode || req.Kind == types.JobKindKeep {
+		// A page's download: its race's other outcome (download.go).
+		file := req.File
+		if req.Kind == types.JobKindEpisode {
+			file = nil
+		}
+		return s.Download(req.Page, id, req.Tier, file)
+	}
+	records := s.host.Records()
 	s.mu.Lock()
 	if old, ok := s.jobs[id]; ok && old.view.State == types.JobRacing {
 		s.mu.Unlock()
 		return nil
 	}
-	records := s.host.Records()
 	var show types.JobShow
 	var planned []*Planned
 	var tier, quality string
 	season := 0
 	switch req.Kind {
-	case types.JobKindEpisode, types.JobKindKeep:
-		ss, ok := s.sessions[req.Page]
-		if !ok {
-			s.mu.Unlock()
-			return ErrNoSession
-		}
-		m := ss.req.Meta
-		if m == nil || m.MetaID == "" || ss.req.VideoID == "" {
-			s.mu.Unlock()
-			return ErrNoEpisode
-		}
-		show = types.JobShow{MetaID: m.MetaID, Type: m.Type, Name: m.Name, Poster: m.Poster}
-		tiers := s.tiers(ss)
-		offer := EpisodeOffer{Video: types.JobVideo{ID: ss.req.VideoID, Season: m.Season, Episode: m.Episode, Title: m.Title}, Tiers: tiers}
-		p := PlanEpisode(offer, req.Tier)
-		if req.Kind == types.JobKindKeep {
-			src := findSource(tiers, req.File)
-			if src == nil {
-				s.mu.Unlock()
-				return ErrNoTier
-			}
-			p = &Planned{Video: offer.Video, Label: labelOf(tiers, req.Tier), Sources: []*RankedSource{src}}
-		}
-		if p == nil {
-			s.mu.Unlock()
-			return ErrNoTier
-		}
-		if err := s.episodeBusyLocked(m.MetaID, ss.req.VideoID, tiers, req, records); err != nil {
-			s.mu.Unlock()
-			plog().Info("download refused", "job", id, "video", ss.req.VideoID, "tier", req.Tier, "err", err)
-			return err
-		}
-		planned, tier, quality, season = []*Planned{p}, req.Tier, p.Label, m.Season
 	case types.JobKindSeason:
 		sn, ok := s.seasons[req.Season]
 		if !ok {
@@ -582,14 +566,18 @@ func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owne
 }
 
 func (s *Service) endJob(j *job, change func(*types.DownloadJob)) {
+	s.mu.Lock()
+	s.endJobLocked(j, change)
+	s.mu.Unlock()
+	s.notify()
+}
+
+func (s *Service) endJobLocked(j *job, change func(*types.DownloadJob)) {
 	// Its winners are kept and its other tests dropped by now.
 	s.tests.forget(j.view.ID)
-	s.mu.Lock()
 	change(&j.view)
 	j.view.State = types.JobDone
 	j.ended = s.clock.Now()
-	s.mu.Unlock()
-	s.notify()
 }
 
 // SeasonsSnapshot is the open choosers.
@@ -634,7 +622,12 @@ func (s *Service) tickJobsLocked(now time.Time) bool {
 		}
 	}
 	for id, j := range s.jobs {
-		if j.view.State == types.JobDone && now.Sub(j.ended) >= JobKeep {
+		// A failed download stays until dismissed (DismissJob), a day at most.
+		keep := JobKeep
+		if j.view.Error != "" {
+			keep = FailedJobKeep
+		}
+		if j.view.State == types.JobDone && now.Sub(j.ended) >= keep {
 			delete(s.jobs, id)
 			gone = true
 		}

@@ -55,10 +55,12 @@ func newStateFeed(build func() (types.EngineState, bool)) *stateFeed {
 func (s *server) buildState() (types.EngineState, bool) {
 	var st types.EngineState
 	active := false
+	var records []types.Download
 	if dl, ok := s.em.(types.Downloader); ok {
 		st.Downloads = map[string]types.Download{}
 		fetching := false
-		for _, d := range dl.Downloads() {
+		records = dl.Downloads()
+		for _, d := range records {
 			s.withShowInfo(&d)
 			st.Downloads[types.DownloadStateKey(d)] = d
 			moving := d.State == types.DownloadDownloading || d.State == types.DownloadQueued
@@ -87,6 +89,7 @@ func (s *server) buildState() (types.EngineState, bool) {
 		st.Playback = s.play.Snapshot()
 		st.Seasons = s.play.SeasonsSnapshot()
 		st.Jobs = s.play.JobsSnapshot()
+		st.Episodes = s.play.EpisodesSnapshot(records)
 		active = active || len(st.Playback) > 0 || len(st.Seasons) > 0 || len(st.Jobs) > 0
 	}
 	return st, active

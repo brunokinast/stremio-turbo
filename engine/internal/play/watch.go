@@ -351,6 +351,20 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	seconds := math.Max(0, (*f.Duration-*f.Time)/1000) + *f.Duration/1000
 	playing := f.InfoHash
 	host := s.owned("next:" + ss.id)
+	// The episode is choosing: a ⬇ waits, and it shows (episodes).
+	aheadKey := types.EpisodeKey(f.MetaID, next.ID)
+	s.mu.Lock()
+	if s.aheadChoosing == nil {
+		s.aheadChoosing = map[string]aheadEpisode{}
+	}
+	s.aheadChoosing[aheadKey] = aheadEpisode{metaID: f.MetaID, videoID: next.ID, season: next.Season, episode: next.Episode}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.aheadChoosing, aheadKey)
+		s.mu.Unlock()
+		s.notify()
+	}()
 	res, err := Race(ss.ctx, host, RaceOptions{Steps: steps, Runtime: &seconds, Memory: s.memory, Clock: s.clock,
 		Trusted: func(src *RankedSource) bool { return src.InfoHash == playing }})
 	if err != nil {

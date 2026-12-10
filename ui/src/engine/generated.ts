@@ -208,6 +208,10 @@ type EngineState = {
     seasons: Record<string, SeasonView> | null,
     // Jobs is the download jobs running or recently ended, by id.
     jobs: Record<string, DownloadJob> | null,
+    // Episodes is every episode's download with something to show
+    // (choosing, downloading, paused, stuck, failed, on disk), by
+    // EpisodeKey: what clients show; Downloads and Jobs are the detail.
+    episodes: Record<string, EpisodeDownload> | null,
     // KeepAlive is why the engine needs its device to keep it running even
     // with the app in the background: "cast" (a TV fetches from it),
     // "downloads" (files are being fetched). Empty when it may be suspended;
@@ -222,6 +226,45 @@ type Episode = {
     episode?: number,
     title?: string,
 };
+
+// EpisodeDownload is an episode's download: the one reading of it every
+// surface shows (the streams page, the episode list, the season button, the
+// nav badge, the Android notifications), from the engine's races, jobs and
+// records (finding 55: each surface used to work it out its own way).
+type EpisodeDownload = {
+    metaId: string,
+    videoId: string,
+    season: number,
+    episode: number,
+    state: EpisodeState,
+    // Who started it: manual (a ⬇), season, next (the next-episode
+    // download), play (a played file kept whole).
+    origin: 'manual' | 'season' | 'next' | 'play',
+    // The download job: cancel it while choosing, dismiss it when failed.
+    job?: string,
+    // The page race choosing it (its outcome is "download").
+    race?: RaceView,
+    // Quality label (the chosen row's, or the file's tier).
+    quality?: string,
+    // failed: a JobReason; paused: "disk" when the engine paused it.
+    reason?: string,
+    // Kept without a speed test (nothing measured; the best seeded).
+    blind?: boolean,
+    // The record (none while choosing or failed).
+    file?: FileRef,
+    progress: number,
+    bytesCompleted: number,
+    size: number,
+    // Bytes/s: downloading, or the best measured while a season chooses.
+    rate?: number,
+    // Seconds left at the current rate.
+    eta?: number,
+    // Kept copies of the episode (more than one: a duplicate).
+    copies: number,
+};
+
+// EpisodeState is an episode's download, in the words every client uses.
+type EpisodeState = 'choosing' | 'downloading' | 'waiting' | 'paused' | 'stuck' | 'failed' | 'done';
 
 // FileRef names a torrent's file.
 type FileRef = {
@@ -258,13 +301,15 @@ type JobEpisode = {
     winner: JobSource | null,
     // Why it failed (JobReason*), when it did.
     reason?: JobReason,
+    // Kept without a speed test: nothing was measured, the best seeded won.
+    blind?: boolean,
 };
 
 // JobKind is what a download job does.
 type JobKind = 'episode' | 'season' | 'keep' | 'retry';
 
 // JobReason is why a job's episode failed.
-type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed';
+type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed' | 'cancelled';
 
 // JobRequest starts a download job (POST /jobs/{id}).
 type JobRequest = {
@@ -328,7 +373,7 @@ type PlannedView = {
     source: JobSource | null,
 };
 
-type PlayAction = 'play' | 'leader' | 'cancel' | 'opened';
+type PlayAction = 'play' | 'leader' | 'cancel' | 'opened' | 'download';
 
 // PlayCommand is a user's action on a session (POST /play/{id}).
 type PlayCommand = {
@@ -340,6 +385,10 @@ type PlayCommand = {
     // opened: the file the player opened.
     infoHash?: string,
     fileIdx?: number,
+    // download: the source to keep (a source's ⬇; none: the quality's race
+    // picks), and the download's id (its job).
+    file?: FileRef,
+    job?: string,
 };
 
 // PlayEvent is something a client says out loud (a toast). Page sessions:
@@ -413,7 +462,7 @@ type PlaySession = {
     settled: boolean,
     // The quality the likely one resolved to (the closest offered).
     likely?: string,
-    // while picking
+    // while a race runs
     race?: RaceView,
     // from handoff
     result?: PlayResult,
@@ -461,7 +510,7 @@ type PlayerFacts = {
     avoidDV5?: boolean,
 };
 
-// RaceView is a race the user waits on.
+// RaceView is a race in progress.
 type RaceView = {
     tier: string,
     label: string,
@@ -471,6 +520,9 @@ type RaceView = {
     leader?: string,
     // A candidate is healthy at Margin times its need (the race bar's tick).
     margin: number,
+    // What its winner is for: play (the user waits to watch), download
+    // (kept), or "" (the page's background race).
+    outcome?: 'play' | 'download' | '',
 };
 
 // RankedSource is a source with what the engine knows of it.
@@ -634,4 +686,4 @@ type TooBigFile = {
     needed: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };

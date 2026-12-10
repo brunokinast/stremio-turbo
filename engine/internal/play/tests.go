@@ -1,6 +1,9 @@
 package play
 
-import "sync"
+import (
+	"strings"
+	"sync"
+)
 
 // Test downloads have owners. A page's race, a download job and a player's
 // races can test the same file (a temporary record keyed by file), so a
@@ -49,6 +52,23 @@ func (t *testOwners) forget(owner string) {
 	defer t.mu.Unlock()
 	for k, set := range t.owners {
 		delete(set, owner)
+		if len(set) == 0 {
+			delete(t.owners, k)
+		}
+	}
+}
+
+// forgetSession forgets every owner of a session: its runs (id#n) and its
+// next-episode and swap races.
+func (t *testOwners) forgetSession(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for k, set := range t.owners {
+		for owner := range set {
+			if strings.HasPrefix(owner, id+"#") || owner == id || owner == "next:"+id || owner == "swap:"+id {
+				delete(set, owner)
+			}
+		}
 		if len(set) == 0 {
 			delete(t.owners, k)
 		}

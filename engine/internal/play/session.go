@@ -74,6 +74,8 @@ type Service struct {
 	changed  func()
 
 	tests testOwners
+	// Next-episode downloads whose race runs, by EpisodeKey.
+	aheadChoosing map[string]aheadEpisode
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -111,6 +113,7 @@ type session struct {
 	bgTimer   *time.Timer
 	pageEnded bool // the page is gone; the session waits for its player
 	left      bool // the page is gone; the session idles out unless it comes back
+	runs      int  // runs started (their tests' owners)
 
 	player *player            // a player session's state
 	swap   *types.SwapCommand // the latest swap for its player
@@ -125,7 +128,11 @@ type run struct {
 	done     bool
 	waiting  bool // the user waits on it
 	remember bool
+	download *job          // a download keeps its winner (download.go)
 	leader   *RankedSource // played now: kept on cancel
+	// Its tests' owner: one per run, so a cancelled run's clean-up can't
+	// delete the tests the session's next run uses.
+	owner string
 }
 
 // NewService starts the service. Close stops it.
@@ -183,14 +190,15 @@ func (s *Service) tick() {
 	gone := false
 	now := s.clock.Now()
 	for id, ss := range s.sessions {
-		if now.Sub(ss.touched) >= SessionIdle {
+		downloading := ss.run != nil && ss.run.download != nil
+		if now.Sub(ss.touched) >= SessionIdle && !downloading {
 			s.closeLocked(id)
 			gone = true
 			continue
 		}
 		if w := ss.keptTest(); w != nil {
 			renew = append(renew, w)
-			renewOwner = append(renewOwner, ss.id)
+			renewOwner = append(renewOwner, ss.run.owner)
 			startFraction = append(startFraction, ss.req.StartFraction)
 		}
 	}
@@ -245,7 +253,11 @@ func (s *Service) Update(id string, req types.PlayRequest) {
 			// Its player never opened the file: the page doesn't jump to
 			// the player again.
 			if ss.owned && ss.winner != nil {
-				go s.owned(ss.id).Drop(ss.winner)
+				owner := ss.id
+				if ss.run != nil {
+					owner = ss.run.owner
+				}
+				go s.owned(owner).Drop(ss.winner)
 			}
 			ss.result, ss.winner, ss.owned, ss.played, ss.err = nil, nil, false, false, ""
 			ss.state = types.PlayIdle
@@ -395,7 +407,7 @@ func (s *Service) backgroundLocked(ss *session) {
 			s.mu.Unlock()
 			return
 		}
-		s.startRunLocked(ss, key, false, false)
+		s.startRunLocked(ss, key, false, false, ss.req.StartFraction)
 		s.mu.Unlock()
 		s.notify()
 	})
@@ -417,17 +429,28 @@ func sourcesOf(steps []Step) string {
 }
 
 // startRunLocked starts a race from a quality, replacing any running one.
-func (s *Service) startRunLocked(ss *session, key string, waiting, remember bool) *run {
-	steps := QualitySteps(s.tiers(ss), key, ss.req.AvoidDV5)
+func (s *Service) startRunLocked(ss *session, key string, waiting, remember bool, startFraction float64) *run {
+	return s.startStepsLocked(ss, key, QualitySteps(s.tiers(ss), key, ss.req.AvoidDV5), waiting, remember, startFraction)
+}
+
+func firstOr0(d []time.Duration) time.Duration {
+	if len(d) == 0 {
+		return 0
+	}
+	return d[0]
+}
+
+func (s *Service) startStepsLocked(ss *session, key string, steps []Step, waiting, remember bool, startFraction float64, stepTimeout ...time.Duration) *run {
 	if len(steps) == 0 {
 		return nil
 	}
 	s.abortRun(ss, nil)
 	ctx, cancel := context.WithCancel(ss.ctx)
-	r := &run{key: key, sources: sourcesOf(steps), cancel: cancel, waiting: waiting, remember: remember}
+	ss.runs++
+	r := &run{key: key, sources: sourcesOf(steps), cancel: cancel, waiting: waiting, remember: remember, owner: ss.id + "#" + itoa(ss.runs)}
 	ss.run = r
 	opts := RaceOptions{
-		Steps: steps, StartFraction: ss.req.StartFraction, Runtime: ss.req.Runtime,
+		Steps: steps, StartFraction: startFraction, Runtime: ss.req.Runtime, StepTimeout: firstOr0(stepTimeout), KeepFallback: len(stepTimeout) > 0,
 		Meter: ss.meter, Memory: s.memory, Clock: s.clock,
 		Keep: func() *RankedSource {
 			s.mu.Lock()
@@ -447,9 +470,10 @@ func (s *Service) startRunLocked(ss *session, key string, waiting, remember bool
 		},
 	}
 	go func() {
-		res, err := Race(ctx, s.owned(ss.id), opts)
+		res, err := Race(ctx, s.owned(r.owner), opts)
 		s.mu.Lock()
 		r.done = true
+		s.downloadRaceDoneLocked(r, res, err)
 		if err == nil {
 			r.result = res
 			if r.waiting && ss.run == r {
@@ -471,11 +495,12 @@ func (s *Service) abortRun(ss *session, leader *RankedSource) {
 	if r == nil {
 		return
 	}
+	s.cancelDownloadLocked(r)
 	ss.run = nil
 	r.leader = leader
 	r.cancel()
 	if res := r.result; res != nil && res.Owned && res.Source != leader && res.Source != ss.winner {
-		go s.owned(ss.id).Drop(res.Source)
+		go s.owned(r.owner).Drop(res.Source)
 	}
 }
 
@@ -536,16 +561,27 @@ func (s *Service) Command(id string, cmd types.PlayCommand) error {
 	switch cmd.Action {
 	case types.PlayActionPlay:
 		return s.playLocked(ss, cmd.Tier, cmd.Remember)
+	case types.PlayActionDownload:
+		return s.downloadLocked(ss, cmd.Job, cmd.Tier, cmd.File, s.host.Records())
 	case types.PlayActionLeader:
 		r := ss.run
 		if r == nil || r.progress == nil || r.progress.Leader == nil {
 			return ErrNoLeader
 		}
 		leader := r.progress.Leader.Source
+		if j := r.download; j != nil {
+			// "Download the fastest now".
+			r.download = nil
+			rate := r.progress.Leader.Rate
+			s.abortRun(ss, leader)
+			go s.keepDownload(j, leader, rate, false)
+			return nil
+		}
 		s.abortRun(ss, leader)
 		s.finishLocked(ss, leader, r.key, labelOf(s.tiers(ss), r.key), true, nil)
 		return nil
 	case types.PlayActionCancel:
+		s.cancelDownloadLocked(ss.run)
 		s.abortRun(ss, nil)
 		ss.played, ss.result, ss.winner, ss.err = false, nil, nil, ""
 		ss.state = types.PlayIdle
@@ -590,7 +626,7 @@ func (s *Service) playLocked(ss *session, key string, remember bool) error {
 	ss.played = true
 	r := ss.run
 	if r == nil || r.key != key || (r.result == nil && (r.done || r.sources != sourcesOf(QualitySteps(tiers, key, ss.req.AvoidDV5)))) {
-		r = s.startRunLocked(ss, key, true, remember)
+		r = s.startRunLocked(ss, key, true, remember, ss.req.StartFraction)
 		if r == nil {
 			ss.played = false
 			return ErrNoTier
@@ -646,9 +682,7 @@ func (s *Service) closeLocked(id string) {
 	if ss.player != nil && ss.player.cancelRace != nil {
 		ss.player.cancelRace()
 	}
-	for _, owner := range []string{id, "next:" + id, "swap:" + id} {
-		s.tests.forget(owner)
-	}
+	s.tests.forgetSession(id)
 }
 
 // Snapshot is every session as published.
@@ -666,8 +700,14 @@ func (s *Service) Snapshot() map[string]types.PlaySession {
 		}
 		p := types.PlaySession{ID: id, Kind: ss.kind, Swap: ss.swap, MetaID: ss.req.MetaID, VideoID: ss.req.VideoID, State: ss.state, Tiers: tiers, Settled: ss.pending == 0,
 			Likely: ss.likely, Result: ss.result, Error: ss.err, Events: append([]types.PlayEvent{}, ss.events...)}
-		if r := ss.run; r != nil && r.waiting && ss.state == types.PlayPicking {
+		if r := ss.run; r != nil && !r.done {
 			p.Race = raceView(r, labelOf(p.Tiers, r.key))
+			switch {
+			case r.download != nil:
+				p.Race.Outcome = "download"
+			case r.waiting && ss.state == types.PlayPicking:
+				p.Race.Outcome = "play"
+			}
 		}
 		out[id] = p
 	}

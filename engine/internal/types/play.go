@@ -98,6 +98,10 @@ type PlayCommand struct {
 	// opened: the file the player opened.
 	InfoHash string `json:"infoHash,omitempty"`
 	FileIdx  int    `json:"fileIdx,omitempty"`
+	// download: the source to keep (a source's ⬇; none: the quality's race
+	// picks), and the download's id (its job).
+	File *FileRef `json:"file,omitempty"`
+	Job  string   `json:"job,omitempty"`
 }
 
 type PlayAction string
@@ -107,6 +111,8 @@ const (
 	PlayActionLeader PlayAction = "leader" // play the race's leader now
 	PlayActionCancel PlayAction = "cancel" // stop waiting
 	PlayActionOpened PlayAction = "opened" // the player opened the result
+	// Download the episode: the quality's race keeps its winner (or File).
+	PlayActionDownload PlayAction = "download"
 )
 
 // PlayState is where a session is.
@@ -133,7 +139,7 @@ type PlaySession struct {
 	Settled bool `json:"settled"`
 	// The quality the likely one resolved to (the closest offered).
 	Likely string      `json:"likely,omitempty"`
-	Race   *RaceView   `json:"race,omitempty"`   // while picking
+	Race   *RaceView   `json:"race,omitempty"`   // while a race runs
 	Result *PlayResult `json:"result,omitempty"` // from handoff
 	Error  string      `json:"error,omitempty"`
 	// Player: replace the file now (the latest command; Seq grows).
@@ -142,7 +148,7 @@ type PlaySession struct {
 	Events []PlayEvent `json:"events" ts:"PlayEvent[]"`
 }
 
-// RaceView is a race the user waits on.
+// RaceView is a race in progress.
 type RaceView struct {
 	Tier       string          `json:"tier"`
 	Label      string          `json:"label"`
@@ -151,6 +157,9 @@ type RaceView struct {
 	Leader     string          `json:"leader,omitempty"` // a candidate's id
 	// A candidate is healthy at Margin times its need (the race bar's tick).
 	Margin float64 `json:"margin"`
+	// What its winner is for: play (the user waits to watch), download
+	// (kept), or "" (the page's background race).
+	Outcome string `json:"outcome,omitempty" ts:"'play' | 'download' | ''"`
 }
 
 type StepView struct {
@@ -442,6 +451,8 @@ type JobEpisode struct {
 	Winner  *JobSource `json:"winner"` // the kept source
 	// Why it failed (JobReason*), when it did.
 	Reason JobReason `json:"reason,omitempty"`
+	// Kept without a speed test: nothing was measured, the best seeded won.
+	Blind bool `json:"blind,omitempty"`
 }
 
 // JobReason is why a job's episode failed.
@@ -456,6 +467,8 @@ const (
 	JobReasonNoMetadata JobReason = "no_metadata"
 	// Keeping the winner failed otherwise.
 	JobReasonKeepFailed JobReason = "keep_failed"
+	// The user cancelled it.
+	JobReasonCancelled JobReason = "cancelled"
 )
 
 // DownloadJob is a job as published (kept a while after it ends, for its
@@ -472,3 +485,55 @@ type DownloadJob struct {
 	Episodes []JobEpisode `json:"episodes" ts:"JobEpisode[]"`
 	Error    string       `json:"error,omitempty"`
 }
+
+// EpisodeState is an episode's download, in the words every client uses.
+type EpisodeState string
+
+const (
+	EpisodeChoosing    EpisodeState = "choosing"    // a race picks its source
+	EpisodeDownloading EpisodeState = "downloading" // fetching (or connecting)
+	EpisodeWaiting     EpisodeState = "waiting"     // behind an earlier episode of its torrent
+	EpisodePaused      EpisodeState = "paused"      // by the user, or the disk (Reason "disk")
+	EpisodeStuck       EpisodeState = "stuck"       // nothing arrived for a while
+	EpisodeFailed      EpisodeState = "failed"      // its download ended without a file (Reason)
+	EpisodeDone        EpisodeState = "done"        // on disk
+)
+
+// EpisodeDownload is an episode's download: the one reading of it every
+// surface shows (the streams page, the episode list, the season button, the
+// nav badge, the Android notifications), from the engine's races, jobs and
+// records (finding 55: each surface used to work it out its own way).
+type EpisodeDownload struct {
+	MetaID  string       `json:"metaId"`
+	VideoID string       `json:"videoId"`
+	Season  int          `json:"season"`
+	Episode int          `json:"episode"`
+	State   EpisodeState `json:"state"`
+	// Who started it: manual (a ⬇), season, next (the next-episode
+	// download), play (a played file kept whole).
+	Origin string `json:"origin" ts:"'manual' | 'season' | 'next' | 'play'"`
+	// The download job: cancel it while choosing, dismiss it when failed.
+	Job string `json:"job,omitempty"`
+	// The page race choosing it (its outcome is "download").
+	Race *RaceView `json:"race,omitempty"`
+	// Quality label (the chosen row's, or the file's tier).
+	Quality string `json:"quality,omitempty"`
+	// failed: a JobReason; paused: "disk" when the engine paused it.
+	Reason string `json:"reason,omitempty"`
+	// Kept without a speed test (nothing measured; the best seeded).
+	Blind bool `json:"blind,omitempty"`
+	// The record (none while choosing or failed).
+	File           *FileRef `json:"file,omitempty"`
+	Progress       float64  `json:"progress"`
+	BytesCompleted int64    `json:"bytesCompleted"`
+	Size           int64    `json:"size"`
+	// Bytes/s: downloading, or the best measured while a season chooses.
+	Rate *float64 `json:"rate,omitempty"`
+	// Seconds left at the current rate.
+	ETA *float64 `json:"eta,omitempty"`
+	// Kept copies of the episode (more than one: a duplicate).
+	Copies int `json:"copies"`
+}
+
+// EpisodeKey keys EngineState.Episodes.
+func EpisodeKey(metaID, videoID string) string { return metaID + "|" + videoID }

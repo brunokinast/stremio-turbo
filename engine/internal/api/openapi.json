@@ -11412,7 +11412,7 @@
       "post": {
         "operationId": "commandPlaySession",
         "summary": "A user's action on a session",
-        "description": "types.PlayCommand: play a quality, play the race's leader now, cancel, or report that the player opened the result.",
+        "description": "types.PlayCommand: play a quality, download the episode in a quality (the race keeps its winner) or from a chosen file, take the race's leader now (play or download), cancel, or report that the player opened the result. Refusals carry a code (already_choosing, already_downloading, on_disk, no_tier, no_episode, no_leader).",
         "tags": [
           "Downloads"
         ],
@@ -11587,7 +11587,7 @@
       "post": {
         "operationId": "startJob",
         "summary": "Start a download job",
-        "description": "types.JobRequest: race an episode's or a season row's sources and keep each episode's fastest (episode, season), keep a chosen source (keep), or replace a stalled kept file (retry). Published under `jobs` in the state feed while it runs and 10 min after.",
+        "description": "types.JobRequest: download an episode of a quality (episode: the page's race picks the source; the same as the page's `download` command) or a chosen source (keep), race a season row's sources and keep each episode's fastest (season), or replace a stalled kept file (retry). Published under `jobs` in the state feed while it runs and 10 min after (a failed one until dismissed, a day at most).",
         "tags": [
           "Downloads"
         ],
@@ -11613,7 +11613,23 @@
             "description": "No such page or chooser session"
           },
           "409": {
-            "description": "The quality or episode isn't offered"
+            "description": "Refused, with a code: already_choosing, already_downloading, on_disk (the episode in this quality or file), no_tier, no_episode"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "dismissJob",
+        "summary": "Cancel or dismiss a download job",
+        "description": "A job still choosing is cancelled (its episodes fail with reason cancelled); a done one is forgotten (a failed job stays published until then, a day at most).",
+        "tags": [
+          "Downloads"
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled or dismissed"
+          },
+          "404": {
+            "description": "No such job"
           }
         }
       }
