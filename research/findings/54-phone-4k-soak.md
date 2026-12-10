@@ -39,3 +39,18 @@ Tools: a debug-only switch (`am start ... --ez mpv-diag true`, optionally `--es 
 - **At each crossing the release jitter (sd 0.78 ms) flips frames back and forth over the deadline:** two frames arrive for one refresh (the older is discarded) and the next refresh repeats, many times over 1-2 s, instead of the single repeat the frame-rate mismatch makes unavoidable.
 - **A vsync-aware player shows what it should look like:** Samsung's player (MediaCodec with presentation timestamps, which Android schedules onto vsync) keeps the frames at a fixed phase and turns each crossing into one repeated frame. 120 Hz only makes the bursts finer (8 ms errors every 7 s); mpv's display-sync modes can't work on this output because it gives mpv no vsync feedback.
 - **Root cause:** with `vo=mediacodec_embed`, mpv hands each decoded frame to the display immediately at the time its audio clock says (no presentation timestamp and no vsync alignment), so frame release drifts against the panel and jitters across SurfaceFlinger's deadline.
+
+## The fix (12-09)
+mpv is now a fork in `deps/mpv` (release/0.42, synced like the other forks) and the Android libmpv is built from it (`libmpv-android` workflow, MakD/libmpv-android's buildscripts at v1.2.0). In `video/out/vo_mediacodec_embed.c`:
+- **Frames carry their display time:** the core hands each frame over 100 ms early (`vo_set_queue_params`, as vo_vdpau does) and it goes to MediaCodec with `av_mediacodec_render_buffer_at_time()`, so Android shows it at the first vsync at or after that time (MediaCodec's documented model; ExoPlayer does the same). Release jitter no longer decides the vsync.
+- **The times are smoothed from the unrounded frame duration:** the core's times follow the frames' timestamps, which Matroska rounds to whole milliseconds (41/42 ms apart at 23.976 fps: seen in SurfaceFlinger's desiredPresentTime slices), and a rounding step near a vsync boundary still moved frames. Each time is the previous plus `frame->duration` (the core's "unrounded" duration), corrected 5% per frame toward the core's time and reset on jumps over 20 ms, as ExoPlayer's VideoFrameReleaseHelper smooths.
+
+| 100 s trace, same file and panel | Discarded | Time on screen | Attached display times |
+|---|---|---|---|
+| Before (render immediately) | 39-42, in bursts | 42 frames held 2 refreshes | none |
+| Display times attached (r1) | 10, scattered | 2,343 one refresh, 8 two, 14 off by 8 ms | 41.00/42.00 ms (Matroska rounding) |
+| + smoothing by timestamps (r2) | 12 | 2,367 one, 15 two | still 41/42 ms |
+| + smoothing by the unrounded duration (r3) | **0** | **2,392 one refresh, 3 two** (the unavoidable repeat every ~38 s) | **41.708 ms, sd 0.016** |
+| Samsung's own player | 0 | 3 single repeats | (locked phase) |
+
+mpv's own counters stay clean throughout (no dropped or delayed frames, A/V sync within 0.03 ms). Seek, pause/resume, the DV 7 remux on the embed path and embedded subtitles checked on r3. Not tried: mpv's `autosync` (it averages the audio clock and left the Matroska steps untouched) and the surface frame-rate hint alone (no change).

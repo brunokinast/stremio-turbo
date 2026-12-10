@@ -11,6 +11,7 @@ SurfaceView), SurfaceFlinger's vsync (VSYNC-sf) and the layer's queue, and repor
 Needs `pip install perfetto` (it downloads trace_processor on first use).
 """
 import bisect
+import re
 import statistics as st
 import sys
 
@@ -55,6 +56,22 @@ def main(path, app=APP):
           f'{1000 / st.mean(gaps):.3f} fps')
     print(f'display: one refresh every {period:.4f} ms ({1000 / period:.4f} Hz), fitted to {len(ks)} logged ticks')
     print(f'SurfaceFlinger discarded {len(discards)} frames, at (s):', [round((d - frames[0]) / 1e9, 2) for d in discards])
+    # Time each frame stayed on screen (latch to next latch), in refreshes: the result that counts.
+    latch_ts = [latched[n] for n in sorted(latched)]
+    shown = {}
+    for a, b in zip(latch_ts, latch_ts[1:]):
+        k = round((b - a) / 1e6 / (st.median(periods) or 41.7))
+        shown[k] = shown.get(k, 0) + 1
+    print('time on screen (refreshes: frames):', dict(sorted(shown.items())))
+    # The display times the app attached (frame-timed output); absent when frames render at once.
+    desired = []
+    for r in q(f"""select s.name from slice s where s.name like '%SurfaceView_{app}%desiredPresentTime=%' order by s.ts"""):
+        m = re.search(r' desiredPresentTime= (\d+) mLastdesiredPresentTime= (\d+)', r.name)
+        if m and 0 < (d := (int(m.group(1)) - int(m.group(2))) / 1e6) < 1000:
+            desired.append(d)
+    if desired:
+        print(f'attached display times: every {st.mean(desired):.4f} ms (sd {st.pstdev(desired):.3f})')
+    print('(the phase and burst lines below measure hand-over against vsync: meaningful when frames render at once)')
 
     t0 = frames[0]
     phase = []  # (seconds, ms after the refresh before it)
