@@ -54,3 +54,5 @@ mpv is now a fork in `deps/mpv` (release/0.42, synced like the other forks) and 
 | Samsung's own player | 0 | 3 single repeats | (locked phase) |
 
 mpv's own counters stay clean throughout (no dropped or delayed frames, A/V sync within 0.03 ms). Seek, pause/resume, the DV 7 remux on the embed path and embedded subtitles checked on r3. Not tried: mpv's `autosync` (it averages the audio clock and left the Matroska steps untouched) and the surface frame-rate hint alone (no change).
+
+**30-minute soak on r3** (the same 4K HDR10 file, already on disk, so no download ran; battery from 3 min in, unplugged): SurfaceFlinger dropped 4 frames in 43,150 (0.009%, was 286); 54 frames held a refresh longer, which is the unavoidable repeat every ~38 s; no stalls; thermal status 0, battery 34 °C falling to 29 °C; 89 mAh in 27 min (about 200 mAh/h); app CPU 11-28%. Not comparable with the first soak's drain: there the engine was downloading and then finishing the file (120-190% CPU), here it only read from disk.
