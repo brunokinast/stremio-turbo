@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Java from mise.toml (21; MakD's CI uses 17: drop to 17 here if their Gradle build refuses 21).
@@ -35,7 +35,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
           sudo pip3 install --break-system-packages meson
-      - run: bash scripts/libmpv-android.sh out
+      # The dependencies a full build installs (FFmpeg, libplacebo, libass, ...), per ABI: with them
+      # restored, the script rebuilds only mpv. Keyed by the buildscripts commit the script pins.
+      - id: pin
+        run: echo "commit=$(sed -n 's/^LIBMPV_ANDROID_COMMIT=//p' scripts/libmpv-android.sh)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            work/libmpv-android/buildscripts/prefix
+            work/libmpv-android/libmpv/src/main/jniLibs
+          key: libmpv-android-deps-${{ steps.pin.outputs.commit }}
+      - run: bash scripts/libmpv-android.sh out work
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
