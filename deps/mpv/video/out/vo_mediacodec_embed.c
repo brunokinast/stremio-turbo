@@ -40,55 +40,42 @@
 // MediaCodec ignores a render time further than this from now.
 #define MAX_RENDER_DISTANCE_NS MP_TIME_MS_TO_NS(900)
 
-// The core's display times follow the audio clock, which moves in steps (on
-// Android, whole milliseconds), and a step near a vsync boundary can still
-// move a frame to the neighbouring vsync. The times handed to MediaCodec are
-// therefore smoothed as ExoPlayer smooths its release times: each one is the
-// previous plus the frames' own timestamp step, corrected a little towards
-// the core's time every frame (so audio and video stay locked), and reset to
-// the core's time on a jump larger than MAX_SMOOTH_ERROR_NS (seeks, speed
-// changes, A/V corrections).
+// The core's display times step with the frames' timestamps, which Matroska
+// rounds to whole milliseconds (41/42 ms apart at 23.976 fps instead of
+// 41.708), and near a vsync boundary a rounding step can still move a frame
+// to the neighbouring vsync. The times handed to MediaCodec are therefore
+// smoothed as ExoPlayer smooths its release times: each one is the previous
+// plus the frame duration the core inferred (frame->duration: "unrounded",
+// speed-adjusted), corrected a little towards the core's time every frame so
+// audio and video stay locked, and reset to the core's time on a jump larger
+// than MAX_SMOOTH_ERROR_NS (seeks, speed changes, A/V corrections).
 #define MAX_SMOOTH_ERROR_NS MP_TIME_MS_TO_NS(20)
 #define SMOOTH_CORRECTION 0.05
-#define RATE_CORRECTION 0.005
 
 struct priv {
     struct mp_image *next_image;
     int64_t next_pts; // display time of next_image (mp_time_ns), 0: now
-    // Smoothing state: the last display time handed out, the media timestamp
-    // of its frame, and the display time per media second (1/speed).
-    bool smooth_valid;
+    // Smoothing state: the last display time handed out and its frame's
+    // duration (ns), 0 when unknown.
     int64_t smooth_time;
-    double smooth_media_pts;
-    double smooth_rate;
+    double smooth_duration;
     struct mp_hwdec_ctx hwctx;
 };
 
-// The display time to use for a frame the core wants shown at core_time.
-static int64_t smooth_display_time(struct priv *p, int64_t core_time, double media_pts)
+// The display time to use for a frame the core wants shown at core_time and
+// expects to last duration ns.
+static int64_t smooth_display_time(struct priv *p, int64_t core_time, double duration)
 {
-    if (core_time <= 0 || media_pts == MP_NOPTS_VALUE) {
-        p->smooth_valid = false;
-        return core_time;
-    }
-    double step = media_pts - p->smooth_media_pts;
-    if (p->smooth_valid && step > 0 && step < 1.0) {
-        int64_t predicted = p->smooth_time + (int64_t)(step * 1e9 * p->smooth_rate);
+    int64_t time = core_time;
+    if (core_time > 0 && p->smooth_time > 0 && p->smooth_duration > 0) {
+        int64_t predicted = p->smooth_time + (int64_t)p->smooth_duration;
         int64_t error = core_time - predicted;
-        if (llabs(error) <= MAX_SMOOTH_ERROR_NS) {
-            p->smooth_time = predicted + (int64_t)(error * SMOOTH_CORRECTION);
-            p->smooth_rate += RATE_CORRECTION * error / (step * 1e9);
-            p->smooth_rate = MPCLAMP(p->smooth_rate, 0.2, 5.0);
-            p->smooth_media_pts = media_pts;
-            return p->smooth_time;
-        }
+        if (llabs(error) <= MAX_SMOOTH_ERROR_NS)
+            time = predicted + (int64_t)(error * SMOOTH_CORRECTION);
     }
-    p->smooth_valid = true;
-    p->smooth_time = core_time;
-    p->smooth_media_pts = media_pts;
-    if (!(p->smooth_rate > 0))
-        p->smooth_rate = 1.0;
-    return core_time;
+    p->smooth_time = core_time > 0 ? time : 0;
+    p->smooth_duration = duration > 0 ? duration : 0;
+    return time;
 }
 
 // The time base av_mediacodec_render_buffer_at_time() expects:
@@ -164,7 +151,7 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
 
     talloc_free(p->next_image);
     p->next_image = mpi;
-    p->next_pts = mpi ? smooth_display_time(p, frame->pts, mpi->pts) : frame->pts;
+    p->next_pts = mpi ? smooth_display_time(p, frame->pts, frame->duration) : frame->pts;
     return VO_TRUE;
 }
 
