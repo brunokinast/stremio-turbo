@@ -1,5 +1,7 @@
 # 37. Plan 12: manual downloads, and the server deadlock behind the `/downloads` hang
 
+> **Superseded in part (2026-12-10, findings 55 and 56):** the ✕ cancel and the toast's undo described below were lost in later rewrites. A single-episode download is now the page race's other outcome, with Play's race panel (Cancel, "Download fastest now"), and its state is the engine's `episodes`.
+
 2026-11-20. stremio-web `597caeb09`; Rivulet `0a4764c` (order) and the deadlock fix (connRTT); go-utp `7b9b337`. All on `main`, local, not pushed.
 
 ## What was built

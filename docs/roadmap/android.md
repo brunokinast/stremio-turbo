@@ -117,6 +117,23 @@ deps/         torrent, go-utp
 13. **After the trip: magnet links that play.** Opening a magnet (Windows or Android) creates the torrent but lands on a detail page with "No metadata": upstream's server describes `bt:` torrents through its local add-on, and the engine's `/local-addon` is off by default (`localAddonEnabled`) and only lists local files.
 
 14. **Done 2026-12-09 (moved before the trip): Cinemeta and Torrentio as required add-ons (`ui/`, both platforms).** Built in `ui/src/smartPlay/notices/turboAddons.ts` (5c8714f1b); on the S25 the app added Torrentio with its notice. Without a torrent stream add-on Turbo is plain Stremio: a new account gets Cinemeta, YouTube, WatchHub and Public Domain Movies, so an episode shows only WatchHub's links and "Install addons", with no quality groups, smart play or downloads (seen on the S25's fresh install, 2026-12-04).
+
+15. **Done 2026-12-10 (before the trip): the downloads cleanup** (`docs/roadmap/downloads-plans/`, research/findings/55 and 56). After the S6E6 incident (a download that failed silently, came back as nothing, started twice, and listed episodes nobody asked for):
+    - tests have owners;
+    - a page's session is its episode's;
+    - a download is the page race's other outcome, in Play's race panel, without step-downs;
+    - one `episodes` state is shown on every surface, with Android's notifications;
+    - guards and failure reasons;
+    - slivers hidden;
+    - the announcer log rate-limited;
+    - a stale service worker removed on Windows.
+
+    **Left:**
+    - the owner's phone checks (`phone-checks.md`);
+    - the announcer's missing trigger (log fields now named);
+    - the Downloads screen's leftover section, origin tags and phone Select button;
+    - a per-episode download sheet;
+    - the `jobs` field and `episode`/`keep` job kinds, kept as the detail and a documented API (`part-3-4.md`).
     - **Decided 2026-12-04:** Turbo needs them, so they join the required add-ons list step 5 built (`ui/src/smartPlay/turboAddons.ts`): installed when missing, with a notice, after the in-app backup. This replaces the earlier one-tap offer.
     - **Check for any torrent add-on, not Torrentio by name:** Comet, MediaFusion and others count; Torrentio is only the default.
     - **Publishing:** Stremio keeps scrapers out of its defaults so it doesn't distribute one; revisit if the installers are ever public.
