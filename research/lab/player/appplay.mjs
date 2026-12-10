@@ -148,5 +148,5 @@ while (Date.now() - tClick < secs * 1000) await sleep(1000);
 await evaluate(`history.back()`); // leave the player: the shell stops mpv
 await sleep(2000);
 note('left-player', { hash: await evaluate('location.hash') });
-ws.close();
+c.close();
 console.log(JSON.stringify({ route, ident, secs, clickedAt: tClick, muted, log }, null, 1));
