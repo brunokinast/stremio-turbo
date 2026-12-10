@@ -317,6 +317,8 @@ func playErrorCode(err error) (int, string) {
 		return http.StatusConflict, "no_episode"
 	case errors.Is(err, play.ErrNoLeader):
 		return http.StatusConflict, "no_leader"
+	case errors.Is(err, play.ErrDownloadChoosing):
+		return http.StatusConflict, "download_choosing"
 	}
 	return http.StatusConflict, "conflict"
 }

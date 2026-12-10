@@ -259,9 +259,10 @@ func TestSessionPageComesBack(t *testing.T) {
 		t.Fatalf("a left page's play still waits: %q", p.State)
 	}
 	s.Update("p1", req)
-	time.Sleep(20 * time.Millisecond)
-	if p := s.Snapshot()["p1"]; p.State == types.PlayHandoff {
-		t.Fatal("the page came back to a handoff")
+	// The race goes on as the page's (no handoff, its tests kept).
+	waitFor(t, s, "p1", "the race running on", func(p types.PlaySession) bool { return p.Race != nil && p.Race.Outcome == "" })
+	if p := s.Snapshot()["p1"]; p.State != types.PlayIdle {
+		t.Fatalf("the page came back to %q", p.State)
 	}
 	for _, ih := range host.droppedList() {
 		if ih == "a" || ih == "b" {

@@ -33,22 +33,18 @@ func (s *Service) Choosing() bool {
 // for, or that's already downloading or on disk from the asked quality (or
 // file). Another quality is fine: a 1080p copy doesn't stop a 4K one.
 func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier, req types.JobRequest, records []types.Download) error {
-	if _, ok := s.aheadChoosing[types.EpisodeKey(metaID, videoID)]; ok {
+	if s.episodeChoosingLocked(metaID, videoID) {
 		return ErrAlreadyChoosing
 	}
-	for _, j := range s.jobs {
-		if j.view.State != types.JobRacing || j.view.MetaID != metaID {
-			continue
-		}
-		for _, e := range j.view.Episodes {
-			if e.VideoID == videoID {
-				return ErrAlreadyChoosing
-			}
-		}
-	}
-	asked := func(ih string, idx int) bool {
+	label := labelOf(tiers, req.Tier)
+	asked := func(d types.Download) bool {
+		ih, idx := d.InfoHash, d.FileIdx
 		if req.File != nil {
 			return req.File.InfoHash == ih && req.File.FileIdx == idx
+		}
+		// Downloaded from this quality row, whatever its sources are now.
+		if d.Meta != nil && d.Meta.Quality != "" && d.Meta.Quality == label {
+			return true
 		}
 		for _, t := range tiers {
 			if t.Key != req.Tier {
@@ -66,7 +62,7 @@ func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier,
 		return false
 	}
 	for _, d := range records {
-		if d.Kind != types.DownloadKept || d.Meta == nil || d.Meta.MetaID != metaID || d.Meta.VideoID != videoID || !asked(d.InfoHash, d.FileIdx) {
+		if d.Kind != types.DownloadKept || d.Meta == nil || d.Meta.MetaID != metaID || d.Meta.VideoID != videoID || !asked(d) {
 			continue
 		}
 		switch d.Phase {
@@ -79,6 +75,25 @@ func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier,
 		}
 	}
 	return nil
+}
+
+// episodeChoosingLocked reports whether a race is choosing the episode's
+// source for a download: a job, or the next-episode race.
+func (s *Service) episodeChoosingLocked(metaID, videoID string) bool {
+	if _, ok := s.aheadChoosing[types.EpisodeKey(metaID, videoID)]; ok {
+		return true
+	}
+	for _, j := range s.jobs {
+		if j.view.State != types.JobRacing || j.view.MetaID != metaID {
+			continue
+		}
+		for _, e := range j.view.Episodes {
+			if e.VideoID == videoID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // keepReason is why keeping a winner failed.
@@ -149,6 +164,8 @@ type job struct {
 	// A page download's episode (download.go).
 	show  types.JobShow
 	video types.JobVideo
+	// Cancelled while its winner was being kept (DismissJob).
+	cancelled bool
 }
 
 func seasonSig(req types.SeasonRequest) string {
@@ -335,6 +352,19 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 			s.mu.Unlock()
 			return ErrNoTier
 		}
+		// Episodes already choosing (a page's download, the next-episode
+		// race, another job) aren't raced again.
+		var free []*Planned
+		for _, p := range planned {
+			if !s.episodeChoosingLocked(sn.req.Show.MetaID, p.Video.ID) {
+				free = append(free, p)
+			}
+		}
+		if len(free) == 0 {
+			s.mu.Unlock()
+			return ErrAlreadyChoosing
+		}
+		planned = free
 		show, tier, season = sn.req.Show, req.Tier, sn.req.Season
 	case types.JobKindRetry:
 		if req.File == nil {
@@ -400,6 +430,10 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 		records := s.host.Records()
 		replacing = findRecord(records, req.File.InfoHash, req.File.FileIdx)
 		p := s.planRetry(ctx, show, planned[0].Video, replacing, records)
+		if ctx.Err() != nil {
+			s.endJobCancelled(j, nil)
+			return
+		}
 		if p == nil {
 			plog().Info("download retry found no other source", "job", j.view.ID, "video", planned[0].Video.ID)
 			s.endJob(j, func(v *types.DownloadJob) {
@@ -416,7 +450,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	}
 	rates := map[string]*float64{}
 	var tested []*RankedSource
-	if req.Kind != types.JobKindKeep {
+	{
 		before := s.host.Records()
 		// Only tests this job adds are removed: never a copy on disk or a
 		// record that was already kept.
@@ -435,6 +469,11 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 			}
 			tested = append(tested, owned...)
 			s.raceWave(ctx, j, planned, owned, measured, tested, rates)
+			if ctx.Err() != nil {
+				// Cancelled (DismissJob): nothing is kept.
+				s.endJobCancelled(j, tested)
+				return
+			}
 		}
 	}
 	kept := map[string]bool{}
@@ -449,7 +488,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 		}
 		measured := rates[w.InfoHash] != nil && *rates[w.InfoHash] > 0
 		meta := types.DownloadMeta{MetaID: show.MetaID, VideoID: p.Video.ID, Type: show.Type, Name: show.Name, Poster: show.Poster,
-			Season: p.Video.Season, Episode: p.Video.Episode, Title: p.Video.Title}
+			Season: p.Video.Season, Episode: p.Video.Episode, Title: p.Video.Title, Quality: p.Label}
 		if err := s.host.Keep(w, meta, "manual", OrderOf(p.Video.Season, p.Video.Episode)); err != nil {
 			plog().Info("download couldn't keep its winner", "job", j.view.ID, "video", p.Video.ID, "info_hash", w.InfoHash, "file_idx", *w.FileIdx, "measured", measured, "err", err)
 			reasons[i] = keepReason(err)
@@ -563,6 +602,20 @@ func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owne
 			return
 		}
 	}
+}
+
+// endJobCancelled ends a season or retry job the user cancelled: its tests
+// go, and every episode ends cancelled (shown nowhere: the user's doing).
+func (s *Service) endJobCancelled(j *job, tested []*RankedSource) {
+	for _, src := range tested {
+		s.owned(j.view.ID).Drop(src)
+	}
+	s.endJob(j, func(v *types.DownloadJob) {
+		v.Error = string(types.JobReasonCancelled)
+		for i := range v.Episodes {
+			v.Episodes[i].State, v.Episodes[i].Reason = types.JobFailed, types.JobReasonCancelled
+		}
+	})
 }
 
 func (s *Service) endJob(j *job, change func(*types.DownloadJob)) {

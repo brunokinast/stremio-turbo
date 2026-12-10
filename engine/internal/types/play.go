@@ -535,6 +535,16 @@ type EpisodeDownload struct {
 	ETA *float64 `json:"eta,omitempty"`
 	// Kept copies of the episode (more than one: a duplicate).
 	Copies int `json:"copies"`
+	// A download of it that failed while another copy exists (another
+	// quality, or the stuck file a retry replaced): said until dismissed.
+	Failure *EpisodeFailure `json:"failure,omitempty"`
+}
+
+// EpisodeFailure is a failed download of an episode that has a copy anyway.
+type EpisodeFailure struct {
+	Job     string `json:"job"`
+	Quality string `json:"quality,omitempty"`
+	Reason  string `json:"reason"`
 }
 
 // EpisodeKey keys EngineState.Episodes.

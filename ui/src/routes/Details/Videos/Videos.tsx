@@ -18,7 +18,7 @@ import useScrollMemory from './useScrollMemory';
 import useSeasons from 'stremio/common/useSeasons';
 import type { ScrollMemory } from './useScrollMemory';
 import styles from './Videos.less';
-import { SeasonDownload, useOnline } from 'stremio/smartPlay';
+import { SeasonDownload, useEngineErrorToast, useOnline } from 'stremio/smartPlay';
 import { episodeKey, removeDownload, useEpisodes } from 'stremio/engine';
 
 export type { ScrollMemory };
@@ -89,12 +89,13 @@ const Videos = ({
     // Each episode's download (the engine's reading of it).
     const episodes = useEpisodes();
     const downloadOf = useCallback((videoId: string) => metaItem === null ? null : episodes?.[episodeKey(metaItem.id, videoId)] ?? null, [episodes, metaItem]);
+    const showError = useEngineErrorToast();
     const removeEpisodeDownload = useCallback((videoId: string) => {
         const file = downloadOf(videoId)?.file;
         if (file !== undefined) {
-            removeDownload(file.infoHash, file.fileIdx).catch(() => undefined);
+            removeDownload(file.infoHash, file.fileIdx).catch(showError);
         }
-    }, [downloadOf]);
+    }, [downloadOf, showError]);
 
     const ready = metaItem !== null && !error && videos.length > 0;
     const onSelectVideo = useScrollMemory(listRef, scrollMemoryRef, `${metaItem?.id}:${selectedSeason}`, ready && !hidden);

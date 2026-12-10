@@ -245,5 +245,7 @@
     "SMART_PLAY_SHORT_STUCK": "Stuck",
     "SMART_PLAY_SHORT_FAILED": "Couldn't download",
     "SMART_PLAY_DOWNLOADS_PENDING": "Starting",
-    "SMART_PLAY_DOWNLOADS_OPEN_EPISODE": "Open"
+    "SMART_PLAY_DOWNLOADS_OPEN_EPISODE": "Open",
+    "SMART_PLAY_ERROR_download_choosing": "This episode's download is still choosing its source: wait for it, or cancel it first",
+    "SMART_PLAY_EPISODE_DOWNLOADING_ANY": "Downloading"
 }

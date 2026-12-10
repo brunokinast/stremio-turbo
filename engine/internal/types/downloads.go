@@ -72,6 +72,9 @@ type DownloadMeta struct {
 	Title   string `json:"title,omitempty"`
 	// Runtime is the episode's length in seconds (a client shows bitrate).
 	Runtime int `json:"runtime,omitempty"`
+	// Quality is the quality row it was downloaded from ("4k HDR"), when a
+	// download chose it.
+	Quality string `json:"quality,omitempty"`
 }
 
 // DownloadRequest is what a client asks for when adding a file (POST

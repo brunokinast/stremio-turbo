@@ -37,6 +37,9 @@ var (
 	ErrNoSession = errors.New("no such session")
 	ErrNoTier    = errors.New("quality not offered")
 	ErrNoLeader  = errors.New("no leader yet")
+	// A play while the episode's download chooses its source (of another
+	// quality): it would cancel the download.
+	ErrDownloadChoosing = errors.New("this episode's download is choosing its source")
 )
 
 // Host is what sessions need from the engine.
@@ -245,7 +248,7 @@ func (s *Service) Update(id string, req types.PlayRequest) {
 		ss.result, ss.winner, ss.owned, ss.played, ss.err = nil, nil, false, false, ""
 		ss.state = types.PlayIdle
 	}
-	if ss.left {
+	if ss.left || (ss.pageEnded && ss.state == types.PlayHandoff) {
 		// The page came back (a page's id is its episode's): it finds its
 		// race and tests where it left them.
 		ss.left, ss.pageEnded = false, false
@@ -584,6 +587,13 @@ func (s *Service) Command(id string, cmd types.PlayCommand) error {
 		s.finishLocked(ss, leader, r.key, labelOf(s.tiers(ss), r.key), true, nil)
 		return nil
 	case types.PlayActionCancel:
+		if r := ss.run; r != nil && r.download != nil && r.waiting {
+			// A play riding the download's race stops waiting; the download
+			// goes on.
+			r.waiting, ss.played = false, false
+			ss.state = types.PlayIdle
+			return nil
+		}
 		s.cancelDownloadLocked(ss.run)
 		s.abortRun(ss, nil)
 		ss.played, ss.result, ss.winner, ss.err = false, nil, nil, ""
@@ -626,6 +636,11 @@ func (s *Service) playLocked(ss *session, key string, remember bool) error {
 		s.finishLocked(ss, t.Disk, key, t.Label, remember, nil)
 		return nil
 	}
+	if r := ss.run; r != nil && r.download != nil && !r.done && r.key != key {
+		// The episode's download is choosing its source: starting another
+		// race would cancel it without a word.
+		return ErrDownloadChoosing
+	}
 	ss.played = true
 	r := ss.run
 	if r == nil || r.key != key || (r.result == nil && (r.done || r.sources != sourcesOf(QualitySteps(tiers, key, ss.req.AvoidDV5)))) {
@@ -659,7 +674,7 @@ func (s *Service) End(id string) {
 		} else {
 			ss.left = true
 			if r := ss.run; r != nil && r.waiting {
-				r.waiting = false
+				r.waiting, ss.played = false, false
 				ss.state = types.PlayIdle
 			}
 		}

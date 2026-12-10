@@ -40,7 +40,7 @@ const episodeLong = (t: TFunction, e: EpisodeDownload): string => {
         case 'choosing':
             return t('SMART_PLAY_EPISODE_CHOOSING_OTHER');
         case 'downloading':
-            return t('SMART_PLAY_EPISODE_DOWNLOADING', { quality });
+            return quality !== '' ? t('SMART_PLAY_EPISODE_DOWNLOADING', { quality }) : t('SMART_PLAY_EPISODE_DOWNLOADING_ANY');
         case 'waiting':
             return t('SMART_PLAY_EPISODE_WAITING');
         case 'paused':
@@ -50,12 +50,16 @@ const episodeLong = (t: TFunction, e: EpisodeDownload): string => {
         case 'failed':
             return t('SMART_PLAY_EPISODE_FAILED', { quality, reason: t(`SMART_PLAY_REASON_${e.reason ?? 'keep_failed'}`) });
         case 'done':
-            return t('SMART_PLAY_EPISODE_DONE', { quality });
+            return quality !== '' ? t('SMART_PLAY_EPISODE_DONE', { quality }) : t('SMART_PLAY_DOWNLOAD_ON_DISK');
     }
     return '';
 };
 
+// A failed download beside a copy, in full.
+const failureLong = (t: TFunction, f: NonNullable<EpisodeDownload['failure']>): string =>
+    t('SMART_PLAY_EPISODE_FAILED', { quality: f.quality ?? '', reason: t(`SMART_PLAY_REASON_${f.reason}`) });
+
 // Moving: choosing or fetching (the nav badge, the season's progress).
 const isMoving = (e: EpisodeDownload) => e.state === 'choosing' || e.state === 'downloading' || e.state === 'waiting';
 
-export { episodeShort, episodeLong, isMoving, percentOf };
+export { episodeShort, episodeLong, failureLong, isMoving, percentOf };

@@ -11,7 +11,7 @@ import { LISTED_SEEDERS, WEAK_SEEDERS } from './tiers';
 import type { RankedSource, RankedTier } from './tiers';
 import type { Picking } from './useSmartPlay';
 import type { Episode } from './downloads/useEpisode';
-import { episodeLong, episodeShort } from './downloads/episodeText';
+import { episodeLong, episodeShort, failureLong } from './downloads/episodeText';
 import RacePanel from './RacePanel';
 import styles from './QualityRows.less';
 import { gb } from './format';
@@ -100,6 +100,15 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                     }
                     {download.blind ? <div className={styles['episode-download-note']}>{t('SMART_PLAY_EPISODE_BLIND')}</div> : null}
                     {download.copies > 1 ? <div className={styles['episode-download-note']}>{t('SMART_PLAY_EPISODE_COPIES', { count: download.copies })}</div> : null}
+                    {
+                        download.failure !== undefined ?
+                            <div className={classNames(styles['episode-download-note'], styles['episode-download-failure'])}>
+                                {failureLong(t, download.failure)}
+                                <Button className={styles['episode-download-link']} onClick={episode.dismiss}>{t('SMART_PLAY_DISMISS')}</Button>
+                            </div>
+                            :
+                            null
+                    }
                     {progress ? <ProgressBar className={styles['episode-download-bar']} value={download.progress} /> : null}
                 </div>
                 <div className={styles['episode-download-actions']}>

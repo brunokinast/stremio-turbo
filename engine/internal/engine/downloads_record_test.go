@@ -639,12 +639,18 @@ func TestUnkeptDeleteKeepsSharedEnds(t *testing.T) {
 	m.saveMetainfo(e.infoHash, e.t)
 	f := e.t.Files()[e2]
 	_, begin, end := e.fileLayout(e2)
+	// Unloaded: the test owns the folder (a loaded torrent's storage may touch it).
+	m.mu.Lock()
+	m.unloadLocked(e.infoHash, e)
+	m.mu.Unlock()
 	head := int64(begin)*pieceLen - f.Offset()
 	if head <= 0 {
 		t.Fatal("E02 should start inside a piece")
 	}
 	pack := filepath.Join(m.cfg.CacheRoot, e.infoHash, "pack")
-	_ = os.MkdirAll(pack, 0o700)
+	if err := os.MkdirAll(pack, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	data := make([]byte, f.Length())
 	for i := range data {
 		data[i] = byte(i%251 + 1)

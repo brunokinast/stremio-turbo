@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 import useToast from 'stremio/common/Toast/useToast';
 import { EngineError } from 'stremio/engine';
 
-const CODES = ['already_choosing', 'already_downloading', 'on_disk', 'no_tier', 'no_session', 'unreachable', 'no_server'];
+const CODES = ['already_choosing', 'already_downloading', 'on_disk', 'download_choosing', 'no_tier', 'no_session', 'unreachable', 'no_server'];
+const INFO = ['already_choosing', 'already_downloading', 'on_disk', 'download_choosing'];
 
 const useEngineErrorToast = () => {
     const { t } = useTranslation();
@@ -18,7 +19,7 @@ const useEngineErrorToast = () => {
         const code = error instanceof EngineError ? error.code : '';
         const message = error instanceof Error ? error.message : String(error);
         const title = CODES.includes(code) ? t(`SMART_PLAY_ERROR_${code}`) : t('SMART_PLAY_ERROR_GENERIC', { message });
-        toast.show({ type: code === 'already_choosing' || code === 'already_downloading' || code === 'on_disk' ? 'info' : 'error', title, timeout: 6000 });
+        toast.show({ type: INFO.includes(code) ? 'info' : 'error', title, timeout: 6000 });
     }, [t, toast]);
 };
 

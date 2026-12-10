@@ -1073,5 +1073,5 @@ func (me *regularTrackerAnnounceDispatcher) warnUnsynced(ih shortInfohash, expec
 	if expected.HasActiveWebseedRequests != actual.HasActiveWebseedRequests {
 		stale = append(stale, fmt.Sprintf("HasActiveWebseedRequests=%v (cached %v)", expected.HasActiveWebseedRequests, actual.HasActiveWebseedRequests))
 	}
-	me.logger.Warn("announce dispatcher torrent input is not synced", "fields", strings.Join(stale, ", "))
+	me.logger.Warn("announce dispatcher torrent input is not synced", "torrent", fmt.Sprintf("%x", ih), "fields", strings.Join(stale, ", "))
 }

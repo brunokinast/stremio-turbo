@@ -45,7 +45,6 @@ const patchDownload = async (infoHash: string, fileIdx: number, patch: DownloadP
     await engineFetch(`downloads/${infoHash}/${fileIdx}`, json('PATCH', patch), baseUrl ?? undefined);
 };
 
-const markWatched = (infoHash: string, fileIdx: number, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { watched: true }, baseUrl);
 const setDownloadMeta = (infoHash: string, fileIdx: number, meta: DownloadMeta, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { meta }, baseUrl);
 const setPaused = (infoHash: string, fileIdx: number, paused: boolean, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { paused }, baseUrl);
 
@@ -103,4 +102,4 @@ const dismissJob = async (id: string): Promise<void> => {
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export { putSeason, endSeason, startJob, dismissJob, newId };
-export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay, putPlayer, putAddons };
+export { EngineError, engineFetch, addDownload, patchDownload, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay, putPlayer, putAddons };

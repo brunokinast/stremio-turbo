@@ -56,11 +56,13 @@ const useEpisode = (page: string | null, metaId: string | null, videoId: string 
             dismissJob(job).catch(showError);
         }
     }, [download?.race, page, job, showError]);
+    // The failure beside a copy, else the failed download itself.
+    const failedJob = download?.failure?.job ?? job;
     const dismiss = useCallback(() => {
-        if (job !== null) {
-            dismissJob(job).catch(showError);
+        if (failedJob !== null) {
+            dismissJob(failedJob).catch(showError);
         }
-    }, [job, showError]);
+    }, [failedJob, showError]);
 
     return { download, start, startSource, leader, cancel, dismiss };
 };

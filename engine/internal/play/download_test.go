@@ -208,6 +208,14 @@ func TestEpisodesView(t *testing.T) {
 	if e := view[types.EpisodeKey("tt1", "tt1:1:6")]; e.Race == nil || e.Race.Outcome != "download" || e.Job != "d6" {
 		t.Errorf("choosing: %+v", e)
 	}
+	// A failure beside a copy is said, not hidden.
+	s.mu.Lock()
+	s.jobs["f1"] = &job{cancel: func() {}, view: types.DownloadJob{ID: "f1", Kind: types.JobKindEpisode, MetaID: "tt1", State: types.JobDone, Error: "no_space",
+		Episodes: []types.JobEpisode{{VideoID: "tt1:1:1", Season: 1, Episode: 1, Label: "4k", State: types.JobFailed, Reason: types.JobReasonNoSpace}}}}
+	s.mu.Unlock()
+	if e := s.EpisodesSnapshot(records)[types.EpisodeKey("tt1", "tt1:1:1")]; e.State != types.EpisodeDownloading || e.Failure == nil || e.Failure.Reason != "no_space" || e.Failure.Job != "f1" {
+		t.Errorf("failure beside a copy: %+v", e)
+	}
 	if _, ok := view[types.EpisodeKey("tt1", "tt1:1:9")]; ok {
 		t.Error("a test shows as a download")
 	}
@@ -235,5 +243,78 @@ func TestDownloadSurvivesThePageComingBack(t *testing.T) {
 	pageWith(t, s, "p1", "tt1:1:7", 7, streams, true)
 	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued {
 		t.Fatalf("job %+v", v.Episodes[0])
+	}
+}
+
+// Cancelling a season job keeps nothing (it used to keep every episode,
+// unmeasured, once its waves returned).
+func TestSeasonJobCancelKeepsNothing(t *testing.T) {
+	h := newJobHost(map[string]float64{"p": 6e6}, map[string]int{"p": 50})
+	h.unread = map[string]bool{"p": true} // the wave runs its full step
+	s := newJobService(h, addonOf(map[string][]string{
+		"tt1:1:1": {"p:1:50:2:1080p"},
+		"tt1:1:2": {"p:2:50:2:1080p"},
+	}))
+	defer s.Close()
+	s.UpdateSeason("c1", types.SeasonRequest{Show: types.JobShow{MetaID: "tt1", Type: "series", Name: "Show"}, Season: 1,
+		Videos: []types.JobVideo{{ID: "tt1:1:1", Season: 1, Episode: 1}, {ID: "tt1:1:2", Season: 1, Episode: 2}}})
+	waitUntil(t, "the chooser", func() bool { v := s.SeasonsSnapshot()["c1"]; return v.Loaded == 2 && v.Settled })
+	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindSeason, Season: "c1", Tier: "1080p"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DismissJob("j1"); err != nil {
+		t.Fatal(err)
+	}
+	v := jobView(t, s, "j1")
+	for _, e := range v.Episodes {
+		if e.State != types.JobFailed || e.Reason != types.JobReasonCancelled {
+			t.Fatalf("episode %+v", e)
+		}
+	}
+	if c := calls(h); strings.Contains(c, "kept") {
+		t.Fatalf("a cancelled season kept files: %s", c)
+	}
+}
+
+// Play of another quality while the episode's download chooses is refused
+// (it would cancel the download without a word); Cancel on a play riding the
+// download's race stops only the play.
+func TestPlayDuringADownload(t *testing.T) {
+	h := newJobHost(map[string]float64{"a": 1e6, "b": 2e6, "k": 5e6}, map[string]int{"a": 50, "b": 40, "k": 60})
+	h.unread = map[string]bool{"b": true}
+	s := newJobService(h, nil)
+	defer s.Close()
+	pageWith(t, s, "p1", "tt1:1:8", 8, []string{"a:0:50:2:720p", "b:0:40:2:720p", "k:0:60:10:4k"}, false)
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionDownload, Tier: "720p", Job: "d1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionPlay, Tier: "4k"}); err != ErrDownloadChoosing {
+		t.Fatalf("play of another quality: %v", err)
+	}
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionPlay, Tier: "720p"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionCancel}); err != nil {
+		t.Fatal(err)
+	}
+	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued {
+		t.Fatalf("the play's cancel cancelled the download: %+v", v.Episodes[0])
+	}
+}
+
+// A page that comes back to a handoff whose player never opened starts over.
+func TestPageBackAfterAnUnopenedHandoff(t *testing.T) {
+	h := newJobHost(map[string]float64{"a": 20e6}, map[string]int{"a": 50})
+	s := newJobService(h, nil)
+	defer s.Close()
+	pageWith(t, s, "p1", "tt1:1:9", 9, []string{"a:0:50:2:720p"}, false)
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionPlay, Tier: "720p"}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the handoff", func() bool { return s.Snapshot()["p1"].State == types.PlayHandoff })
+	s.End("p1")
+	pageWith(t, s, "p1", "tt1:1:9", 9, []string{"a:0:50:2:720p"}, false)
+	if p := s.Snapshot()["p1"]; p.State != types.PlayIdle || p.Result != nil {
+		t.Fatalf("came back to %q %+v", p.State, p.Result)
 	}
 }

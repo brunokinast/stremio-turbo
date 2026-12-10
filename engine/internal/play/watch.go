@@ -357,7 +357,7 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	if s.aheadChoosing == nil {
 		s.aheadChoosing = map[string]aheadEpisode{}
 	}
-	s.aheadChoosing[aheadKey] = aheadEpisode{metaID: f.MetaID, videoID: next.ID, season: next.Season, episode: next.Episode}
+	s.aheadChoosing[aheadKey] = aheadEpisode{metaID: f.MetaID, videoID: next.ID, typ: f.Type, name: f.Name, season: next.Season, episode: next.Episode}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -384,7 +384,9 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 		}
 		return
 	}
-	if err := s.host.Keep(src, episodeMeta(f, ep), "next", 0); err != nil {
+	meta := episodeMeta(f, ep)
+	meta.Quality = res.Step.Label
+	if err := s.host.Keep(src, meta, "next", 0); err != nil {
 		s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: err.Error()})
 		return
 	}

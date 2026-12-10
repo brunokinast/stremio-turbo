@@ -22,6 +22,7 @@ import type { StreamGroup } from 'stremio/routes/Details/Streams/useStreamsByAdd
 import type { RankedSource, RankedTier } from './tiers';
 import { getLastQuality, getQuality, qualityLabel, setQuality } from './settings/qualityMemory';
 import { getSmartPlayState, setState, useSmartPlayState } from './autoplay/session';
+import useEngineErrorToast from './engineError';
 import { gb, parseRuntime, times } from './format';
 
 type Options = {
@@ -227,17 +228,20 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         navigate(toPath(player));
     }, [result, session, metaId, tiers, core.transport, navigate, shell]);
 
+    // User actions say why they didn't work (a download choosing its source,
+    // a lost session…).
+    const showError = useEngineErrorToast();
     const play = useCallback((tierKey: string, rememberQuality = true) => {
-        playCommand(id, { action: 'play', tier: tierKey, remember: rememberQuality }).catch(() => undefined);
-    }, [id]);
+        playCommand(id, { action: 'play', tier: tierKey, remember: rememberQuality }).catch(showError);
+    }, [id, showError]);
 
     const playLeader = useCallback(() => {
-        playCommand(id, { action: 'leader' }).catch(() => undefined);
-    }, [id]);
+        playCommand(id, { action: 'leader' }).catch(showError);
+    }, [id, showError]);
 
     const cancel = useCallback(() => {
-        playCommand(id, { action: 'cancel' }).catch(() => undefined);
-    }, [id]);
+        playCommand(id, { action: 'cancel' }).catch(showError);
+    }, [id, showError]);
 
     const race = session?.state === 'picking' ? session.race ?? null : null;
     const picking: Picking | null = race !== null ? { tierKey: race.tier, label: race.label, race } : null;

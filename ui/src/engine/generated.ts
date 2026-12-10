@@ -159,6 +159,9 @@ type DownloadMeta = {
     title?: string,
     // Runtime is the episode's length in seconds (a client shows bitrate).
     runtime?: number,
+    // Quality is the quality row it was downloaded from ("4k HDR"), when a
+    // download chose it.
+    quality?: string,
 };
 
 // DownloadPatch changes a download (PATCH /downloads/:infoHash/:fileIdx); nil fields are kept.
@@ -264,6 +267,16 @@ type EpisodeDownload = {
     eta?: number,
     // Kept copies of the episode (more than one: a duplicate).
     copies: number,
+    // A download of it that failed while another copy exists (another
+    // quality, or the stuck file a retry replaced): said until dismissed.
+    failure?: EpisodeFailure,
+};
+
+// EpisodeFailure is a failed download of an episode that has a copy anyway.
+type EpisodeFailure = {
+    job: string,
+    quality?: string,
+    reason: string,
 };
 
 // EpisodeState is an episode's download, in the words every client uses.
@@ -689,4 +702,4 @@ type TooBigFile = {
     needed: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeFailure, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };

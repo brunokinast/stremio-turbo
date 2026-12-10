@@ -47,10 +47,10 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 					e.Race.Outcome = "download"
 				}
 			// A cancelled download is the user's own doing: nothing to show.
-			case je.State == types.JobFailed && je.Reason != types.JobReasonCancelled && (!seen || e.State == types.EpisodeDone):
-				if seen && e.State == types.EpisodeDone {
-					continue // on disk anyway: nothing failed to show
-				}
+			case je.State == types.JobFailed && je.Reason != types.JobReasonCancelled && seen:
+				// Another copy exists: the failure is said beside it.
+				e.Failure = &types.EpisodeFailure{Job: id, Quality: je.Label, Reason: string(je.Reason)}
+			case je.State == types.JobFailed && je.Reason != types.JobReasonCancelled:
 				e = types.EpisodeDownload{MetaID: j.view.MetaID, VideoID: je.VideoID, Type: j.show.Type, Name: j.show.Name, Season: je.Season, Episode: je.Episode,
 					State: types.EpisodeFailed, Origin: jobOrigin(j.view.Kind), Job: id, Quality: je.Label, Reason: string(je.Reason)}
 			case je.State == types.JobQueued && seen && je.Winner != nil && e.File != nil &&
@@ -71,7 +71,7 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 	// The next episode's download, while its race runs.
 	for key, ep := range s.aheadChoosing {
 		if e, ok := out[key]; !ok || e.State == types.EpisodeDone || e.State == types.EpisodeFailed {
-			out[key] = types.EpisodeDownload{MetaID: ep.metaID, VideoID: ep.videoID, Season: ep.season, Episode: ep.episode,
+			out[key] = types.EpisodeDownload{MetaID: ep.metaID, VideoID: ep.videoID, Type: ep.typ, Name: ep.name, Season: ep.season, Episode: ep.episode,
 				State: types.EpisodeChoosing, Origin: "next", Copies: e.Copies}
 		}
 	}
@@ -81,7 +81,7 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 // recordEpisode is an episode's download as its record says.
 func recordEpisode(d types.Download) types.EpisodeDownload {
 	e := types.EpisodeDownload{MetaID: d.Meta.MetaID, VideoID: d.Meta.VideoID, Type: d.Meta.Type, Name: d.Meta.Name, Season: d.Meta.Season, Episode: d.Meta.Episode,
-		Origin: recordOrigin(d.Origins), File: &types.FileRef{InfoHash: d.InfoHash, FileIdx: d.FileIdx},
+		Origin: recordOrigin(d.Origins), File: &types.FileRef{InfoHash: d.InfoHash, FileIdx: d.FileIdx}, Quality: d.Meta.Quality,
 		Progress: d.Progress, BytesCompleted: d.BytesCompleted, Size: d.Size}
 	switch d.Phase {
 	case types.DownloadPhaseComplete:
@@ -141,6 +141,6 @@ func (s *Service) downloadRunLocked(j *job) *downloadRun {
 
 // aheadEpisode is a next-episode download whose race runs.
 type aheadEpisode struct {
-	metaID, videoID string
-	season, episode int
+	metaID, videoID, typ, name string
+	season, episode            int
 }

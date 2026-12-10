@@ -105,15 +105,25 @@ func (s *Service) downloadLocked(ss *session, id, tier string, file *types.FileR
 // measured (nil: nothing, the winner is the best seeded: said, not hidden).
 func (s *Service) keepDownload(j *job, src *RankedSource, rate *float64, weak bool) {
 	meta := types.DownloadMeta{MetaID: j.show.MetaID, VideoID: j.video.ID, Type: j.show.Type, Name: j.show.Name, Poster: j.show.Poster,
-		Season: j.video.Season, Episode: j.video.Episode, Title: j.video.Title}
+		Season: j.video.Season, Episode: j.video.Episode, Title: j.video.Title, Quality: j.view.Quality}
 	measured := rate != nil && *rate > 0
 	if src.FileIdx == nil {
 		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonNoSource) })
 		return
 	}
+	if s.jobCancelled(j) {
+		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonCancelled) })
+		return
+	}
 	if err := s.host.Keep(src, meta, "manual", OrderOf(j.video.Season, j.video.Episode)); err != nil {
 		plog().Info("download couldn't keep its winner", "job", j.view.ID, "video", j.video.ID, "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "measured", measured, "err", err)
 		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, keepReason(err)) })
+		return
+	}
+	if s.jobCancelled(j) {
+		// Cancelled while Keep waited (metadata): the user doesn't want it.
+		s.host.Remove(src.InfoHash, *src.FileIdx)
+		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonCancelled) })
 		return
 	}
 	plog().Info("download kept", "job", j.view.ID, "video", j.video.ID, "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "measured", measured, "weak", weak, "rate", logRate(rate))
@@ -127,6 +137,12 @@ func (s *Service) keepDownload(j *job, src *RankedSource, rate *float64, weak bo
 			v.Bytes += *src.Size
 		}
 	})
+}
+
+func (s *Service) jobCancelled(j *job) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return j.cancelled
 }
 
 // failEpisode marks a one-episode job's episode failed.
@@ -184,7 +200,10 @@ func (s *Service) DismissJob(id string) error {
 			}
 		}
 		if !cancelled {
-			j.cancel() // a season or retry job: its runner ends it
+			// A page download keeping its winner (keepDownload checks),
+			// or a season or retry job (its runner ends it).
+			j.cancelled = true
+			j.cancel()
 		}
 	} else {
 		delete(s.jobs, id)
