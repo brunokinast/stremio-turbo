@@ -403,7 +403,10 @@ func (s *Service) backgroundLocked(ss *session) {
 	key := t.Key
 	ss.bgTimer = time.AfterFunc(s.debounce, func() {
 		s.mu.Lock()
-		if s.sessions[ss.id] != ss || ss.played || ss.bgSig != sig || (ss.run != nil && ss.run.key == key) {
+		// A race someone waits on (a download, a play) isn't replaced by a
+		// background one.
+		busy := ss.run != nil && !ss.run.done && (ss.run.download != nil || ss.run.waiting)
+		if s.sessions[ss.id] != ss || ss.played || ss.bgSig != sig || (ss.run != nil && ss.run.key == key) || busy {
 			s.mu.Unlock()
 			return
 		}

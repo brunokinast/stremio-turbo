@@ -209,3 +209,28 @@ func TestEpisodesView(t *testing.T) {
 		t.Error("a test shows as a download")
 	}
 }
+
+// A page that comes back (its streams loading again) doesn't replace its
+// download's race with a background race (seen on the emulator: the
+// returning page's background race cancelled the download).
+func TestDownloadSurvivesThePageComingBack(t *testing.T) {
+	h := newJobHost(map[string]float64{"a": 1e6, "b": 2e6, "k": 5e6}, map[string]int{"a": 50, "b": 40, "k": 60})
+	h.unread = map[string]bool{"b": true}
+	s := newJobService(h, nil)
+	s.debounce = time.Millisecond
+	defer s.Close()
+	streams := []string{"a:0:50:2:720p", "b:0:40:2:720p", "k:0:60:10:4k"}
+	pageWith(t, s, "p1", "tt1:1:7", 7, streams, true)
+	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionDownload, Tier: "720p", Job: "d1"}); err != nil {
+		t.Fatal(err)
+	}
+	s.End("p1")
+	// Back, streams still loading, then loaded: the likely 4k's background race wants to start.
+	hour := 3600.0
+	s.Update("p1", types.PlayRequest{MetaID: "tt1", VideoID: "tt1:1:7", Runtime: &hour, Quality: "4k", Background: true,
+		Meta: &types.DownloadMeta{MetaID: "tt1", VideoID: "tt1:1:7", Type: "series", Name: "Show", Season: 1, Episode: 7}})
+	pageWith(t, s, "p1", "tt1:1:7", 7, streams, true)
+	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued {
+		t.Fatalf("job %+v", v.Episodes[0])
+	}
+}
