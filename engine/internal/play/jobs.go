@@ -624,7 +624,7 @@ func (s *Service) tickJobsLocked(now time.Time) bool {
 	for id, j := range s.jobs {
 		// A failed download stays until dismissed (DismissJob), a day at most.
 		keep := JobKeep
-		if j.view.Error != "" {
+		if j.view.Error != "" && j.view.Error != string(types.JobReasonCancelled) {
 			keep = FailedJobKeep
 		}
 		if j.view.State == types.JobDone && now.Sub(j.ended) >= keep {

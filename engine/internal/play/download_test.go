@@ -130,6 +130,9 @@ func TestDownloadCancelLeaderAndDismiss(t *testing.T) {
 	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobFailed || v.Episodes[0].Reason != types.JobReasonCancelled {
 		t.Fatalf("cancelled job %+v", v.Episodes[0])
 	}
+	if e, ok := s.EpisodesSnapshot(nil)[types.EpisodeKey("tt1", "tt1:1:5")]; ok {
+		t.Fatalf("a cancelled download still shows: %+v", e)
+	}
 	if err := s.DismissJob("d1"); err != nil {
 		t.Fatal(err)
 	}

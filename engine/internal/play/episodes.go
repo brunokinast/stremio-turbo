@@ -46,7 +46,8 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 					e.Race = raceView(r.run, r.label)
 					e.Race.Outcome = "download"
 				}
-			case je.State == types.JobFailed && (!seen || e.State == types.EpisodeDone):
+			// A cancelled download is the user's own doing: nothing to show.
+			case je.State == types.JobFailed && je.Reason != types.JobReasonCancelled && (!seen || e.State == types.EpisodeDone):
 				if seen && e.State == types.EpisodeDone {
 					continue // on disk anyway: nothing failed to show
 				}
