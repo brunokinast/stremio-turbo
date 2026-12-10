@@ -43,7 +43,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const profile = useProfile();
     const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
     const goBack = useGoBack();
-    const { openVideos, fromVideos } = useEpisodeNavigation();
+    const { openVideos, fromVideos, direct } = useEpisodeNavigation();
     const { groups, loadingCount, total } = useStreamsByAddon(streams);
     // The show and episode, named on the records its downloads keep.
     const episode = useMemo(() => ({ type, name: title, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, video]);
@@ -106,7 +106,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     // Which episode this is, always in full: the show, "S6 E6" and its title
     // ("Continue" when the page opened at the library's resume point, as
     // Continue Watching and Resume do, rather than from the episode list).
-    const resuming = video !== null && !fromVideos && libraryItem !== null && libraryItem.state.video_id === video.id;
+    const resuming = video !== null && (direct || !fromVideos) && libraryItem !== null && libraryItem.state.video_id === video.id;
     const heading = video !== null || typeof title === 'string' ?
         [resuming ? t('SMART_PLAY_CONTINUE') : null, title, video !== null ? getEpisodeLabel(video) : null, video?.title]
             .filter((part, index, parts) => typeof part === 'string' && part.length > 0 && parts.indexOf(part) === index).join(' · ')

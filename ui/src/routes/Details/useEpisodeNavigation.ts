@@ -7,6 +7,10 @@ import { toPath } from 'stremio-router';
 type HistoryState = {
     from?: unknown,
     fromVideos?: boolean,
+    // Opened by a link straight to the episode (Continue Watching, Resume,
+    // the Board), not from the episode list (insertVideos puts the list
+    // underneath, for Back).
+    direct?: boolean,
 } | null;
 
 const getVideosPath = (video: Video) => {
@@ -19,9 +23,10 @@ const useEpisodeNavigation = () => {
     const navigate = useNavigate();
     const state = location.state as HistoryState;
     const fromVideos = state?.fromVideos === true;
+    const direct = state?.direct === true;
 
     const openEpisode = useCallback((href: string) => {
-        navigate(toPath(href), { state: { ...state, fromVideos: true } });
+        navigate(toPath(href), { state: { ...state, fromVideos: true, direct: false } });
     }, [navigate, state]);
 
     const openVideos = useCallback((video: Video) => {
@@ -34,10 +39,10 @@ const useEpisodeNavigation = () => {
 
     const insertVideos = useCallback((video: Video) => {
         navigate(getVideosPath(video), { replace: true, state: { from: state?.from } });
-        navigate(`${location.pathname}${location.search}`, { state: { ...state, fromVideos: true } });
+        navigate(`${location.pathname}${location.search}`, { state: { ...state, fromVideos: true, direct: true } });
     }, [navigate, location.pathname, location.search, state]);
 
-    return { fromVideos, openEpisode, openVideos, insertVideos };
+    return { fromVideos, direct, openEpisode, openVideos, insertVideos };
 };
 
 export default useEpisodeNavigation;
