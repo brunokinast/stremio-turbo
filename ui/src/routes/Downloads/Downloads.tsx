@@ -13,11 +13,12 @@ import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremio/components';
 import { useDownloads } from 'stremio/smartPlay/downloads';
-import { canWatch, useWatchDownload } from 'stremio/smartPlay/downloads';
+import { canWatch, episodeLong, useWatchDownload } from 'stremio/smartPlay/downloads';
+import { useEngineErrorToast } from 'stremio/smartPlay';
 import { useOnline } from 'stremio/smartPlay/offline';
 import { usePlatform } from 'stremio/common/Platform';
 import useMediaQuery from 'stremio/common/useMediaQuery';
-import { newId, startJob, useJobs } from 'stremio/engine';
+import { dismissJob, newId, startJob, useEpisodes, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
 import DownloadRow from './DownloadRow';
@@ -38,6 +39,13 @@ const Downloads = () => {
     const { t } = useTranslation();
     const { shell } = usePlatform();
     const { downloads, disk, loaded, remove, pause, resume, baseUrl } = useDownloads();
+    const showError = useEngineErrorToast();
+    // Downloads with no file yet: choosing a source, or failed (until
+    // dismissed). Their files appear below once kept.
+    const episodes = useEpisodes();
+    const pendingEpisodes = useMemo(() => Object.values(episodes ?? {})
+        .filter((e) => (e.state === 'choosing' || e.state === 'failed') && e.file === undefined)
+        .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '') || a.season - b.season || a.episode - b.episode), [episodes]);
     const online = useOnline();
     const watch = useWatchDownload(baseUrl, online);
     // Stalled files whose other-source job runs, by file (the job's id).
@@ -54,12 +62,15 @@ const Downloads = () => {
         }
         const id = newId('r');
         setRetryJobs((previous) => new Map(previous).set(key, id));
-        startJob(id, { kind: 'retry', file: { infoHash: record.infoHash, fileIdx: record.fileIdx } }).catch(() => setRetryJobs((previous) => {
-            const next = new Map(previous);
-            next.delete(key);
-            return next;
-        }));
-    }, [baseUrl, isRetrying]);
+        startJob(id, { kind: 'retry', file: { infoHash: record.infoHash, fileIdx: record.fileIdx } }).catch((error) => {
+            showError(error);
+            setRetryJobs((previous) => {
+                const next = new Map(previous);
+                next.delete(key);
+                return next;
+            });
+        });
+    }, [baseUrl, isRetrying, showError]);
     const [filter, setFilter] = useState<Filter>('all');
     const [sort, setSort] = useState<Sort>('size');
     const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -114,13 +125,13 @@ const Downloads = () => {
         }
         setBusy(true);
         const records: Download[] = pending.items.map((item) => item.record);
-        remove(records).finally(() => {
+        remove(records).catch(showError).finally(() => {
             const gone = new Set(records.map(recordKey));
             setSelected((current) => new Set(Array.from(current).filter((key) => !gone.has(key))));
             setPending(null);
             setBusy(false);
         });
-    }, [pending, remove]);
+    }, [pending, remove, showError]);
 
     const filterChips = {
         options: [
@@ -152,8 +163,8 @@ const Downloads = () => {
             selecting={selecting}
             retrying={isRetrying(`${item.record.infoHash}:${item.record.fileIdx}`)}
             onToggle={(on) => toggle([item.key], on)}
-            onPause={(record) => pause(record, true)}
-            onResume={resume}
+            onPause={(record) => pause(record, true).catch(showError)}
+            onResume={(record) => resume(record).catch(showError)}
             onRetry={retry}
             onWatch={canWatch(item.record, online) ? () => watch(item.record) : null}
             onDelete={(one) => ask([one])}
@@ -232,10 +243,39 @@ const Downloads = () => {
                 </div>
                 <div className={classnames(styles['list'], { [styles['with-bulk']]: selectedItems.length > 0 })}>
                     {
+                        pendingEpisodes.length > 0 ?
+                            <div className={styles['pending']}>
+                                <div className={styles['pending-title']}>{t('SMART_PLAY_DOWNLOADS_PENDING')}</div>
+                                {
+                                    pendingEpisodes.map((e) => (
+                                        <div key={`${e.metaId}|${e.videoId}`} className={classnames(styles['pending-row'], styles[e.state])}>
+                                            <div className={styles['pending-name']}>
+                                                {[e.name, e.season > 0 || e.episode > 0 ? `S${e.season} E${e.episode}` : null, e.quality].filter(Boolean).join(' · ')}
+                                            </div>
+                                            <div className={styles['pending-state']}>{episodeLong(t, e)}</div>
+                                            <Button className={styles['pending-action']} href={`#/detail/${e.type ?? 'series'}/${encodeURIComponent(e.metaId)}/${encodeURIComponent(e.videoId)}`}>
+                                                {t('SMART_PLAY_DOWNLOADS_OPEN_EPISODE')}
+                                            </Button>
+                                            {
+                                                e.job !== undefined ?
+                                                    <Button className={styles['pending-action']} onClick={() => dismissJob(e.job as string).catch(showError)}>
+                                                        {e.state === 'choosing' ? t('SMART_PLAY_CANCEL') : t('SMART_PLAY_DISMISS')}
+                                                    </Button>
+                                                    :
+                                                    null
+                                            }
+                                        </div>
+                                    ))
+                                }
+                            </div>
+                            :
+                            null
+                    }
+                    {
                         downloads === null ?
                             <div className={styles['empty']}>{loaded ? t('SMART_PLAY_DOWNLOADS_UNAVAILABLE') : t('SMART_PLAY_DOWNLOADS_LOADING')}</div>
                             :
-                            groups.length === 0 ?
+                            groups.length === 0 && pendingEpisodes.length === 0 ?
                                 <div className={styles['empty']}>
                                     <Icon className={styles['empty-icon']} name={'download'} />
                                     <div>{filter === 'all' ? t('SMART_PLAY_DOWNLOADS_EMPTY') : t('SMART_PLAY_DOWNLOADS_EMPTY_FILTER')}</div>

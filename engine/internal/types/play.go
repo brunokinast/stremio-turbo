@@ -506,6 +506,8 @@ const (
 type EpisodeDownload struct {
 	MetaID  string       `json:"metaId"`
 	VideoID string       `json:"videoId"`
+	Type    string       `json:"type,omitempty"`
+	Name    string       `json:"name,omitempty"` // the show's
 	Season  int          `json:"season"`
 	Episode int          `json:"episode"`
 	State   EpisodeState `json:"state"`

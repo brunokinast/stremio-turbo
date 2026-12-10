@@ -1,5 +1,5 @@
 // The Downloads screen's grouping: by show (client-named and parsed records
-// merge by name), unknown files last, temporary tests only while they move.
+// merge by name), unknown files last, never a race's temporary tests.
 
 jest.mock('stremio/smartPlay', () => {
     const release = jest.requireActual('../../src/smartPlay/parseRelease');
@@ -24,11 +24,13 @@ describe('groupDownloads', () => {
         expect(groups[0].items.map((item) => item.episodeLabel)).toEqual(['S2 E1', 'S2 E2']);
     });
 
-    it('lists a temporary test only while it moves', () => {
+    // A race's test isn't a download (finding 55): a download choosing its
+    // source shows as one of the episodes above the files instead.
+    it('never lists a temporary test', () => {
         const groups = groupDownloads([
             record('a', 0, { kind: 'temporary', state: 'idle', phase: 'testing', path: 'Show.S01E01.1080p.mkv' }),
             record('b', 0, { kind: 'temporary', state: 'downloading', phase: 'testing', path: 'Show.S01E02.1080p.mkv' }),
         ], 'all', 'size');
-        expect(groups.flatMap((g) => g.items.map((item) => item.record.infoHash))).toEqual(['b']);
+        expect(groups.flatMap((g) => g.items.map((item) => item.record.infoHash))).toEqual([]);
     });
 });

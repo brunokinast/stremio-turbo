@@ -18,7 +18,8 @@ import useScrollMemory from './useScrollMemory';
 import useSeasons from 'stremio/common/useSeasons';
 import type { ScrollMemory } from './useScrollMemory';
 import styles from './Videos.less';
-import { useEpisodeDownloads, SeasonDownload, useOnline } from 'stremio/smartPlay';
+import { SeasonDownload, useOnline } from 'stremio/smartPlay';
+import { episodeKey, removeDownload, useEpisodes } from 'stremio/engine';
 
 export type { ScrollMemory };
 
@@ -85,9 +86,15 @@ const Videos = ({
     const seasonWatched = useMemo(() => videos.every((video) => video.watched), [videos]);
     // Offline, only downloaded episodes can play: the others are dimmed.
     const online = useOnline();
-    // Smart play: episodes downloaded ahead, and how far each download is.
-    const videoIds = useMemo(() => videos.map(({ id }) => id), [videos]);
-    const episodeDownloads = useEpisodeDownloads(metaItem?.id ?? null, videoIds);
+    // Each episode's download (the engine's reading of it).
+    const episodes = useEpisodes();
+    const downloadOf = useCallback((videoId: string) => metaItem === null ? null : episodes?.[episodeKey(metaItem.id, videoId)] ?? null, [episodes, metaItem]);
+    const removeEpisodeDownload = useCallback((videoId: string) => {
+        const file = downloadOf(videoId)?.file;
+        if (file !== undefined) {
+            removeDownload(file.infoHash, file.fileIdx).catch(() => undefined);
+        }
+    }, [downloadOf]);
 
     const ready = metaItem !== null && !error && videos.length > 0;
     const onSelectVideo = useScrollMemory(listRef, scrollMemoryRef, `${metaItem?.id}:${selectedSeason}`, ready && !hidden);
@@ -177,9 +184,9 @@ const Videos = ({
                             onSelect={onSelectVideo}
                             onMarkVideoWatched={onMarkVideoWatched}
                             onMarkSeasonWatched={onMarkSeasonWatched}
-                            download={episodeDownloads.downloads.get(video.id) ?? null}
-                            unavailable={!online && !episodeDownloads.downloads.has(video.id)}
-                            onRemoveDownload={episodeDownloads.remove}
+                            download={downloadOf(video.id)}
+                            unavailable={!online && (downloadOf(video.id)?.bytesCompleted ?? 0) === 0}
+                            onRemoveDownload={removeEpisodeDownload}
                         />
                     ))
                 }

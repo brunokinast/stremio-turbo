@@ -234,6 +234,9 @@ type Episode = {
 type EpisodeDownload = {
     metaId: string,
     videoId: string,
+    type?: string,
+    // the show's
+    name?: string,
     season: number,
     episode: number,
     state: EpisodeState,

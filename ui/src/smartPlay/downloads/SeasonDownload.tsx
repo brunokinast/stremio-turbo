@@ -13,10 +13,12 @@ import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
 import ModalDialog from 'stremio/components/ModalDialog';
-import { endSeason, newId, putSeason, startJob, useJobs, useSeasonView } from 'stremio/engine';
-import type { DownloadJob, SeasonRequest, SeasonRow } from 'stremio/engine';
+import { endSeason, episodeKey, newId, putSeason, startJob, useEpisodes, useJobs, useSeasonView } from 'stremio/engine';
+import type { DownloadJob, EpisodeDownload, SeasonRequest, SeasonRow } from 'stremio/engine';
 import { WEAK_SEEDERS } from '../tiers';
-import { isComplete, useDownloads } from './downloads';
+import { useDownloads } from './downloads';
+import { isMoving } from './episodeText';
+import useEngineErrorToast from '../engineError';
 import { getQuality } from '../settings/qualityMemory';
 import styles from './SeasonDownload.less';
 import { gb, stepDowns } from '../format';
@@ -68,7 +70,9 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
-    const { downloads: records, disk } = useDownloads();
+    const { disk } = useDownloads();
+    const episodes = useEpisodes();
+    const showError = useEngineErrorToast();
     const jobs = useJobs();
     const { id: chooser, view } = useSeasonChooser(open, show, season, videos);
     const remembered = getQuality(show.id);
@@ -76,11 +80,10 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     const loading = view === null || view.loaded < view.total;
     const settled = view?.settled ?? false;
 
-    // The season's records, by episode.
-    const seasonRecords = useMemo(() => {
-        const ids = new Set(videos.map(({ id }) => id));
-        return (records ?? []).filter((d) => d.kind === 'kept' && d.meta?.metaId === show.id && d.meta?.videoId !== undefined && ids.has(d.meta.videoId));
-    }, [records, videos, show.id]);
+    // The season's episodes' downloads (the engine's reading of each).
+    const seasonEpisodes = useMemo(() => videos
+        .map((video) => episodes?.[episodeKey(show.id, video.id)])
+        .filter((e): e is EpisodeDownload => e !== undefined), [episodes, videos, show.id]);
 
     // This season's jobs, oldest first (ids start with their time).
     const seasonJobs = useMemo(() => Object.values(jobs ?? {})
@@ -89,15 +92,17 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     const seasonJob = seasonJobs.find((job) => job.state === 'racing') ?? null;
     const lastJob = seasonJobs[seasonJobs.length - 1] ?? null;
 
-    // The button's status: racing, then progress over the season's records.
+    // The button's status: choosing, then progress over the season's
+    // episodes.
     const aired = videos.filter((video) => !video.upcoming).length;
-    const onDisk = videos.filter((video) => seasonRecords.some((d) => d.meta?.videoId === video.id && isComplete(d))).length;
-    const moving = seasonRecords.filter((d) => !isComplete(d));
-    const percent = seasonRecords.length > 0 ?
-        Math.floor(100 * seasonRecords.reduce((sum, d) => sum + d.bytesCompleted, 0) / Math.max(1, seasonRecords.reduce((sum, d) => sum + d.size, 0)))
+    const onDisk = seasonEpisodes.filter((e) => e.state === 'done').length;
+    const moving = seasonEpisodes.filter(isMoving);
+    const counted = seasonEpisodes.filter((e) => e.state !== 'failed' && e.size > 0);
+    const percent = counted.length > 0 ?
+        Math.floor(100 * counted.reduce((sum, e) => sum + e.bytesCompleted, 0) / Math.max(1, counted.reduce((sum, e) => sum + e.size, 0)))
         :
         0;
-    const status = seasonJob !== null ?
+    const status = seasonJob !== null || seasonEpisodes.some((e) => e.state === 'choosing') ?
         t('SMART_PLAY_SEASON_CHOOSING')
         :
         aired > 0 && onDisk >= aired ?
@@ -118,10 +123,9 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
 
     const download = useCallback((row: SeasonRow) => {
         if (chooser !== null && row.episodes.length > 0) {
-            startJob(newId('j'), { kind: 'season', season: chooser, tier: row.key }).catch(() => undefined);
-            setExpanded(row.key);
+            startJob(newId('j'), { kind: 'season', season: chooser, tier: row.key }).then(() => setExpanded(row.key), showError);
         }
-    }, [chooser]);
+    }, [chooser, showError]);
 
     const renderSeeders = (seeders: number | null) => (
         <span className={styles['seeders']}>

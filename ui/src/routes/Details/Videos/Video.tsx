@@ -13,7 +13,8 @@ import WatchedBadge from 'stremio/components/WatchedBadge';
 import useRowMenu from '../useRowMenu';
 import { hidesSpoiler } from '../format';
 import { getScrollParent } from './useScrollMemory';
-import type { EpisodeDownload } from 'stremio/smartPlay';
+import { episodeShort } from 'stremio/smartPlay';
+import type { EpisodeDownload } from 'stremio/engine';
 import styles from './Video.less';
 
 type Props = {
@@ -27,7 +28,7 @@ type Props = {
     onSelect: () => void,
     onMarkVideoWatched: (video: Pick<Video, 'id' | 'released'>, watched: boolean) => void,
     onMarkSeasonWatched: (season: number, watched: boolean) => void,
-    // Smart play: the episode's download ahead, if any.
+    // The episode's download (the engine's reading of it), if any.
     download?: EpisodeDownload | null,
     onRemoveDownload?: (videoId: string) => void,
     // Offline and not downloaded: shown dimmed.
@@ -53,18 +54,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
     const hasProgress = typeof progress === 'number' && progress > 0;
     const blurThumbnail = hidesSpoiler(video, hideSpoilers);
     const shouldScroll = selected && (!watched || hasProgress);
-    const downloadLabel = download === null ? null :
-        download.state === 'complete' ? t('SMART_PLAY_DOWNLOAD_ON_DISK') :
-            download.state === 'queued' ? t('SMART_PLAY_DOWNLOAD_QUEUED') :
-                download.state === 'paused' ? t('SMART_PLAY_DOWNLOAD_PAUSED') :
-                    download.rate > 0 ?
-                        t('SMART_PLAY_DOWNLOAD_PROGRESS', {
-                            percent: Math.floor(100 * download.bytesCompleted / Math.max(1, download.size)),
-                            rate: (download.rate / 1e6).toFixed(1),
-                            minutes: Math.max(1, Math.round((download.size - download.bytesCompleted) / download.rate / 60)),
-                        })
-                        :
-                        t('SMART_PLAY_DOWNLOAD_PERCENT', { percent: Math.floor(100 * download.bytesCompleted / Math.max(1, download.size)) });
+    const downloadLabel = download === null ? null : episodeShort(t, download);
 
     useEffect(() => {
         const row = rowRef.current;
@@ -173,7 +163,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
                     }
                     {
                         downloadLabel !== null ?
-                            <span className={styles['download']} title={download?.name}>
+                            <span className={styles['download']} title={download?.quality}>
                                 <Icon className={styles['download-icon']} name={'download'} />
                                 {downloadLabel}
                             </span>
@@ -184,7 +174,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
             </div>
             {children}
         </Button>
-    ), [selected, watched, title, thumbnail, blurThumbnail, hasProgress, progress, episode, id, releasedLabel, scheduled, minutesLeft, upcoming, downloadLabel, download?.name, t]);
+    ), [selected, watched, title, thumbnail, blurThumbnail, hasProgress, progress, episode, id, releasedLabel, scheduled, minutesLeft, upcoming, downloadLabel, download?.quality, t]);
 
     const renderMenu = useCallback(() => (
         <div className={styles['menu']} {...menuProps}>

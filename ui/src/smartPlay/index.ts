@@ -14,11 +14,12 @@ import type { Quality } from './parseRelease';
 const START_BUFFER_SECONDS = START_BUFFER_MS / 1000;
 
 export * from './format';
-export { useEpisodeDownloads, useEpisodeDownload, SeasonDownload } from './downloads';
-export type { EpisodeDownload } from './downloads';
+export { useEpisode, SeasonDownload, episodeShort } from './downloads';
+export type { Episode } from './downloads';
 export { useOnline } from './offline';
 export { requestAutoplay, hasRememberedQuality, offersRememberedQuality, useStarting } from './autoplay';
 export { SmartPlayServices } from './notices';
 export { useAheadToggle } from './settings';
 export type { Quality };
 export { usePlayerSmartPlay, QualityRows, useSmartPlay, useStartBuffer, START_BUFFER_SECONDS, parseRelease, parseQuality, resolutionRank };
+export { default as useEngineErrorToast } from './engineError';

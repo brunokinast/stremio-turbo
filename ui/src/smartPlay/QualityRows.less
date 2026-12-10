@@ -3,6 +3,7 @@
 @import (reference) '~stremio/routes/Details/variables.less';
 
 @import (reference) './colors.less';
+@import (reference) '~stremio/common/screen-sizes.less';
 
 .quality-rows {
     display: flex;
@@ -463,5 +464,88 @@
 
     to {
         background-position: 150% 0;
+    }
+}
+
+// The episode's download, above the rows: what's happening and what to do.
+.episode-download {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.875rem 1.125rem;
+    margin-bottom: 0.375rem;
+    border-radius: var(--border-radius);
+    background-color: var(--overlay-color);
+    border-left: 0.25rem solid @healthy;
+
+    &.failed, &.stuck {
+        border-left-color: @danger;
+    }
+
+    &.paused, &.waiting {
+        border-left-color: @weak;
+    }
+
+    .episode-download-icon {
+        flex: none;
+        width: 1.5rem;
+        height: 1.5rem;
+        color: @healthy;
+    }
+
+    &.failed .episode-download-icon, &.stuck .episode-download-icon {
+        color: @danger;
+    }
+
+    .episode-download-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        color: var(--primary-foreground-color);
+    }
+
+    .episode-download-title {
+        font-weight: 600;
+    }
+
+    .episode-download-detail, .episode-download-note {
+        font-size: 0.9rem;
+        opacity: 0.8;
+    }
+
+    .episode-download-bar {
+        margin-top: 0.25rem;
+    }
+
+    .episode-download-actions {
+        flex: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .episode-download-action {
+        min-height: 2.75rem;
+        padding: 0 1rem;
+        border-radius: 1.4rem;
+        display: flex;
+        align-items: center;
+        color: var(--primary-foreground-color);
+        background-color: var(--overlay-color);
+
+        &:hover {
+            background-color: var(--secondary-accent-color);
+        }
+    }
+
+    @media (max-width: @minimum) {
+        flex-wrap: wrap;
+
+        .episode-download-actions {
+            width: 100%;
+            justify-content: flex-end;
+        }
     }
 }

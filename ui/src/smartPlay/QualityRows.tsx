@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
@@ -9,14 +9,12 @@ import ProgressBar from 'stremio/components/ProgressBar';
 import StreamCard from 'stremio/routes/Details/Streams/Stream';
 import { LISTED_SEEDERS, WEAK_SEEDERS } from './tiers';
 import type { RankedSource, RankedTier } from './tiers';
-import type { CandidateView as Candidate } from 'stremio/engine';
 import type { Picking } from './useSmartPlay';
-import type { EpisodeDownloadState } from './downloads/useEpisodeDownload';
+import type { Episode } from './downloads/useEpisode';
+import { episodeLong, episodeShort } from './downloads/episodeText';
+import RacePanel from './RacePanel';
 import styles from './QualityRows.less';
-import { gb, times, UNKNOWN } from './format';
-
-// A race row's speed bar is full at this many times the speed playback needs.
-const RACE_BAR_FULL = 3;
+import { gb } from './format';
 
 type Props = {
     tiers: RankedTier[],
@@ -32,71 +30,96 @@ type Props = {
     onPlay: (tierKey: string) => void,
     onPlayLeader: () => void,
     onCancel: () => void,
-    // Manual downloads: the episode's record or race, and the
-    // actions; absent where downloads aren't offered.
-    episodeDownload?: EpisodeDownloadState | null,
+    // The episode's download and its commands; absent where downloads
+    // aren't offered.
+    episode?: Episode | null,
 };
 
-const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleased, canMarkWatched, playerType, onPlay, onPlayLeader, onCancel, episodeDownload = null }: Props) => {
+const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleased, canMarkWatched, playerType, onPlay, onPlayLeader, onCancel, episode = null }: Props) => {
     const { t } = useTranslation();
     const [expanded, setExpanded] = useState<string | null>(null);
-    // A race started from elsewhere (Resume, at the page's top on a phone) brings its panel into view.
-    const racingRef = useRef<HTMLDivElement>(null);
-    const isRacing = picking !== null;
-    useEffect(() => {
-        if (isRacing) racingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, [isRacing]);
+    const download = episode?.download ?? null;
+    // The tier the episode's download is from (its file among the tier's
+    // sources, or its quality's label): that row offers no ⬇.
+    const downloadTier = download === null ? null : tiers.find((tier) =>
+        (download.file !== undefined && tier.sources.some((source) => source.infoHash === download.file?.infoHash && source.fileIdx === download.file?.fileIdx)) ||
+        (download.quality !== undefined && tier.label === download.quality)) ?? null;
+    const busy = download !== null && download.state === 'choosing';
 
-    // A quality row's download control, in a column of its own on every row
-    // (so the play buttons stay aligned): ⬇ races this tier and keeps the
-    // fastest. A tier on disk, or an episode already downloading or being
-    // chosen, leaves it empty (downloads are managed on the Downloads screen).
+    // A quality row's ⬇, in a column of its own on every row (so the play
+    // buttons stay aligned): races this quality's sources and keeps the
+    // fastest. None on a tier on disk, the download's own tier, or while
+    // the episode chooses a source.
     const renderDownload = (tier: RankedTier) => {
-        if (episodeDownload === null) {
+        if (episode === null) {
             return null;
         }
-        const { record, racing } = episodeDownload;
-        if (tier.disk !== null || record !== null || racing !== null) {
+        if (tier.disk !== null || busy || (downloadTier === tier && download?.state !== 'failed')) {
             return <div className={styles['download-cell']} />;
         }
         return (
-            <Button className={styles['download']} title={t('SMART_PLAY_MANUAL_DOWNLOAD_HINT', { quality: tier.label })} onClick={() => episodeDownload.download(tier.key)}>
+            <Button className={styles['download']} title={t('SMART_PLAY_MANUAL_DOWNLOAD_HINT', { quality: tier.label })} onClick={() => episode.start(tier.key)}>
                 <Icon className={styles['icon']} name={'download'} />
             </Button>
         );
     };
 
-    // What the row says in place of its live count while this episode is
-    // being chosen or downloaded from it.
-    const downloadStatus = (tier: RankedTier) => {
-        if (episodeDownload === null || tier.disk !== null) {
-            return null;
-        }
-        const { record, racing } = episodeDownload;
-        if (record !== null && tier.sources.some((source) => source.infoHash === record.infoHash && source.fileIdx === record.fileIdx)) {
-            const percent = Math.floor(100 * record.bytesCompleted / Math.max(1, record.size));
-            return (
-                <span className={styles['download-status']} title={t('SMART_PLAY_MANUAL_RECORD_HINT')}>
-                    <Icon className={styles['download-status-icon']} name={'download'} />
-                    {record.state === 'paused' ? t('SMART_PLAY_DOWNLOAD_PAUSED') : t('SMART_PLAY_DOWNLOAD_PERCENT', { percent })}
-                </span>
-            );
-        }
-        if (racing !== null && racing.tier === tier.key) {
-            return <span className={classNames(styles['download-status'], styles['checking'])}>{t('SMART_PLAY_MANUAL_CHOOSING')}</span>;
-        }
-        return null;
-    };
-
     // A source card's ⬇: keeps exactly that source (no race).
     const renderSourceDownload = (tier: RankedTier, source: RankedSource) => {
-        if (episodeDownload === null || source.onDisk !== null || source.fileIdx === null || episodeDownload.record !== null || episodeDownload.racing !== null) {
+        const mine = download?.file !== undefined && download.file.infoHash === source.infoHash && download.file.fileIdx === source.fileIdx;
+        if (episode === null || source.onDisk !== null || source.fileIdx === null || busy || mine) {
             return null;
         }
         return (
-            <Button className={styles['source-download']} title={t('SMART_PLAY_MANUAL_SOURCE_HINT')} onClick={() => episodeDownload.downloadSource(source, tier.key)}>
+            <Button className={styles['source-download']} title={t('SMART_PLAY_MANUAL_SOURCE_HINT')} onClick={() => episode.startSource(source, tier.key)}>
                 <Icon className={styles['icon']} name={'download'} />
             </Button>
+        );
+    };
+
+    // The episode's download above the rows, whatever page it was started
+    // from: what's happening, and what can be done about it.
+    const renderBanner = () => {
+        if (episode === null || download === null) {
+            return null;
+        }
+        const retryTier = downloadTier ?? tiers.find((tier) => tier.label === download.quality) ?? null;
+        const progress = download.state === 'downloading' || download.state === 'waiting' || download.state === 'stuck' || download.state === 'paused';
+        return (
+            <div className={classNames(styles['episode-download'], styles[download.state])} role={'status'}>
+                <Icon className={styles['episode-download-icon']} name={'download'} />
+                <div className={styles['episode-download-text']}>
+                    <div className={styles['episode-download-title']}>{episodeLong(t, download)}</div>
+                    {
+                        progress ?
+                            <div className={styles['episode-download-detail']}>
+                                {episodeShort(t, download)}{download.size > 0 ? ` · ${gb(download.bytesCompleted)} / ${gb(download.size)} GB` : ''}
+                            </div>
+                            :
+                            null
+                    }
+                    {download.blind ? <div className={styles['episode-download-note']}>{t('SMART_PLAY_EPISODE_BLIND')}</div> : null}
+                    {download.copies > 1 ? <div className={styles['episode-download-note']}>{t('SMART_PLAY_EPISODE_COPIES', { count: download.copies })}</div> : null}
+                    {progress ? <ProgressBar className={styles['episode-download-bar']} value={download.progress} /> : null}
+                </div>
+                <div className={styles['episode-download-actions']}>
+                    {
+                        download.state === 'failed' && retryTier !== null ?
+                            <Button className={styles['episode-download-action']} onClick={() => episode.start(retryTier.key)}>{t('SMART_PLAY_RETRY')}</Button>
+                            :
+                            null
+                    }
+                    {
+                        download.state === 'failed' ?
+                            <Button className={styles['episode-download-action']} onClick={episode.dismiss}>{t('SMART_PLAY_DISMISS')}</Button>
+                            :
+                            download.state === 'choosing' ?
+                                <Button className={styles['episode-download-action']} onClick={episode.cancel}>{t('SMART_PLAY_CANCEL')}</Button>
+                                :
+                                <Button className={styles['episode-download-action']} href={'#/downloads'}>{t('SMART_PLAY_EPISODE_MANAGE')}</Button>
+                    }
+                </div>
+            </div>
         );
     };
 
@@ -146,105 +169,17 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
         );
     }, [renderSeeders, renderOnDisk]);
 
-    const timesX = (ratio: number | null) => ratio === null ? UNKNOWN : `${times(ratio)}×`;
-
-    // One candidate of the step being tested: how many times the speed it
-    // needs it downloads (or what it's waiting for), short for the row and in
-    // full for its tooltip.
-    const candidateStatus = (candidate: Candidate) => {
-        if (candidate.need === 0) {
-            return { short: t('SMART_PLAY_DOWNLOAD_ON_DISK'), full: t('SMART_PLAY_DOWNLOAD_ON_DISK') };
-        }
-        if (candidate.ratio === null) {
-            return { short: t('SMART_PLAY_DOWNLOADS_CONNECTING'), full: t('SMART_PLAY_DOWNLOADS_CONNECTING') };
-        }
-        const full = candidate.live ? t('SMART_PLAY_CANDIDATE_HEALTH', { ratio: timesX(candidate.ratio) }) : t('SMART_PLAY_CANDIDATE_REMEMBERED', { ratio: timesX(candidate.ratio) });
-        // A remembered rate says so: it isn't this play's measurement.
-        return { short: candidate.live ? timesX(candidate.ratio) : full, full };
-    };
-
-    // The candidate's speed against what playback needs, as a bar: full at
-    // RACE_BAR_FULL times, with a tick at the health margin.
-    const renderRaceBar = (candidate: Candidate, margin: number) => {
-        const ratio = candidate.need === 0 ? RACE_BAR_FULL : candidate.ratio;
-        const fill = ratio === null ? 0 : Math.min(1, ratio / RACE_BAR_FULL);
-        const healthy = candidate.healthy || candidate.need === 0;
-        return (
-            <span className={styles['race-bar']}>
-                <span className={classNames(styles['race-fill'], { [styles['healthy']]: healthy, [styles['remembered']]: !candidate.live })} style={{ width: `${(fill * 100).toFixed(1)}%` }} />
-                <span className={styles['race-tick']} style={{ left: `${(margin / RACE_BAR_FULL * 100).toFixed(1)}%` }} title={t('SMART_PLAY_RACE_MARGIN', { ratio: `${times(margin)}×` })} />
-            </span>
-        );
-    };
-
     if (picking !== null) {
-        const race = picking.race;
-        const steps = race.steps;
-        const passed = steps.filter(({ result }) => result === 'too-slow');
-        const current = steps.filter(({ result }) => result !== 'too-slow');
-        return (
-            <div ref={racingRef} className={styles['racing']} role={'status'}>
-                <div className={styles['racing-label']}>{t('SMART_PLAY_FINDING', { quality: picking.label })}</div>
-                <div className={styles['racing-line']} />
-                <div className={styles['steps']}>
-                    {
-                        passed.length > 0 ?
-                            <div className={styles['passed']}>
-                                {passed.map(({ label, best }) => `${label} · ${t('SMART_PLAY_STEP_TOO_SLOW', { ratio: timesX(best) })}`).join('  →  ')}
-                            </div>
-                            :
-                            null
-                    }
-                    {
-                        current.map(({ key, label, result, best }, index) => (
-                            <div key={key + index} className={classNames(styles['step'], styles[result])}>
-                                <div className={styles['step-head']}>
-                                    <span className={styles['step-label']}>{label}</span>
-                                    <span className={styles['step-result']}>
-                                        {
-                                            result === 'testing' ? t('SMART_PLAY_STEP_TESTING') : t('SMART_PLAY_STEP_HEALTHY', { ratio: timesX(best) })
-                                        }
-                                    </span>
-                                </div>
-                                {
-                                    result === 'testing' ?
-                                        <div className={styles['racers']}>
-                                            {
-                                                race.candidates.map((candidate) => {
-                                                    const status = candidateStatus(candidate);
-                                                    return (
-                                                        <div key={candidate.id} className={classNames(styles['racer'], { [styles['leader']]: race.leader === candidate.id })} title={status.full}>
-                                                            <span className={styles['racer-size']}>{candidate.size !== null ? `${gb(candidate.size)} GB` : UNKNOWN}</span>
-                                                            <span className={styles['racer-seeders']}>{candidate.need === 0 ? null : renderSeeders(candidate.seeders)}</span>
-                                                            {renderRaceBar(candidate, race.margin)}
-                                                            <span className={classNames(styles['racer-status'], { [styles['pending']]: candidate.ratio === null && candidate.need !== 0 })}>{status.short}</span>
-                                                        </div>
-                                                    );
-                                                })
-                                            }
-                                        </div>
-                                        :
-                                        null
-                                }
-                            </div>
-                        ))
-                    }
-                </div>
-                <div className={styles['racing-buttons']}>
-                    {
-                        race.leader !== undefined ?
-                            <Button className={styles['racing-lead']} onClick={onPlayLeader}>{t('SMART_PLAY_PLAY_LEADER')}</Button>
-                            :
-                            null
-                    }
-                    <Button className={styles['racing-cancel']} onClick={onCancel}>{t('SMART_PLAY_CANCEL')}</Button>
-                </div>
-            </div>
-        );
+        return <RacePanel race={picking.race} label={picking.label} outcome={'play'} renderSeeders={renderSeeders} onLeader={onPlayLeader} onCancel={onCancel} />;
+    }
+    // The episode's download choosing its source on this page's race.
+    if (episode !== null && download !== null && download.state === 'choosing' && download.race !== undefined) {
+        return <RacePanel race={download.race} label={download.race.label} outcome={'download'} renderSeeders={renderSeeders} onLeader={episode.leader} onCancel={episode.cancel} />;
     }
 
     return (
         <div className={styles['quality-rows']}>
+            {renderBanner()}
             {
                 tiers.map((tier) => (
                     <div key={tier.key} className={styles['tier']}>
@@ -257,7 +192,7 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
                                         :
                                         null
                                 }
-                                {tier.disk !== null && tier.disk.onDisk !== null ? renderOnDisk(tier.disk.onDisk) : downloadStatus(tier) ?? renderSeeders(tier.best)}
+                                {tier.disk !== null && tier.disk.onDisk !== null ? renderOnDisk(tier.disk.onDisk) : renderSeeders(tier.best)}
                                 <div className={styles['play-icon']} aria-hidden={'true'}>
                                     <Icon className={styles['icon']} name={'play'} />
                                 </div>

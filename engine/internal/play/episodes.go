@@ -40,7 +40,7 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 			switch {
 			case je.State == types.JobRacing:
 				copies := e.Copies
-				e = types.EpisodeDownload{MetaID: j.view.MetaID, VideoID: je.VideoID, Season: je.Season, Episode: je.Episode,
+				e = types.EpisodeDownload{MetaID: j.view.MetaID, VideoID: je.VideoID, Type: j.show.Type, Name: j.show.Name, Season: je.Season, Episode: je.Episode,
 					State: types.EpisodeChoosing, Origin: jobOrigin(j.view.Kind), Job: id, Quality: je.Label, Rate: je.Rate, Copies: copies}
 				if r := s.downloadRunLocked(j); r != nil {
 					e.Race = raceView(r.run, r.label)
@@ -50,7 +50,7 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 				if seen && e.State == types.EpisodeDone {
 					continue // on disk anyway: nothing failed to show
 				}
-				e = types.EpisodeDownload{MetaID: j.view.MetaID, VideoID: je.VideoID, Season: je.Season, Episode: je.Episode,
+				e = types.EpisodeDownload{MetaID: j.view.MetaID, VideoID: je.VideoID, Type: j.show.Type, Name: j.show.Name, Season: je.Season, Episode: je.Episode,
 					State: types.EpisodeFailed, Origin: jobOrigin(j.view.Kind), Job: id, Quality: je.Label, Reason: string(je.Reason)}
 			case je.State == types.JobQueued && seen && je.Winner != nil && e.File != nil &&
 				e.File.InfoHash == je.Winner.InfoHash && e.File.FileIdx == je.Winner.FileIdx:
@@ -79,7 +79,7 @@ func (s *Service) EpisodesSnapshot(records []types.Download) map[string]types.Ep
 
 // recordEpisode is an episode's download as its record says.
 func recordEpisode(d types.Download) types.EpisodeDownload {
-	e := types.EpisodeDownload{MetaID: d.Meta.MetaID, VideoID: d.Meta.VideoID, Season: d.Meta.Season, Episode: d.Meta.Episode,
+	e := types.EpisodeDownload{MetaID: d.Meta.MetaID, VideoID: d.Meta.VideoID, Type: d.Meta.Type, Name: d.Meta.Name, Season: d.Meta.Season, Episode: d.Meta.Episode,
 		Origin: recordOrigin(d.Origins), File: &types.FileRef{InfoHash: d.InfoHash, FileIdx: d.FileIdx},
 		Progress: d.Progress, BytesCompleted: d.BytesCompleted, Size: d.Size}
 	switch d.Phase {

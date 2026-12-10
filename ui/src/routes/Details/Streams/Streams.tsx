@@ -18,7 +18,7 @@ import Message from '../Message';
 import EpisodePicker from '../EpisodePicker';
 import Stream from './Stream';
 import useStreamsByAddon from './useStreamsByAddon';
-import { QualityRows, useSmartPlay, useEpisodeDownload, useOnline } from 'stremio/smartPlay';
+import { QualityRows, useSmartPlay, useEpisode, useOnline } from 'stremio/smartPlay';
 import styles from './Streams.less';
 
 type Props = {
@@ -43,7 +43,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const profile = useProfile();
     const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
     const goBack = useGoBack();
-    const { openVideos } = useEpisodeNavigation();
+    const { openVideos, fromVideos } = useEpisodeNavigation();
     const { groups, loadingCount, total } = useStreamsByAddon(streams);
     // The show and episode, named on the records its downloads keep.
     const episode = useMemo(() => ({ type, name: title, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, video]);
@@ -59,7 +59,8 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     });
     const hasQualities = smartPlay.tiers.length > 0;
     // Manual downloads: the quality rows' ⬇.
-    const episodeDownload = useEpisodeDownload({ page: smartPlay.session, metaId, videoId });
+    // The episode's download (the engine's reading of it) and its commands.
+    const episodeDownload = useEpisode(smartPlay.session, metaId, videoId);
     const [allStreamsOpen, setAllStreamsOpen] = useState(false);
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;
@@ -102,8 +103,13 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     }, [hasLastUsed]);
 
     const loadingLabel = `${loadingCount} ${t('MOBILE_ADDONS_LOADING')}`;
+    // Which episode this is, always in full: the show, "S6 E6" and its title
+    // ("Continue" when the page opened at the library's resume point, as
+    // Continue Watching and Resume do, rather than from the episode list).
+    const resuming = video !== null && !fromVideos && libraryItem !== null && libraryItem.state.video_id === video.id;
     const heading = video !== null || typeof title === 'string' ?
-        [video !== null ? getEpisodeLabel(video) : null, title ?? video?.title].filter((part) => typeof part === 'string' && part.length > 0).join(' · ')
+        [resuming ? t('SMART_PLAY_CONTINUE') : null, title, video !== null ? getEpisodeLabel(video) : null, video?.title]
+            .filter((part, index, parts) => typeof part === 'string' && part.length > 0 && parts.indexOf(part) === index).join(' · ')
         :
         null;
 
@@ -207,7 +213,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
                                                 onPlay={smartPlay.play}
                                                 onPlayLeader={smartPlay.playLeader}
                                                 onCancel={smartPlay.cancel}
-                                                episodeDownload={metaId !== null && video ? episodeDownload : null}
+                                                episode={metaId !== null && video && typeof video.season === 'number' && typeof video.episode === 'number' ? episodeDownload : null}
                                             />
                                             <Button
                                                 className={styles['all-streams']}

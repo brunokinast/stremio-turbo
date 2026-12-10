@@ -1030,3 +1030,60 @@
 .own {
     display: contents;
 }
+
+// Downloads with no file yet: choosing a source, or failed.
+.pending {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+
+    .pending-title {
+        font-size: 0.9rem;
+        font-weight: 600;
+        opacity: 0.7;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .pending-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: var(--border-radius);
+        background-color: var(--overlay-color);
+
+        .pending-name {
+            flex: 1 1 12rem;
+            font-weight: 600;
+            color: var(--primary-foreground-color);
+        }
+
+        .pending-state {
+            flex: 2 1 14rem;
+            color: var(--primary-foreground-color);
+            opacity: 0.8;
+        }
+
+        &.failed .pending-state {
+            color: var(--danger-accent-color);
+            opacity: 1;
+        }
+
+        .pending-action {
+            min-height: 2.75rem;
+            padding: 0 1rem;
+            border-radius: 1.4rem;
+            display: flex;
+            align-items: center;
+            color: var(--primary-foreground-color);
+            background-color: var(--overlay-color);
+
+            &:hover {
+                background-color: var(--secondary-accent-color);
+            }
+        }
+    }
+}

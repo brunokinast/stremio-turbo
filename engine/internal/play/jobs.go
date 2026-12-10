@@ -355,7 +355,7 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 		return errors.New("unknown job kind")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{cancel: cancel, view: types.DownloadJob{ID: id, Kind: req.Kind, MetaID: show.MetaID, Season: season, Tier: tier, Quality: quality, State: types.JobRacing}}
+	j := &job{cancel: cancel, show: show, view: types.DownloadJob{ID: id, Kind: req.Kind, MetaID: show.MetaID, Season: season, Tier: tier, Quality: quality, State: types.JobRacing}}
 	j.view.Episodes = episodesView(planned)
 	s.jobs[id] = j
 	s.mu.Unlock()

@@ -8,7 +8,7 @@
 
 import { useEffect } from 'react';
 import { useProfile } from 'stremio/common';
-import { setDownloadMeta } from 'stremio/smartPlay/downloads';
+import { setDownloadMeta } from 'stremio/engine';
 import type { DownloadMeta } from 'stremio/smartPlay/downloads';
 import type { Group, Item } from './groups';
 
@@ -38,7 +38,8 @@ const typeOf = (group: Group) => group.items.some((item) => item.episodeLabel !=
 // Writes details onto a group's kept records (the server stores them).
 const writeMeta = (baseUrl: string, items: Item[], details: (item: Item) => DownloadMeta) => {
     items.filter((item) => item.record.kind === 'kept').forEach((item) => {
-        setDownloadMeta(baseUrl, item.record.infoHash, item.record.fileIdx, { ...item.record.meta, ...details(item) });
+        // Naming a record is a nicety: a failure leaves it as it was.
+        setDownloadMeta(item.record.infoHash, item.record.fileIdx, { ...item.record.meta, ...details(item) }, baseUrl).catch(() => undefined);
     });
 };
 

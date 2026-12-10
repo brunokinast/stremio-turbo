@@ -134,8 +134,9 @@ const isLive = (d: Download) => d.state === 'downloading' || d.state === 'queued
 
 const groupDownloads = (records: Download[], filter: Filter, sort: Sort): Group[] => {
     const groups = new Map<string, Group>();
-    // A temporary file (a measurement) is listed only while it moves.
-    records.filter((record) => record.kind !== 'temporary' || isLive(record)).forEach((record) => {
+    // A temporary file is a race's test, not a download: never listed (a
+    // download choosing its source shows as one, above the files).
+    records.filter((record) => record.kind !== 'temporary').forEach((record) => {
         const item = toItem(record);
         if (!matchesFilter(item, filter)) {
             return;

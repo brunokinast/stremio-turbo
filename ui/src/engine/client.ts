@@ -42,7 +42,7 @@ const addDownload = (infoHash: string, fileIdx: number, sources: string[], reque
 };
 
 const patchDownload = async (infoHash: string, fileIdx: number, patch: DownloadPatch, baseUrl?: string | null): Promise<void> => {
-    await engineFetch(`downloads/${infoHash}/${fileIdx}`, json('PATCH', patch), baseUrl ?? undefined).catch(() => undefined);
+    await engineFetch(`downloads/${infoHash}/${fileIdx}`, json('PATCH', patch), baseUrl ?? undefined);
 };
 
 const markWatched = (infoHash: string, fileIdx: number, baseUrl?: string | null) => patchDownload(infoHash, fileIdx, { watched: true }, baseUrl);
@@ -56,7 +56,7 @@ const removeDownload = async (infoHash: string, fileIdx: number, path?: string, 
     if (path !== undefined) {
         target += `?path=${encodeURIComponent(path)}`;
     }
-    await engineFetch(target, { method: 'DELETE' }, baseUrl ?? undefined).catch(() => undefined);
+    await engineFetch(target, { method: 'DELETE' }, baseUrl ?? undefined);
 };
 
 // Smart play's sessions (the engine's play service): a page's input, a
@@ -94,8 +94,13 @@ const startJob = async (id: string, req: JobRequest): Promise<void> => {
     await engineFetch(`jobs/${id}`, json('POST', req));
 };
 
+// Cancels a download that's choosing its source, or dismisses an ended one.
+const dismissJob = async (id: string): Promise<void> => {
+    await engineFetch(`jobs/${id}`, { method: 'DELETE' });
+};
+
 // A new client-chosen id for a session or job.
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-export { putSeason, endSeason, startJob, newId };
+export { putSeason, endSeason, startJob, dismissJob, newId };
 export { EngineError, engineFetch, addDownload, patchDownload, markWatched, setDownloadMeta, setPaused, removeDownload, putPlay, playCommand, endPlay, putPlayer, putAddons };
