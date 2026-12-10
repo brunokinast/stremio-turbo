@@ -12,6 +12,7 @@
 import { useCallback } from 'react';
 import { useDisk, useDownloadList, useEngine, useEngineUrl, useEpisodes } from 'stremio/engine';
 import * as client from 'stremio/engine/client';
+import { isMoving } from './episodeText';
 import type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadRequest, DownloadState } from 'stremio/engine';
 
 type Removable = Pick<Download, 'infoHash' | 'fileIdx'> & { path?: string };
@@ -49,12 +50,12 @@ const useDownloads = () => {
 const isComplete = (d: Download) => d.phase === 'complete';
 
 // How many downloads are moving now (the nav tab's badge): episodes
-// choosing or downloading, and kept files of no episode downloading. A race's
-// tests aren't downloads.
+// choosing, downloading or waiting their turn, and kept files of no episode
+// downloading. A race's tests aren't downloads.
 const useActiveDownloads = (): number => {
     const episodes = useEpisodes();
     const downloads = useDownloadList();
-    const moving = Object.values(episodes ?? {}).filter((e) => e.state === 'choosing' || e.state === 'downloading').length;
+    const moving = Object.values(episodes ?? {}).filter(isMoving).length;
     const loose = (downloads ?? []).filter((d) => d.kind === 'kept' && !d.meta?.videoId && (d.state === 'downloading' || d.state === 'queued')).length;
     return moving + loose;
 };

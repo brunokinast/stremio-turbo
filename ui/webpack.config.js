@@ -240,6 +240,9 @@ module.exports = (env, argv) => ({
                 { from: 'assets/screenshots/*.webp', to: 'screenshots/[name][ext]' },
                 { from: '.well-known', to: '.well-known' },
                 { from: 'manifest.json', to: 'manifest.json' },
+                // Without offline caching, a worker that removes an earlier build's.
+                ...(argv.mode === 'production' && process.env.SERVICE_WORKER_DISABLED === 'true' ?
+                    [{ from: 'assets/service-worker/remove.js', to: 'service-worker.js' }] : []),
             ]
         }),
         new MiniCssExtractPlugin({
