@@ -36,3 +36,13 @@ Make the engine say what it does today, before anything changes.
 
 ## Risks
 - **Timing in the test:** fake clocks race in real time. A source the fake can't measure keeps the job running for its full 20 s virtual step, so the page ends while the job runs.
+
+## Done (2026-12-10)
+- **Built** (905f4ecbe):
+  - logs in `play` and `api` (winner measured or blind, `Keep` and `Test` errors, drops, refusals);
+  - the announcer warning rate-limited, with its stale fields named;
+  - `TestPageEndKeepsTestsAJobUses`, skipped until part 1 (it fails today, as expected);
+  - `dlrepro.mjs`.
+- **Measured** on the S25, replaying with S6E4 (finding 55): every page close deleted the job's three tests, and the job measured nothing in 50 s and kept a source blind. 4 sliver or leftover rows; 19 log lines per minute (the announcer: 4 lines in 2 minutes).
+- **Deviation:** none.
+- **Test download deleted:** S6E4. S6E6 (the owner's) is complete. The four 0% unkept rows stay as part 1's test cases. Deleting the E5 sliver would break E6.
