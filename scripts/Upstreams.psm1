@@ -119,21 +119,35 @@ function Get-MediaBinaries {
 # The Android app's ffmpeg and ffprobe (binaries.json's android: our LGPL build from
 # scripts/ffmpeg-android.sh, published by the ffmpeg-android workflow), downloaded once into
 # out/cache and unpacked as libffmpeg.so / libffprobe.so into the engine module's jniLibs.
-function Get-AndroidMediaBinaries {
+# Downloads a pinned file ({url, sha256}) into out/cache once, checked by sha256; returns its path.
+function Get-PinnedFile($pin, $name) {
     $cache = Join-Path $script:root 'out/cache'
     New-Item -ItemType Directory -Force $cache | Out-Null
-    $pin = (Get-Content (Join-Path $PSScriptRoot 'binaries.json') -Raw | ConvertFrom-Json).android
-    $zip = Join-Path $cache "ffmpeg-android-$($pin.sha256.Substring(0, 12)).zip"
-    $ok = (Test-Path $zip) -and ((Get-FileHash $zip -Algorithm SHA256).Hash -eq $pin.sha256)
+    $file = Join-Path $cache "$name-$($pin.sha256.Substring(0, 12))$([IO.Path]::GetExtension($pin.url))"
+    $ok = (Test-Path $file) -and ((Get-FileHash $file -Algorithm SHA256).Hash -eq $pin.sha256)
     if (-not $ok) {
         Write-Host "download $($pin.url)"
-        Invoke-WebRequest -Uri $pin.url -OutFile $zip -MaximumRetryCount 4 -RetryIntervalSec 5
-        $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+        Invoke-WebRequest -Uri $pin.url -OutFile $file -MaximumRetryCount 4 -RetryIntervalSec 5
+        $hash = (Get-FileHash $file -Algorithm SHA256).Hash
         if ($hash -ne $pin.sha256) {
-            Remove-Item $zip
+            Remove-Item $file
             throw "$($pin.url): sha256 $hash, expected $($pin.sha256)"
         }
     }
+    return $file
+}
+
+# The Android app's media binaries: ffmpeg and ffprobe into the engine's jniLibs, and libmpv (the
+# libmpv-android workflow's AAR, built from deps/mpv) into apps/android/app/libs.
+function Get-AndroidMediaBinaries {
+    $cache = Join-Path $script:root 'out/cache'
+    $pins = Get-Content (Join-Path $PSScriptRoot 'binaries.json') -Raw | ConvertFrom-Json
+    if ($pins.androidMpv) {
+        $libs = Join-Path $script:root 'apps/android/app/libs'
+        New-Item -ItemType Directory -Force $libs | Out-Null
+        Copy-Item (Get-PinnedFile $pins.androidMpv 'libmpv-android') (Join-Path $libs 'libmpv-android.aar')
+    }
+    $zip = Get-PinnedFile $pins.android 'ffmpeg-android'
     $jni = Join-Path $script:root 'apps/android/engine/src/main/jniLibs'
     $tmp = Join-Path $cache 'ffmpeg-android'
     if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }

@@ -94,9 +94,10 @@ deps/         torrent, go-utp
    - **Then:** discuss the findings with the owner, plan, build the protocols the research ranks first, and check on any TV or cast device available before the trip. **If late:** the protocols that reach the most TVs first; an HDMI cable from the S25 (USB-C video out) as a backup that needs no network.
 8. **Build and CI** (Wed 9):
    - **mise tasks:** `build:android` and `test:android`.
-   - **Signing:** a local keystore at `~/.stremio-turbo/android-release.jks`, never printed or committed.
+   - **Signing:** a local keystore at `~/.stremio-turbo/android-release.jks`, never printed or committed. **Moved after the trip (12-09):** the phone runs debug builds installed over USB (Brazil blocks sideloaded installs, so no update can reach it on the trip anyway), and moving to a release key needs one uninstall (app data lost), best done at home.
    - **CI:** an `android` job; contract changes run both apps.
-   - **Release:** attaches the APK once an `ANDROID_KEYSTORE` secret exists.
+   - **Release:** attaches the APK once an `ANDROID_KEYSTORE` secret exists (after the keystore).
+   - **libmpv (12-09):** built from `deps/mpv` (mpv's `release/0.42`, synced like the other forks) by the `libmpv-android` workflow (`scripts/libmpv-android.sh`, MakD/libmpv-android's buildscripts at v1.2.0), pinned in `scripts/binaries.json`. Our change: `vo_mediacodec_embed` presents frames at their display time (finding 54).
 9. **Real-world check and handover** (Wed 9 – Thu 10):
    - **On the S25, with a real 4K HDR episode:** choose it on the phone and cast it to a TV; click to first frame, the race and swap, resume, a season download and offline playback, 30 minutes of playback watching heat and battery.
    - **Handover:** the final build installed Thursday evening; docs and memory updated.
@@ -108,7 +109,7 @@ deps/         torrent, go-utp
    - torrent: 65 commits, 10 conflicting files in the hot paths of our speed fixes (`peerconn.go`, `requesting.go`, `torrent.go`, storage). Re-run the benchmark after merging.
    - engine: `go.mod` / `go.sum` only. go-utp and the Windows app: clean.
    - Until then the release gate refuses Windows releases.
-11. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder).
+11. **After the trip: fix the flaky `TestFetchMetainfo`** (engine; fails 4 of 6 runs on the owner's PC: a 2-second fetch timeout against a local seeder), and `deps/torrent`'s `TestRequestQueueTimeFromTransportRTT` (failed once in CI on 12-09, passed on re-run: a timing test).
 
 12. **After the trip: styled ASS and PGS subtitles on the `mediacodec_embed` path** (finding 47). ASS: mpv exposes the track's style header (`sub-ass-extradata`) and each full event (`sub-text/ass-full`), so libass can draw them faithfully on a transparent layer over the video. PGS (Blu-ray remuxes): images that upstream mpv doesn't export; either FongMi's mpv build (`android-osd-wid`, mpv draws every subtitle type on a second surface; test it in the lab first) or switch to the gpu-next renderer while a PGS track is on. Until then a styled ASS track shows as plain text, and a PGS track shows nothing.
 

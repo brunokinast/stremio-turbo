@@ -17,7 +17,12 @@ object EngineHost {
 
     @Volatile private var ready = false
 
-    /** Blocking: unpacks the UI, starts the engine and waits up to 30 s for it to answer. */
+    /**
+     * Blocking: unpacks the UI, starts the engine and waits up to 30 s of this process's running
+     * time for it to answer. Counted in attempts, not by the clock: Android freezes an app opened
+     * behind the lock screen, and a clock deadline would pass while frozen and report a failure
+     * the moment the app thaws, with the engine already up.
+     */
     @Synchronized
     fun start(context: Context): Result {
         if (ready) return Result.READY
@@ -25,8 +30,7 @@ object EngineHost {
         val webDir = runCatching { WebAssets.extract(app) }.onFailure { Log.e("EngineHost", "UI extract failed", it) }.getOrNull()
             ?: return Result.NO_UI
         Engine.start(app, webDir)
-        val until = System.currentTimeMillis() + 30_000
-        while (System.currentTimeMillis() < until) {
+        repeat(START_ATTEMPTS) {
             if (answers()) {
                 ready = true
                 KeepAlive.watch(app)
@@ -36,6 +40,9 @@ object EngineHost {
         }
         return Result.FAILED
     }
+
+    // 30 s at one attempt every 200 ms (each answers() fails fast while nothing listens).
+    private const val START_ATTEMPTS = 150
 
     private fun answers(): Boolean = runCatching {
         (URL(Engine.URL + "settings").openConnection() as HttpURLConnection).run {

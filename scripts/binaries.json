@@ -59,5 +59,10 @@
     "_comment": "The Android app's ffmpeg and ffprobe: our LGPL build (scripts/ffmpeg-android.sh), published by the ffmpeg-android workflow. Rebuild with that workflow and update both fields when the script changes.",
     "url": "https://github.com/brunokinast/stremio-turbo/releases/download/ffmpeg-android-n9.1-r4/ffmpeg-android.zip",
     "sha256": "D195FF6D36411C1FE090F53503B3CF1524603A2C87BF4DD2ABD3B79E489EAB67"
+  },
+  "androidMpv": {
+    "_comment": "The Android app's libmpv: MakD/libmpv-android's build with mpv from deps/mpv (scripts/libmpv-android.sh), published by the libmpv-android workflow. Rebuild with that workflow and update both fields when deps/mpv or the script changes.",
+    "url": "https://github.com/brunokinast/stremio-turbo/releases/download/libmpv-android-0.42.0-r1/libmpv-android.aar",
+    "sha256": "B6AD64D4F5A6ED9BE3DD30DAE01675A568FA3815DFB165C06C31BB472FEB989B"
   }
 }

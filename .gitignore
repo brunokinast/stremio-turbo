@@ -18,4 +18,5 @@ __pycache__/
 Thumbs.db
 *.log
 /apps/android/engine/src/main/jniLibs/
+/apps/android/app/libs/
 /apps/android/**/.cxx/

@@ -118,7 +118,10 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.getBooleanExtra("mpv-diag", false)) player.startDiagnostics(intent.getStringExtra("mpv-opts"))
         // The phone's view draws only while no TV has the video.
         video.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) { if (screen == null) player.attach(holder.surface) }
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                diagSurfaceFps(holder)
+                if (screen == null) player.attach(holder.surface)
+            }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { if (screen == null) player.resize(width, height) }
             override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
         })
@@ -222,6 +225,18 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
                 FrameLayout.LayoutParams((288 * dp).toInt(), (288 * dp).toInt(), Gravity.CENTER))
             addView(below, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { topMargin = (100 * dp).toInt() })
         }
+    }
+
+    /**
+     * Debug builds' frame-pacing experiment (research/findings/54): `--es surface-fps 23.976`
+     * tells the display the video surface's frame rate, as ExoPlayer does
+     * (Surface.setFrameRate, fixed source), so its mode follows the content.
+     */
+    private fun diagSurfaceFps(holder: SurfaceHolder) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 || Build.VERSION.SDK_INT < 30) return
+        val fps = intent.getStringExtra("surface-fps")?.toFloatOrNull() ?: return
+        holder.surface.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        Log.i("PlayerDiag", "surface frame rate $fps")
     }
 
     /** The recents card in the UI's navy rather than the theme's default. */

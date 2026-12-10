@@ -84,7 +84,8 @@ extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { varia
 
 dependencies {
     implementation(project(":engine"))
-    implementation("io.github.makd:libmpv:1.2.0")
+    // libmpv built from deps/mpv (scripts/libmpv-android.sh); Get-AndroidMediaBinaries puts it here.
+    implementation(files("libs/libmpv-android.aar"))
     implementation("androidx.webkit:webkit:1.18.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
