@@ -150,6 +150,7 @@ func (m *manager) unkeptViews() []types.Download {
 			rel, base string
 			info      fs.FileInfo
 			onDisk    int64
+			spill     bool
 		}
 		var found []candidate
 		dir := filepath.Join(m.cfg.CacheRoot, ih)
@@ -170,9 +171,20 @@ func (m *manager) unkeptViews() []types.Download {
 			if err != nil {
 				return nil
 			}
-			found = append(found, candidate{rel, base, info, allocatedSize(p, info)})
+			found = append(found, candidate{rel, base, info, allocatedSize(p, info), false})
 			return nil
 		})
+		// A file with no piece of its own is a neighbour's spill: hidden
+		// beside a record or another file with data, listed only when it's
+		// all the folder holds (so the folder can still be deleted).
+		other := f.hasRecord
+		for i := range found {
+			if j, ok := indexOf[found[i].base]; ok && !m.ownData(ih, found[i].rel, found[i].info.Size(), files[j]) {
+				found[i].spill = true
+			} else {
+				other = true
+			}
+		}
 		big := 0
 		for _, c := range found {
 			if c.onDisk >= unkeptMinBytes {
@@ -189,8 +201,7 @@ func (m *manager) unkeptViews() []types.Download {
 				InfoHash: ih, FileIdx: leftoverIdx, Kind: types.DownloadUnkept, Name: c.base,
 				BytesOnDisk: c.onDisk, State: types.DownloadIdle, AddedAt: c.info.ModTime(), Path: c.rel,
 			}
-			// Spill is written only next to a recorded file of the torrent.
-			if i, ok := indexOf[c.base]; ok && f.hasRecord && !m.ownData(ih, c.rel, c.info.Size(), files[i]) {
+			if c.spill && other {
 				continue
 			}
 			if i, ok := indexOf[c.base]; ok {

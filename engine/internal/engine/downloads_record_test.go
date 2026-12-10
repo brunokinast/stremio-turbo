@@ -614,6 +614,25 @@ func TestUnkeptSpill(t *testing.T) {
 	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); ok {
 		t.Fatal("a neighbour's spill is listed")
 	}
+	// Beside a leftover with data of its own (no record), still hidden.
+	if err := os.WriteFile(filepath.Join(pack, "Extra.mkv"), make([]byte, 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.dl.mu.Lock()
+	saved := m.dl.entries[downloadKey{e.infoHash, e1}]
+	delete(m.dl.entries, downloadKey{e.infoHash, e1})
+	m.dl.entries[downloadKey{e.infoHash, leftoverIdx}] = &downloadEntry{InfoHash: e.infoHash, FileIdx: leftoverIdx, Kind: downloadLeftover}
+	m.dl.mu.Unlock()
+	if _, ok := unkeptOf(m, e.infoHash, "pack/Show.S01E02.mkv.part"); ok {
+		t.Fatal("a spill is listed beside a leftover")
+	}
+	if err := os.Remove(filepath.Join(pack, "Extra.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	m.dl.mu.Lock()
+	delete(m.dl.entries, downloadKey{e.infoHash, leftoverIdx})
+	m.dl.entries[downloadKey{e.infoHash, e1}] = saved
+	m.dl.mu.Unlock()
 	if err := m.RemoveDownload(e.infoHash, e1); err != nil {
 		t.Fatal(err)
 	}
