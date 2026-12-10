@@ -1,6 +1,6 @@
 # Things to check on the S25 (owner, 2026-12-10)
 
-The cleanup was checked on Windows and the emulator: Go and Jest tests, plus the real app driving the same flow. These need the phone. First install the final build over USB: `mise run build:android`, then `adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk`. About 10 minutes, muted, no playback needed.
+The cleanup was checked on Windows and the emulator: Go and Jest tests, plus the real app driving the same flow. These need the phone. The final build (b71e2d04f, CI-checked commits, already built on the PC) only needs installing over USB: plug the phone in, then `adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk`. About 10 minutes, muted, no playback needed.
 
 1. **Download from a quality row.** Open an episode, scroll to the qualities and tap ⬇ on one.
    - The race panel shows "Choosing the best … source to download…", with the sources and their speed bars, "Download fastest now" and Cancel.

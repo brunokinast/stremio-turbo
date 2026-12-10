@@ -45,3 +45,24 @@ Not done (left for the roadmap):
 
 ## Deviation
 The `jobs` field and the `episode`/`keep` job kinds stay. Jobs are still the detail the season breakdown, retry and toasts read, and the kinds are a documented API mapped to the page's download (seven lines). The UI no longer uses those kinds.
+
+## The final review (2026-12-10, b71e2d04f)
+An adversarial review of everything built found:
+- **a blocker:** cancelling a season job kept every episode;
+- **8 important issues:**
+  - Play silently cancelled a download that was choosing;
+  - Cancel did nothing while the winner was being kept;
+  - next-episode notifications showed an id instead of the show;
+  - the quality label was lost after 10 minutes;
+  - a failure beside an existing copy was hidden;
+  - the page came back to a stale handoff;
+  - a waiting play left `played` set;
+  - season jobs skipped the guard.
+
+All of these are fixed and tested (`b71e2d04f`).
+
+**Left, as nits:**
+- `Records()` (a disk walk) is still read under the service lock by `tiers` (performance, not measured).
+- A download on a tier whose background race is still running starts a new race instead of taking that one over. The session's meter keeps the rates.
+- "Download fastest now" may count a remembered rate as measured.
+- Android says a failure again after a process restart (`failedShown` is in memory).
