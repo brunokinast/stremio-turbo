@@ -23,6 +23,8 @@ type jobHost struct {
 	since   map[string]time.Time
 	records map[string]types.Download
 	log     []string
+	// Torrents whose bytes can't be read (they never get a rate).
+	unread map[string]bool
 }
 
 func newJobHost(speeds map[string]float64, seeders map[string]int, records ...types.Download) *jobHost {
@@ -68,14 +70,26 @@ func (h *jobHost) Drop(s *RankedSource) {
 	if d, ok := h.records[k]; ok && d.Kind == types.DownloadTemporary {
 		h.log = append(h.log, "delete "+k)
 		delete(h.records, k)
+		h.unloadIfUnused(s.InfoHash)
 	}
+}
+
+// unloadIfUnused drops a torrent no record uses, as the engine does
+// (deleteDownload): its bytes so far are gone with it.
+func (h *jobHost) unloadIfUnused(ih string) {
+	for _, d := range h.records {
+		if d.InfoHash == ih {
+			return
+		}
+	}
+	delete(h.since, ih)
 }
 
 func (h *jobHost) Downloaded(ih string) (int64, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	since, ok := h.since[ih]
-	if !ok {
+	if !ok || h.unread[ih] {
 		return 0, false
 	}
 	return int64(h.speeds[ih] * h.clock.Now().Sub(since).Seconds()), true
@@ -281,4 +295,43 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 		check("outcome", jobOutcome(t, s, "j1"), "retry 4k 10000000000; tt1:1:7 queued s2")
 		check("calls", strings.Join(h.log, ", "), "add s3:0 temporary, add s2:0 temporary, renew s2:0 kept manual 1007, delete s3:0, delete stalled:0")
 	})
+}
+
+// A page's race and a download job test the same sources: the page ending
+// must not delete a test the job still measures (finding 55: S6E6's first
+// download lost its tests when its page closed, measured nothing and failed).
+func TestPageEndKeepsTestsAJobUses(t *testing.T) {
+	t.Skip("fails today (finding 55); test ownership lands in downloads-plans part 1")
+	const mb = 1e6
+	h := newJobHost(map[string]float64{"a": 5 * mb, "b": 5 * mb}, map[string]int{"a": 50, "b": 40})
+	h.unread = map[string]bool{"b": true} // the job keeps measuring its full step
+	s := newJobService(h, nil)
+	s.debounce = time.Millisecond
+	defer s.Close()
+	groups := addonOf(map[string][]string{"tt1:1:6": {"a:0:50:10:4k", "b:0:40:10:4k"}}).Streams(context.Background(), "series", "tt1:1:6")
+	for g := range groups {
+		for i := range groups[g].Streams {
+			groups[g].Streams[i].DeepLinks = &types.DeepLinks{Player: "#/player/x/" + jsEncodeURIComponent("tt1:1:6")}
+		}
+	}
+	hour := 3600.0
+	s.Update("p1", types.PlayRequest{MetaID: "tt1", VideoID: "tt1:1:6", Groups: groups,
+		Runtime: &hour, Quality: "4k", Background: true,
+		Meta: &types.DownloadMeta{MetaID: "tt1", VideoID: "tt1:1:6", Type: "series", Name: "Show", Season: 1, Episode: 6}})
+	waitUntil(t, "the page's test of a", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return strings.Contains(strings.Join(h.log, ", "), "add a:0 temporary")
+	})
+	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+		t.Fatal(err)
+	}
+	s.End("p1")
+	jobOutcome(t, s, "j1")
+	h.mu.Lock()
+	calls := strings.Join(h.log, ", ")
+	h.mu.Unlock()
+	if strings.Contains(calls, "delete a:0, ") && strings.Index(calls, "delete a:0") < strings.Index(calls, " kept manual") {
+		t.Fatalf("the page deleted the job's test before the job kept its winner: %s", calls)
+	}
 }

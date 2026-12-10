@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 	"weak"
 
@@ -53,6 +54,9 @@ type regularTrackerAnnounceDispatcher struct {
 	trackerAnnounceHead indexed.Table[trackerAnnounceHeadRecord]
 	// trackerAnnounceHead sorted by tracker requests, announce input, key...
 	nextAnnounce indexed.Index[trackerAnnounceHeadRecord]
+
+	// When each torrent last warned that its announce input was stale.
+	unsyncedWarned map[shortInfohash]time.Time
 
 	infohashAnnouncing indexed.Map[shortInfohash, infohashConcurrency]
 	trackerAnnouncing  indexed.Map[trackerAnnouncerKey, int]
@@ -520,9 +524,7 @@ func (me *regularTrackerAnnounceDispatcher) dispatchAnnounces() {
 			actual := next.Value.torrent
 			expected := me.makeTorrentInput(t)
 			if actual != expected {
-				me.logger.Warn("announce dispatcher torrent input is not synced",
-					"expected", fmt.Sprintf("%#v", expected),
-					"actual", fmt.Sprintf("%#v", actual))
+				me.warnUnsynced(next.Value.ShortInfohash, expected, actual)
 			}
 		}
 		if !next.Value.overdue {
@@ -1039,4 +1041,37 @@ func (me *regularTrackerAnnounceDispatcher) pendTorrentInputUpdate(t *Torrent) {
 	// The timer may be waiting for a regular announce far in the future. Bring it forward so the
 	// update, such as a dropped torrent's Stopped announce, isn't held back until then.
 	me.updateTimer()
+}
+
+// unsyncedWarnEvery spaces a torrent's "input is not synced" warnings: the
+// stale input recurs on every dispatch until it's refreshed, which flooded
+// the log (finding 55).
+const unsyncedWarnEvery = time.Minute
+
+// warnUnsynced logs which announce input fields went stale, at most once per
+// torrent per unsyncedWarnEvery.
+func (me *regularTrackerAnnounceDispatcher) warnUnsynced(ih shortInfohash, expectedOpt, actualOpt g.Option[nextAnnounceTorrentInput]) {
+	now := time.Now()
+	if last, ok := me.unsyncedWarned[ih]; ok && now.Sub(last) < unsyncedWarnEvery {
+		return
+	}
+	if me.unsyncedWarned == nil {
+		me.unsyncedWarned = make(map[shortInfohash]time.Time)
+	}
+	me.unsyncedWarned[ih] = now
+	var stale []string
+	if expectedOpt.Ok != actualOpt.Ok {
+		stale = append(stale, fmt.Sprintf("present=%v (cached %v)", expectedOpt.Ok, actualOpt.Ok))
+	}
+	expected, actual := expectedOpt.Value, actualOpt.Value
+	if expected.NeedData != actual.NeedData {
+		stale = append(stale, fmt.Sprintf("NeedData=%v (cached %v)", expected.NeedData, actual.NeedData))
+	}
+	if expected.WantPeers != actual.WantPeers {
+		stale = append(stale, fmt.Sprintf("WantPeers=%v (cached %v)", expected.WantPeers, actual.WantPeers))
+	}
+	if expected.HasActiveWebseedRequests != actual.HasActiveWebseedRequests {
+		stale = append(stale, fmt.Sprintf("HasActiveWebseedRequests=%v (cached %v)", expected.HasActiveWebseedRequests, actual.HasActiveWebseedRequests))
+	}
+	me.logger.Warn("announce dispatcher torrent input is not synced", "fields", strings.Join(stale, ", "))
 }

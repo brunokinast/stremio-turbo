@@ -3,11 +3,23 @@ package play
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
+
+func plog() *slog.Logger { return logging.For("play") }
+
+// logRate is a rate for a log line (nil when unmeasured).
+func logRate(r *float64) any {
+	if r = finite(r); r == nil {
+		return nil
+	}
+	return *r
+}
 
 // Downloads the user asks for: a season's chooser (PUT /seasons/{id}) and
 // download jobs (POST /jobs/{id}). An episode or season job races each
@@ -272,6 +284,9 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 	s.jobs[id] = j
 	s.mu.Unlock()
 	s.notify()
+	for _, p := range planned {
+		plog().Info("download job started", "job", id, "kind", req.Kind, "page", req.Page, "video", p.Video.ID, "tier", tier, "sources", len(p.Sources))
+	}
 	go s.runJob(ctx, j, req, show, planned)
 	return nil
 }
@@ -310,6 +325,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 		replacing = findRecord(records, req.File.InfoHash, req.File.FileIdx)
 		p := s.planRetry(ctx, show, planned[0].Video, replacing, records)
 		if p == nil {
+			plog().Info("download retry found no other source", "job", j.view.ID, "video", planned[0].Video.ID)
 			s.endJob(j, func(v *types.DownloadJob) {
 				v.Error = "no other source"
 				v.Episodes[0].State = types.JobFailed
@@ -350,14 +366,19 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	for i, p := range planned {
 		w := ChooseWinner(p.Sources, rates)
 		if w == nil || w.FileIdx == nil {
+			plog().Info("download found no source", "job", j.view.ID, "video", p.Video.ID)
 			continue
 		}
+		measured := rates[w.InfoHash] != nil && *rates[w.InfoHash] > 0
 		meta := types.DownloadMeta{MetaID: show.MetaID, VideoID: p.Video.ID, Type: show.Type, Name: show.Name, Poster: show.Poster,
 			Season: p.Video.Season, Episode: p.Video.Episode, Title: p.Video.Title}
-		if s.host.Keep(w, meta, "manual", OrderOf(p.Video.Season, p.Video.Episode)) == nil {
-			results[i] = w
-			kept[fileRef{w.InfoHash, *w.FileIdx}.key()] = true
+		if err := s.host.Keep(w, meta, "manual", OrderOf(p.Video.Season, p.Video.Episode)); err != nil {
+			plog().Info("download couldn't keep its winner", "job", j.view.ID, "video", p.Video.ID, "info_hash", w.InfoHash, "file_idx", *w.FileIdx, "measured", measured, "err", err)
+			continue
 		}
+		plog().Info("download kept", "job", j.view.ID, "video", p.Video.ID, "info_hash", w.InfoHash, "file_idx", *w.FileIdx, "measured", measured, "rate", logRate(rates[w.InfoHash]))
+		results[i] = w
+		kept[fileRef{w.InfoHash, *w.FileIdx}.key()] = true
 	}
 	// Tests that didn't win go now, not when their lease lapses.
 	for _, src := range tested {

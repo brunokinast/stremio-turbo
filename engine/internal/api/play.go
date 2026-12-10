@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/play"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
@@ -56,8 +57,10 @@ func (h playHost) Test(src *play.RankedSource, startFraction float64) {
 	if src.FileIdx == nil {
 		return
 	}
-	_, _ = h.dl.AddDownload(src.InfoHash, *src.FileIdx, types.AddOptions{Sources: src.Trackers},
-		types.DownloadRequest{Kind: types.DownloadTemporary, Origin: "picker", StartFraction: startFraction})
+	if _, err := h.dl.AddDownload(src.InfoHash, *src.FileIdx, types.AddOptions{Sources: src.Trackers},
+		types.DownloadRequest{Kind: types.DownloadTemporary, Origin: "picker", StartFraction: startFraction}); err != nil {
+		logging.For("play").Info("test download refused", "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "err", err)
+	}
 }
 
 func (h playHost) Drop(src *play.RankedSource) {
@@ -66,9 +69,13 @@ func (h playHost) Drop(src *play.RankedSource) {
 	}
 	// Only a test is deleted: a file kept since (played, or downloaded by
 	// the user) stays.
-	if d, ok := h.record(src.InfoHash, *src.FileIdx); ok && d.Kind == types.DownloadTemporary {
-		_ = h.dl.RemoveDownload(src.InfoHash, *src.FileIdx)
+	d, ok := h.record(src.InfoHash, *src.FileIdx)
+	if !ok || d.Kind != types.DownloadTemporary {
+		logging.For("play").Debug("test drop skipped: not a test", "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "found", ok)
+		return
 	}
+	logging.For("play").Info("test dropped", "info_hash", src.InfoHash, "file_idx", *src.FileIdx)
+	_ = h.dl.RemoveDownload(src.InfoHash, *src.FileIdx)
 }
 
 func (h playHost) Downloaded(ih string) (int64, bool) {
@@ -195,6 +202,7 @@ func (s *server) handlePlay(w http.ResponseWriter, r *http.Request, id string) {
 			if errors.Is(err, play.ErrNoSession) {
 				status, code = http.StatusNotFound, "no_session"
 			}
+			logging.For("play").Info("play command refused", "session", id, "action", cmd.Action, "code", code, "err", err)
 			writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
 			return
 		}
@@ -328,6 +336,7 @@ func (s *server) handleJobs(w http.ResponseWriter, r *http.Request, id string) {
 		if errors.Is(err, play.ErrNoSession) {
 			status, code = http.StatusNotFound, "no_session"
 		}
+		logging.For("play").Info("download job refused", "job", id, "kind", req.Kind, "page", req.Page, "tier", req.Tier, "code", code, "err", err)
 		writeJSON(w, status, map[string]any{"error": err.Error(), "code": code})
 		return
 	}
