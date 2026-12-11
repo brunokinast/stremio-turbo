@@ -64,5 +64,4 @@ All of these are fixed and tested (`b71e2d04f`).
 **Left, as nits:**
 - `Records()` (a disk walk) is still read under the service lock by `tiers` (performance, not measured).
 - A download on a tier whose background race is still running starts a new race instead of taking that one over. The session's meter keeps the rates.
-- "Download fastest now" may count a remembered rate as measured.
-- Android says a failure again after a process restart (`failedShown` is in memory).
+- (fixed 12-11: "Download fastest now" counted a remembered rate as measured; Android said a failure again after a restart.)
