@@ -578,7 +578,8 @@ func (s *Service) Command(id string, cmd types.PlayCommand) error {
 		if j := r.download; j != nil {
 			// "Download the fastest now".
 			r.download = nil
-			rate := r.progress.Leader.Rate
+			// This race's measurement only: a remembered rate isn't one.
+			rate := ss.meter.Rate(leader.InfoHash)
 			s.abortRun(ss, leader)
 			go s.keepDownload(j, leader, rate, false)
 			return nil

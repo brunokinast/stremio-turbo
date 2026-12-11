@@ -53,10 +53,15 @@ object DownloadNotifications {
             current = summary
         }
         shown = keys
-        // A failed download is said once (the app shows it until dismissed).
+        // A failed download is said once (the app shows it until dismissed), also across process
+        // restarts: the jobs already said are kept in the app's preferences.
+        val prefs = context.getSharedPreferences("download_notices", Context.MODE_PRIVATE)
+        if (failedShown.isEmpty()) failedShown = prefs.getStringSet("failed", emptySet()).orEmpty()
         val failed = DownloadNotices.failed(snapshot)
         failed.filter { it.job !in failedShown }.forEach { manager.notify(fileId("failed:${it.job}"), failedNotice(context, it)) }
-        failedShown = failed.map { it.job }.toSet()
+        val jobs = failed.map { it.job }.toSet()
+        if (jobs != failedShown) prefs.edit().putStringSet("failed", jobs).apply()
+        failedShown = jobs
     }
 
     private fun failedNotice(context: Context, f: DownloadNotices.Failed): Notification {
