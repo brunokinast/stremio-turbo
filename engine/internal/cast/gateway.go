@@ -251,8 +251,39 @@ func (g *Gateway) open() (string, error) {
 		}
 	}()
 	go g.reap(srv)
-	logging.For("cast").Info("listening for TVs", "addr", g.base)
+	logging.For("cast").Info("listening for TVs", "addr", g.base, "interface", interfaceOf(ip), "interfaces", interfaceList())
 	return g.base, nil
+}
+
+// interfaceOf names the interface holding ip ("wlan0", "swlan0"...), for the
+// log: which network the TVs are told to fetch from.
+func interfaceOf(ip net.IP) string {
+	ifs, _ := anet.Interfaces()
+	for i := range ifs {
+		addrs, _ := anet.InterfaceAddrsByInterface(&ifs[i])
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return ifs[i].Name
+			}
+		}
+	}
+	return "?"
+}
+
+// interfaceList lists the up interfaces with their IPv4 addresses, for the log.
+func interfaceList() []string {
+	ifs, _ := anet.Interfaces()
+	var out []string
+	for i := range ifs {
+		if ifs[i].Flags&net.FlagUp == 0 || ifs[i].Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := anet.InterfaceAddrsByInterface(&ifs[i])
+		for _, ip := range usableIPv4(addrs) {
+			out = append(out, ifs[i].Name+"="+ip.String())
+		}
+	}
+	return out
 }
 
 // reap closes the listener once no token is left.

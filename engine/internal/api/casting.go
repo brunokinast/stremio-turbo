@@ -394,6 +394,11 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 		return
 	}
 
+	rec := &castOutcome{ResponseWriter: w}
+	w = rec
+	started := time.Now()
+	defer func() { rec.log(dev, strings.Join(seg[2:], "/"), r.Method, time.Since(started)) }()
+
 	if dev.Kind == lgType {
 		params := castingParams(r)
 		s.handleLG(w, dev, castingCommand(seg, params), params)
@@ -1027,13 +1032,15 @@ func refreshDevices() []CastingDevice {
 func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 	ctx, cancel := context.WithTimeout(context.Background(), discoverTimeout)
 	defer cancel()
+	started := time.Now()
+	var responders, skipped []string
 
 	// goupnp.DiscoverDevicesCtx: sends SSDP M-SEARCH (2 s internal window),
 	// then fetches and parses the device description XML for each responder.
 	// Google Cast receivers answer mDNS while SSDP runs.
 	castCh := make(chan []CastingDevice, 1)
 	go func() { castCh <- googleCastList(ctx) }()
-	maybeDevs, _ := cast.DiscoverRoots(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
+	maybeDevs, ssdpErr := cast.DiscoverRoots(ctx, ssdpSearchTarget) // on error, still list typed-in TVs
 
 	clients := make(map[string]*av1.AVTransport1)
 	devices := make([]CastingDevice, 0, len(maybeDevs))
@@ -1041,8 +1048,12 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 
 	for _, mrd := range maybeDevs {
 		if mrd.Err != nil || mrd.Root == nil {
+			if mrd.Location != nil {
+				skipped = append(skipped, mrd.Location.Host+": "+fmt.Sprint(mrd.Err))
+			}
 			continue
 		}
+		responders = append(responders, mrd.Root.Device.FriendlyName+" ("+mrd.Root.Device.ModelName+")")
 		dev, client, ok := renderer(mrd.Root, mrd.Location, mrd.USN)
 		if !ok {
 			continue
@@ -1080,7 +1091,15 @@ func discoverDevices() ([]CastingDevice, map[string]*av1.AVTransport1) {
 	}
 	// A TV with both (Cast built in, and DLNA) is listed under each: Cast
 	// first, it handles more formats.
-	devices = append(<-castCh, devices...)
+	googleCast := <-castCh
+	devices = append(googleCast, devices...)
+	names := make([]string, 0, len(devices))
+	for _, d := range devices {
+		names = append(names, d.Kind+": "+d.Name)
+	}
+	// What the network answered, for "why isn't my TV listed?".
+	logging.For("casting").Info("discovery", "took", time.Since(started).Round(time.Millisecond), "lan", fmt.Sprint(lan),
+		"responders", responders, "unreadable", skipped, "listed", names, "ssdp_err", ssdpErr)
 	return devices, clients
 }
 

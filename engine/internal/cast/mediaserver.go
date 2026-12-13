@@ -274,6 +274,10 @@ func (m *MediaServer) routeID(w http.ResponseWriter, r *http.Request, id, rest s
 }
 
 func (m *MediaServer) serve(w http.ResponseWriter, r *http.Request, mine bool, rest string) bool {
+	// Every TV request, for "the TV lists us but shows nothing": who asked
+	// what, and whether it was ours (a stale address is answered 404).
+	logging.For("cast").Info("media server request", "from", r.RemoteAddr, "agent", r.UserAgent(), "path", rest,
+		"action", r.Header.Get("SOAPACTION"), "ours", mine)
 	if !mine {
 		http.NotFound(w, r)
 		return true
