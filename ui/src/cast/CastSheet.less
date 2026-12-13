@@ -1,0 +1,227 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+.cast-sheet {
+    width: 22rem;
+    padding: 0.75rem;
+    color: var(--primary-foreground-color);
+
+    .header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 0.25rem 0.5rem 0.75rem;
+
+        .title {
+            font-size: 1.15rem;
+            font-weight: 600;
+        }
+
+        .searching {
+            font-size: 0.8rem;
+            opacity: 0.6;
+        }
+    }
+
+    .icon, .line-icon {
+        flex: none;
+        width: 1.4rem;
+        height: 1.4rem;
+        color: var(--primary-foreground-color);
+    }
+
+    .line-icon {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        text-align: left;
+
+        .label {
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .detail {
+            font-size: 0.8rem;
+            opacity: 0.65;
+        }
+    }
+
+    .device, .way, .help-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        width: 100%;
+        padding: 0.7rem 0.75rem;
+        border-radius: var(--border-radius);
+        color: inherit;
+        background: none;
+        border: none;
+        cursor: pointer;
+        font: inherit;
+
+        &:hover, &:focus-visible {
+            background-color: var(--overlay-color);
+        }
+    }
+
+    .selected {
+        color: var(--primary-accent-color);
+    }
+
+    .chevron {
+        width: 1rem;
+        height: 1rem;
+        opacity: 0.6;
+        transition: transform 150ms;
+    }
+
+    .tv {
+        border-radius: var(--border-radius);
+
+        &.open {
+            background-color: var(--overlay-color);
+
+            > .device .chevron {
+                transform: rotate(180deg);
+            }
+        }
+
+        &.playing > .device .label {
+            color: var(--primary-accent-color);
+        }
+    }
+
+    .ways {
+        padding: 0 0.5rem 0.6rem;
+
+        .best {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.5rem 0.5rem 0.75rem 2.65rem;
+        }
+
+        .play {
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.75rem;
+            height: 2.75rem;
+            border-radius: 50%;
+            border: none;
+            background-color: var(--primary-accent-color);
+            cursor: pointer;
+
+            .play-icon {
+                width: 1.1rem;
+                height: 1.1rem;
+                margin-left: 0.15rem;
+                color: white;
+                fill: white;
+            }
+
+            &:hover, &:focus-visible {
+                filter: brightness(1.15);
+            }
+        }
+
+        .ways-title {
+            padding: 0.25rem 0.75rem 0.25rem 2.65rem;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            opacity: 0.55;
+        }
+
+        .way {
+            padding: 0.55rem 0.75rem;
+        }
+    }
+
+    .howto {
+        padding: 0.25rem 0.75rem 0.5rem 3.05rem;
+
+        .address {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            user-select: all;
+        }
+    }
+
+    .note {
+        padding: 0.25rem 0.75rem;
+        font-size: 0.85rem;
+        line-height: 1.35;
+        opacity: 0.75;
+        white-space: pre-line;
+    }
+
+    .help-toggle {
+        margin-top: 0.25rem;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        opacity: 0.85;
+
+        &[aria-expanded='true'] .chevron {
+            transform: rotate(180deg);
+        }
+    }
+
+    .help {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        padding: 0 0.25rem 0.5rem;
+        font-size: 0.9rem;
+
+        .note {
+            padding: 0 0.5rem;
+        }
+
+        .help-label {
+            padding: 0.4rem 0.5rem 0;
+            font-weight: 600;
+        }
+
+        .address-row {
+            display: flex;
+            gap: 0.5rem;
+            padding: 0 0.5rem;
+        }
+
+        .input {
+            flex: 1;
+            min-width: 0;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            color: var(--primary-foreground-color);
+            background-color: var(--overlay-color);
+        }
+
+        .check {
+            padding: 0 0.85rem;
+            border: none;
+            border-radius: 0.5rem;
+            color: white;
+            background-color: var(--primary-accent-color);
+            cursor: pointer;
+        }
+
+        .howto {
+            padding-left: 3.05rem;
+        }
+    }
+}

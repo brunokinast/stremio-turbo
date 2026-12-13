@@ -5,26 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stremio Turbo</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 28px/1.4 sans-serif; overflow: hidden; }
-  video { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; }
-  #note { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; text-align: center; padding: 2em; }
+  /* TV browsers are old (Tizen 6 is Chromium ~76): no inset, no flex gap. */
+  html, body { margin: 0; height: 100%; background: #0f0d16; color: #f4f2fa; font: 28px/1.45 "Segoe UI", Roboto, "Samsung One", sans-serif; overflow: hidden; }
+  video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; }
+  #note { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2em; background: #0f0d16; }
   #note[hidden] { display: none; }
-  button { font: inherit; padding: 0.6em 1.6em; border-radius: 0.5em; border: 0; background: #7b5bf5; color: #fff; }
-  button:focus { outline: 4px solid #fff; }
+  #logo { width: 4.2em; height: 4.2em; margin-bottom: 0.7em; }
+  #brand { font-size: 1.5em; font-weight: 700; letter-spacing: 0.01em; margin-bottom: 1.1em; }
+  #msg { max-width: 26em; font-size: 1.05em; color: #d9d5e6; }
+  #addr { margin-top: 1.6em; font-size: 0.75em; color: #8d879f; }
+  button { font: inherit; font-weight: 600; margin-top: 1.4em; padding: 0.6em 1.8em; border-radius: 0.6em; border: 0; background: #7b5bf5; color: #fff; }
+  button:focus { outline: 0.15em solid #fff; outline-offset: 0.15em; }
+  .busy:after { content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; vertical-align: -0.1em; border: 0.12em solid #7b5bf5; border-right-color: transparent; border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   video::cue { font-size: 1.1em; background: rgba(0, 0, 0, 0.6); }
 </style>
 </head>
 <body>
 <video id="v" playsinline></video>
-<div id="note"><div id="msg">Waiting for the phone… Pick “TV’s browser” in Stremio Turbo's cast list.</div><button id="go" hidden>Play</button></div>
+<div id="note">
+  <svg id="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#3b5bdb"/></linearGradient></defs><rect x="17" y="17" width="66" height="66" rx="14" transform="rotate(45 50 50)" fill="url(#g)"/><path d="M33 34v32l19-16zM51 34v32l19-16z" fill="#fff"/></svg>
+  <div id="brand">Stremio Turbo</div>
+  <div id="msg" class="busy">Ready. On your phone, pick “The TV’s browser”, and the video starts here.</div>
+  <button id="go" hidden>Play</button>
+  <div id="addr"></div>
+</div>
 <script>
 (function () {
   var poll = {{.Poll}};
   var v = document.getElementById('v'), note = document.getElementById('note'), msg = document.getElementById('msg'), go = document.getElementById('go');
   var seq = 0, cmdSeq = -1, media = null, startAt = 0, stall = null;
+  document.getElementById('addr').textContent = location.host + ' · this page can stay open between videos';
   var hls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
 
-  function show(text, button) { msg.textContent = text; go.hidden = !button; note.hidden = false; if (button) go.focus(); }
+  function show(text, button, busy) { msg.textContent = text; msg.className = busy ? 'busy' : ''; go.hidden = !button; note.hidden = false; if (button) go.focus(); }
   function hide() { note.hidden = true; }
   function play() {
     var p = v.play();
@@ -38,7 +52,7 @@
   function load(m, s) {
     media = m; seq = s;
     while (v.firstChild) v.removeChild(v.firstChild);
-    if (!m) { v.removeAttribute('src'); v.load(); show('Stopped. Pick “TV’s browser” again in Stremio Turbo to play here.', false); return; }
+    if (!m) { v.removeAttribute('src'); v.load(); show('Stopped. Pick “The TV’s browser” on your phone to play here again.', false); return; }
     v.src = (hls && m.hls) || m.direct || m.hls;
     // A browser can say "maybe" to HLS and then never load it, without an
     // error (desktop Edge): no picture in 20 s, and the file itself is next.
@@ -50,7 +64,7 @@
       v.appendChild(t);
     }
     startAt = m.start || 0;
-    hide();
+    show('Starting “' + (m.title || 'the video') + '”…', false, true);
     document.title = m.title || 'Stremio Turbo';
     play();
   }
@@ -78,7 +92,7 @@
     x.open('GET', poll + q);
     x.timeout = 4000;
     x.onload = function () {
-      if (x.status !== 200) { show('This address has closed. Open it again from Stremio Turbo.', false); return; }
+      if (x.status !== 200) { show('This address has closed. Pick “The TV’s browser” on your phone again for a new one.', false); return; }
       var r = JSON.parse(x.responseText);
       if (r.seq !== seq) load(r.media, r.seq);
       apply(r.cmds);
@@ -103,7 +117,7 @@
     // A browser that said "maybe" to HLS but can't: the file itself.
     clearTimeout(stall);
     if (fallBack()) return;
-    show('This TV can\'t play this video. Try another way in Stremio Turbo.', false);
+    show('This TV’s browser can’t play this video. On your phone, try another way.', false);
   });
   tick();
 })();

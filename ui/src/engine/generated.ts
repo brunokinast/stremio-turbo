@@ -79,6 +79,9 @@ type CastSession = {
     // not_castable, tv_refused, tv_unreachable, tv_no_start, no_lan,
     // ladder_end.
     error?: string,
+    // Address is what to type in the TV's browser (the TV's browser
+    // method: the page waits there until someone opens it).
+    address?: string,
     startedAt: string,
     // UpdatedAt is when the TV last answered.
     updatedAt: string,

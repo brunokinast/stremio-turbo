@@ -66,7 +66,10 @@ type CastSession struct {
 	// Error is why it failed (Status failed): device_gone, bad_source,
 	// not_castable, tv_refused, tv_unreachable, tv_no_start, no_lan,
 	// ladder_end.
-	Error     string    `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Address is what to type in the TV's browser (the TV's browser
+	// method: the page waits there until someone opens it).
+	Address   string    `json:"address,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
 	// UpdatedAt is when the TV last answered.
 	UpdatedAt time.Time `json:"updatedAt"`

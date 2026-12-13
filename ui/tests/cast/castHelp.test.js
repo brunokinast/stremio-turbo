@@ -23,3 +23,12 @@ describe('castErrorKey', () => {
         expect(castErrorKey(new TypeError('Failed to fetch'))).toBe('CAST_ERROR_FAILED');
     });
 });
+
+describe('castErrorKey for a session', () => {
+    const { castErrorKey } = require('../../src/cast/castHelp');
+    it('takes the session\'s error code as it is', () => {
+        expect(castErrorKey('tv_no_start')).toBe('CAST_ERROR_TV_NO_START');
+        expect(castErrorKey('tv_unreachable')).toBe('CAST_ERROR_TV_UNREACHABLE');
+        expect(castErrorKey('brand_new')).toBe('CAST_ERROR_FAILED');
+    });
+});

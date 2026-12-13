@@ -1,5 +1,12 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-export { default as useCastPosition } from './useCastPosition';
-export { default as CastSheetExtras } from './CastSheetExtras';
-export { upnpTimeToMs, castPositionMs } from './castPosition';
+// Casting's UI (docs/roadmap/casting-cleanup): the engine owns the cast and
+// publishes it (state "cast"); this presents it.
+
+export { default as CastSheet } from './CastSheet';
+export { default as CastController } from './CastController';
+export { default as CastMiniBar } from './CastMiniBar';
+export { default as CastKeeper } from './CastKeeper';
+export { default as usePlayerCast } from './usePlayerCast';
+export { followCast } from './castKeep';
+export { useCast, useCastSession, isLive } from './useCast';

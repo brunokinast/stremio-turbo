@@ -30,7 +30,7 @@ const probeFindings = (probe: CastProbe): string[] => {
 };
 
 // The engine's casting errors carry a code; the sheet shows each one's own text.
-const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host'];
+const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host', 'device_gone', 'bad_source', 'not_castable', 'tv_refused', 'tv_unreachable', 'tv_no_start'];
 
 class CastError extends Error {
     code: string;
@@ -42,8 +42,8 @@ class CastError extends Error {
 
 // The i18n key for a failed cast request: the engine's code, or a generic one.
 const castErrorKey = (e: unknown): string => {
-    const code = e instanceof CastError && CAST_ERROR_CODES.includes(e.code) ? e.code : 'failed';
-    return `CAST_ERROR_${code.toUpperCase()}`;
+    const code = e instanceof CastError ? e.code : typeof e === 'string' ? e : 'failed';
+    return `CAST_ERROR_${(CAST_ERROR_CODES.includes(code) ? code : 'failed').toUpperCase()}`;
 };
 
 const castRequest = async <T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> => {
@@ -70,6 +70,15 @@ const startMediaServer = (baseUrl: string, item: MediaItem) => castRequest<{ nam
 const checkNetwork = (baseUrl: string) => getJson<CastNetwork>(baseUrl, 'cast/network');
 const probeHost = (baseUrl: string, host: string) => getJson<CastProbe>(baseUrl, `cast/probe?host=${encodeURIComponent(host.trim())}`);
 
-export { networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer, castRequest, castErrorKey, CastError };
+// A TV's position as the controller shows it: m:ss, or h:mm:ss past an hour.
+const formatTime = (seconds: number) => {
+    const s = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+
+export { formatTime, networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer, castRequest, castErrorKey, CastError };
 export type { MediaItem };
 export type { CastNetwork, CastProbe, Verdict };

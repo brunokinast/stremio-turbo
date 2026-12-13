@@ -392,7 +392,11 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 	cmd := castingCommand(seg, params)
 	rec := &castOutcome{ResponseWriter: w}
 	started := time.Now()
-	s.playerCommand(rec, dev, cmd, params)
+	if cmd == "load" || cmd == "seturl" {
+		dev = s.castLoadOnce(rec, dev, cmd, params)
+	} else {
+		s.playerCommand(rec, dev, cmd, params)
+	}
 	rec.log(dev, cmd, r.Method, time.Since(started))
 	s.cast.commanded(s, dev, cmd, params, rec.status, rec.body.String())
 }

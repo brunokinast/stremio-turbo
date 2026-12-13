@@ -6,7 +6,7 @@
 //
 // Needs: the app on DevTools port 9222 (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222)
 // with the engine to test (mise run dev, or the installed app), and a video file.
-// Usage: node research/lab/cast/castrepro.mjs <video file> [dlna,browser,mediaserver]
+// Usage: node research/lab/cast/castrepro.mjs <video file> [dlna,leave,browser,mediaserver]
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import { browseMediaServer, lanAddress, startTV } from './faketv.mjs';
 
 const [file, which = 'dlna,browser,mediaserver'] = process.argv.slice(2);
 if (!file || !fs.existsSync(file)) {
-    console.error('usage: node castrepro.mjs <video file> [dlna,browser,mediaserver]');
+    console.error('usage: node castrepro.mjs <video file> [dlna,leave,browser,mediaserver]');
     process.exit(2);
 }
 const paths = which.split(',');
@@ -52,24 +52,36 @@ const clickText = (text) => `(() => {
     const all = [...document.querySelectorAll('body *')].filter((e) => e.offsetParent !== null && e.textContent.trim() === ${JSON.stringify(text)});
     const el = all.find((e) => ![...e.children].some((c) => c.textContent.trim() === ${JSON.stringify(text)})) ?? all[0];
     if (!el) return false;
-    const target = el.closest('[class*="option"], button, [class*="button"]') ?? el;
+    const target = el.closest('button, [class*="option"], [class*="button"]') ?? el;
     target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     target.click();
     return true;
 })()`;
 const openCastSheet = `(() => {
     const visible = (e) => e.offsetParent !== null;
-    if ([...document.querySelectorAll('body *')].some((e) => visible(e) && e.textContent.trim() === 'Cast to a TV')) return 'open';
-    // The cast icon (stremio-icons' "cast"; the icons carry no name in the DOM).
-    const icon = [...document.querySelectorAll('[class*="control-bar-button"] svg path')].find((p) => p.getAttribute('d')?.startsWith('M91.54 104'));
-    const button = icon?.closest('[class*="control-bar-button"]');
+    if ([...document.querySelectorAll('[class*="cast-sheet"]')].some(visible)) return 'open';
+    // The controller's cast button while casting, else the control bar's (stremio-icons' "cast"; the icons carry no name in the DOM).
+    const icon = [...document.querySelectorAll('[class*="cast-controller"] [class*="casting"] svg path, [class*="control-bar-button"] svg path')].find((p) => p.getAttribute('d')?.startsWith('M91.54 104'));
+    const button = icon?.closest('button, [class*="control-bar-button"]');
     if (!button) return 'no cast button';
     button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     button.click();
     return 'clicked';
 })()`;
-const sheetText = `[...document.querySelectorAll('[class*="cast-devices-menu-container"]')].map((e) => e.innerText).join('\\n')`;
-const casting = `window.core.getState('streaming_server').then((s) => JSON.stringify({ devices: s.playbackDevices, casting: s.casting }))`;
+const sheetText = `[...document.querySelectorAll('[class*="cast-sheet"]')].map((e) => e.innerText).join('\\n')`;
+const controllerText = `[...document.querySelectorAll('[class*="cast-controller"]')].map((e) => e.innerText).join('\\n')`;
+const miniBarText = `[...document.querySelectorAll('[class*="cast-mini-bar"]')].map((e) => e.innerText).join('\\n')`;
+// The engine's cast state (the UI's one source).
+const casting = `fetch('http://127.0.0.1:11470/state').then((r) => r.json()).then((s) => JSON.stringify(s.state.cast))`;
+const session = async (c) => JSON.parse(await evaluate(c, casting) ?? 'null')?.session ?? null;
+const clickSelector = (sel) => `(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); b.click(); return true; })()`;
+// Open a TV's row in the sheet (a tap opens it; nothing plays yet).
+const openTV = async (c, name) => {
+    // the TV playing now is open already; a tap would close it
+    if (/or play it another way/i.test(await evaluate(c, sheetText) ?? '')) return true;
+    await evaluate(c, clickText(name));
+    return until(async () => /or play it another way/i.test(await evaluate(c, sheetText) ?? ''), 5000);
+};
 
 async function openPlayer(c, url) {
     await evaluate(c, `window.core.encodeStream({ url: ${JSON.stringify(url)}, name: 'castrepro', description: 'castrepro' }).then((e) => { location.hash = '#/player/' + encodeURIComponent(e); return true; })`, { strict: true });
@@ -77,9 +89,13 @@ async function openPlayer(c, url) {
     return until(() => evaluate(c, `!!document.querySelector('[class*="control-bar-button"]')`), 30000);
 }
 
+// Stop from the controller, as a person would; the engine directly if it isn't up.
 async function stopCasting(c) {
-    await evaluate(c, `window.core.dispatch({ action: 'StreamingServer', args: { action: 'StopCasting' } }), true`);
-    await sleep(1500);
+    if (!(await evaluate(c, clickText('Stop')))) {
+        const s = await session(c);
+        if (s) await evaluate(c, `fetch('http://127.0.0.1:11470/casting/${encodeURIComponent(s.deviceId)}/player/stop', { method: 'POST' }).then(() => true)`);
+    }
+    await until(async () => !['connecting', 'playing', 'paused', 'buffering'].includes((await session(c))?.status), 10000);
 }
 
 const results = [];
@@ -116,29 +132,52 @@ try {
             record('dlna', false, { step: 'listed', sheet, core: await evaluate(c, casting), tvSaw: tv.events.filter((e) => e.what === 'M-SEARCH').length });
         } else {
             const listedAfter = Date.now() - t0;
+            const opened = await openTV(c, tv.name);
             const t1 = Date.now();
-            await evaluate(c, clickText(tv.name)) || await evaluate(c, clickText(`Play in ${tv.name}`));
+            await evaluate(c, clickSelector(`[aria-label="Play on ${tv.name}"]`));
             const played = await until(() => tv.events.find((e) => e.what === 'fetched'), 30000);
-            const core = JSON.parse(await evaluate(c, casting));
-            record('dlna', !!played && played.status < 300, {
-                listedAfterMs: listedAfter, bytesAfterMs: played ? Date.now() - t1 : null, fetch: played ?? tv.state.fetchStatus,
-                tvEvents: tv.events.filter((e) => e.what !== 'M-SEARCH').map((e) => e.what), coreStatus: core.casting?.status?.type ?? null,
+            const controller = await until(async () => {
+                const text = await evaluate(c, controllerText);
+                return text?.includes(`Playing on ${tv.name}`) ? text : null;
+            }, 15000, 500);
+            const s = await session(c);
+            record('dlna', !!played && played.status < 300 && !!controller, {
+                listedAfterMs: listedAfter, openedTV: !!opened, bytesAfterMs: played ? Date.now() - t1 : null, fetch: played ?? tv.state.fetchStatus,
+                tvEvents: tv.events.filter((e) => e.what !== 'M-SEARCH').map((e) => e.what), session: s && { status: s.status, kind: s.kind, title: s.title, position: s.position },
+                controller: controller?.replace(/\n+/g, ' | ').slice(0, 160) ?? await evaluate(c, controllerText),
             });
+
+            // Leaving the player: the TV keeps playing, a mini bar shows it, core's player model stays loaded.
+            if (paths.includes('leave') && controller) {
+                const href = await evaluate(c, 'location.href');
+                await evaluate(c, `location.hash = '#/'; true`);
+                const bar = await until(async () => (await evaluate(c, miniBarText)) || null, 10000);
+                const kept = await evaluate(c, `window.core.getState('player').then((p) => !!p.selected)`);
+                const live = await session(c);
+                await evaluate(c, clickSelector('[class*="cast-mini-bar"]'));
+                const back = await until(async () => (await evaluate(c, controllerText))?.includes(tv.name), 15000, 500);
+                if (!back) console.log('after the bar tap:', await evaluate(c, 'location.hash.slice(0, 30)'), await evaluate(c, miniBarText));
+                record('leave', !!bar && kept === true && ['playing', 'paused', 'buffering'].includes(live?.status) && !!back, {
+                    bar: bar?.replace(/\n+/g, ' | '), playerModelKept: kept, sessionAfterLeaving: live?.status, backInPlayer: !!back, href: href.slice(0, 60),
+                });
+            }
             await stopCasting(c);
         }
     }
 
     if (paths.includes('browser')) {
         await evaluate(c, openCastSheet);
-        await sleep(500);
-        const clicked = await evaluate(c, clickText("Open in the TV's browser"));
-        const address = await until(async () => (await evaluate(c, sheetText))?.match(/(?:http:\/\/)?\d+\.\d+\.\d+\.\d+:\d+\/?/)?.[0], 10000);
+        await until(async () => (await evaluate(c, sheetText))?.includes(tv.name), 30000, 500);
+        await openTV(c, tv.name);
+        const clicked = await evaluate(c, clickText("In the TV's browser"));
+        // the controller's Connecting screen says what to type on the TV
+        const address = await until(async () => (await evaluate(c, controllerText))?.match(/\d+\.\d+\.\d+\.\d+:\d+\S*/)?.[0], 10000);
         if (!clicked || !address) {
-            record('browser', false, { step: 'address', sheet: await evaluate(c, sheetText) });
+            record('browser', false, { step: 'address', sheet: await evaluate(c, sheetText), controller: await evaluate(c, controllerText) });
         } else {
             const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
             const profile = fs.mkdtempSync(path.join(process.env.TEMP ?? '.', 'castrepro-edge-'));
-            const edge = spawn(edgePath, ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${profile}`, '--mute-audio', '--autoplay-policy=no-user-gesture-required', address], { stdio: 'ignore' });
+            const edge = spawn(edgePath, ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${profile}`, '--mute-audio', '--autoplay-policy=no-user-gesture-required', `http://${address}`], { stdio: 'ignore' });
             const t1 = Date.now();
             try {
                 const tvPage = await until(async () => (await fetch('http://127.0.0.1:9334/json').then((r) => r.json()).catch(() => [])).find((t) => t.type === 'page' && t.url.startsWith('http')), 15000);
@@ -148,7 +187,8 @@ try {
                     return v?.t > 1 ? v : null;
                 }, 45000, 1000);
                 const last = e && await evaluate(e, `document.body.innerText.slice(0, 160)`);
-                record('browser', !!playing, { address, playingAfterMs: playing ? Date.now() - t1 : null, page: playing ?? last, core: JSON.parse(await evaluate(c, casting)).casting?.status?.type ?? null });
+                const s = await session(c);
+                record('browser', !!playing, { address, playingAfterMs: playing ? Date.now() - t1 : null, page: playing ?? last, session: s && { status: s.status, kind: s.kind, position: s.position } });
                 e?.close();
             } finally {
                 edge.kill();
@@ -159,8 +199,9 @@ try {
 
     if (paths.includes('mediaserver')) {
         await evaluate(c, openCastSheet);
-        await sleep(500);
-        const clicked = await evaluate(c, clickText("Open in the TV's media app"));
+        await until(async () => (await evaluate(c, sheetText))?.includes(tv.name), 30000, 500);
+        await openTV(c, tv.name);
+        const clicked = await evaluate(c, clickText("From the TV's media app"));
         await sleep(1500);
         const listing = clicked ? await browseMediaServer({ wait: 35000 }) : { found: false, step: 'button' };
         record('mediaserver', listing.found && listing.items?.length > 0 && !listing.chunked && listing.bytes > 0, listing);

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,34 @@ func TestCastSession_RefusedLoad(t *testing.T) {
 
 // Discovery rounds merge: a TV one round misses stays until unseen for
 // deviceKeep, so a command doesn't find it gone.
+// A TV that restarted answers on another port: the load that can't reach
+// the listed address searches again and plays where the TV is now.
+func TestCastLoad_FollowsAMovedTV(t *testing.T) {
+	fastSessions(t)
+	rec := &soapRecorder{}
+	rec.set("TRANSITIONING", position("", "00:00:00"))
+	client, closeSrv := newFakeAVTransport(t, rec)
+	defer closeSrv()
+	gone, closeGone := newFakeAVTransport(t, &soapRecorder{})
+	closeGone() // the old port: nothing answers there now
+	seedCastingDevice(CastingDevice{ID: "dev-moved", Name: "Living room TV", Kind: "dlna", Type: "tv", Location: "http://192.168.0.50:9197/dmr"}, gone)
+	searched := 0
+	old := rediscover
+	rediscover = func(time.Duration) {
+		searched++
+		seedCastingDevice(CastingDevice{ID: "dev-moved", Name: "Living room TV", Kind: "dlna", Type: "tv", Location: "http://192.168.0.50:9198/dmr"}, client)
+	}
+	t.Cleanup(func() { rediscover = old })
+	s := newCastingTestServer(t)
+	if w := castCmd(t, s, "dev-moved", `{"source":"`+castSrc+`"}`); w.Code != http.StatusOK {
+		t.Fatalf("load: %d %s", w.Code, w.Body.String())
+	}
+	if searched != 1 || !slices.Contains(rec.snapshot(), "SetAVTransportURI") {
+		t.Fatalf("searched %d times; the moved TV saw the load: %v", searched, slices.Contains(rec.snapshot(), "SetAVTransportURI"))
+	}
+	waitSession(t, s, types.CastConnecting)
+}
+
 func TestMergeDevices_KeepsMissedTVs(t *testing.T) {
 	devicesMu.Lock()
 	deviceCache, deviceClients, deviceSeen = nil, nil, nil

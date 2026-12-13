@@ -21,6 +21,7 @@ import (
 	"github.com/huin/goupnp/dcps/av1"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -48,6 +49,7 @@ func castFail(w http.ResponseWriter, status int, code, msg string) {
 var ( // tests shorten them
 	castPollEvery   = 2 * time.Second
 	castNoStart     = 45 * time.Second // connecting this long: failed
+	castBrowserWait = 5 * time.Minute  // the TV's browser: someone walks over and types the address
 	castUnreachable = 10 * time.Second // no answer this long: failed
 	castKeepEnded   = time.Minute      // an ended session stays this long in the state
 )
@@ -67,6 +69,43 @@ func live(st types.CastStatus) bool {
 		return true
 	}
 	return false
+}
+
+// rediscover runs a discovery round now (or waits for the one running), for
+// at most wait. Tests replace it.
+var rediscover = func(wait time.Duration) {
+	startDiscovery()
+	for end := time.Now().Add(wait); discovering() && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+const castRetryWait = 6 * time.Second
+
+// castLoadOnce loads on a TV. A TV that restarted answers on another port
+// while the list still has the old one (a missed TV stays listed a while):
+// a load that can't reach it searches again and, when the TV now answers
+// elsewhere, tries there once. Returns the device it loaded on.
+func (s *server) castLoadOnce(w http.ResponseWriter, dev *CastingDevice, cmd string, params url.Values) *CastingDevice {
+	buf := &bufferedReply{header: http.Header{}}
+	s.playerCommand(buf, dev, cmd, params)
+	if buf.status >= 400 && dev.Kind == "dlna" && failCode(buf.status, buf.body.String()) == codeTVUnreachable {
+		rediscover(castRetryWait)
+		if moved := s.castDevice(dev.ID); moved != nil && moved.Location != dev.Location {
+			logging.For("casting").Info("the TV answers elsewhere now: trying there", "device", dev.Name, "was", dev.Location, "now", moved.Location)
+			buf = &bufferedReply{header: http.Header{}}
+			s.playerCommand(buf, moved, cmd, params)
+			dev = moved
+		}
+	}
+	for k, v := range buf.header {
+		w.Header()[k] = v
+	}
+	if buf.status != 0 {
+		w.WriteHeader(buf.status)
+	}
+	_, _ = w.Write(buf.body.Bytes())
+	return dev
 }
 
 // commanded follows a command's outcome into the session.
@@ -146,6 +185,9 @@ func (ss *castSessions) start(s *server, dev *CastingDevice, params url.Values) 
 	if secs, ok := parseSecs(params.Get("time")); ok {
 		cs.Position = secs / 1000 // core's load time is in ms
 	}
+	if dev.Kind == browserType && s.cast.gateway != nil {
+		cs.Address = s.cast.gateway.Browser().Address()
+	}
 	stop := make(chan struct{})
 	ss.cur, ss.stop = cs, stop
 	ss.mu.Unlock()
@@ -209,6 +251,10 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 	tick := time.NewTicker(castPollEvery)
 	defer tick.Stop()
 	started, lastAnswer, played := time.Now(), time.Now(), false
+	noStart := castNoStart
+	if dev.Kind == browserType {
+		noStart = castBrowserWait
+	}
 	for {
 		select {
 		case <-stop:
@@ -257,7 +303,7 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			if end == "" && played && r.TrackURI != "" && !s.cast.ours(r.TrackURI, cs.Source) {
 				end = types.CastTaken
 			}
-			if end == "" && !played && now.Sub(started) > castNoStart {
+			if end == "" && !played && now.Sub(started) > noStart {
 				end, code = types.CastFailed, codeTVNoStart
 			}
 		}

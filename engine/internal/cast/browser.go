@@ -101,6 +101,18 @@ func (b *Browser) Armed() (string, bool) {
 	return b.token, b.armedLocked()
 }
 
+// Address is what to type in the TV's browser while the page is open ("" when it's closed).
+func (b *Browser) Address() string {
+	if _, ok := b.Armed(); !ok {
+		return ""
+	}
+	base, err := b.g.open()
+	if err != nil {
+		return ""
+	}
+	return base + "/"
+}
+
 func (b *Browser) armedLocked() bool {
 	return b.token != "" && b.g.now().Before(b.armedUntil)
 }
