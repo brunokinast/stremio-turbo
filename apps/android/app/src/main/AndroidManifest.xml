@@ -59,5 +59,8 @@
         <receiver
             android:name=".DownloadActions"
             android:exported="false" />
+        <receiver
+            android:name=".CastActions"
+            android:exported="false" />
     </application>
 </manifest>

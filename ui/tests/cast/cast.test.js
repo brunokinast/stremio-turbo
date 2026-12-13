@@ -51,3 +51,34 @@ describe('formatTime', () => {
         expect(formatTime(3723)).toBe('1:02:03');
     });
 });
+
+describe('the controller\'s view', () => {
+    const { castView, screenView } = require('../../src/cast/castView');
+    const t = (key, o) => (o ? `${key}:${JSON.stringify(o)}` : key);
+    const session = (over) => ({ id: 1, deviceId: 'd', name: 'Samsung', kind: 'dlna', title: 'X', source: 's', status: 'playing', position: 30, duration: 600, format: 'original', startedAt: '', updatedAt: '', ...over });
+
+    it('names the TV and the way it plays', () => {
+        const v = castView(session(), t);
+        expect(v.state).toBe('playing');
+        expect(v.heading).toBe('CAST_PLAYING_ON:{"name":"Samsung"}');
+        expect(v.line).toBe('CAST_WAY_DLNA');
+        expect(v.note).toBeNull();
+    });
+    it('says what to type while the TV\'s browser waits', () => {
+        const v = castView(session({ status: 'connecting', kind: 'browser', address: 'http://192.168.0.5:11471/' }), t);
+        expect(v.address).toBe('192.168.0.5:11471');
+        expect(v.line).toBe('CAST_BROWSER_HOWTO');
+    });
+    it('gives a failure\'s reason, and a taken TV its own', () => {
+        expect(castView(session({ status: 'failed', error: 'tv_no_start' }), t).line).toBe('CAST_ERROR_TV_NO_START');
+        expect(castView(session({ status: 'taken' }), t).state).toBe('failed');
+    });
+    it('names a converted copy', () => {
+        expect(castView(session({ format: 'ts-h264' }), t).note).toBe('CAST_FORMAT_TS_H264');
+    });
+    it('on a second screen, follows the local player and warns about SDR', () => {
+        const v = screenView({ name: 'Smart View', hdr: false }, false, 61000, 120000, t);
+        expect(v).toMatchObject({ state: 'playing', position: 61, duration: 120, note: 'CAST_SCREEN_SDR', stopLabel: 'CAST_BACK_HERE_SHORT' });
+        expect(screenView({ name: 'HDMI', hdr: true }, true, 0, 0, t)).toMatchObject({ state: 'paused', note: null });
+    });
+});

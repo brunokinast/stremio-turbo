@@ -26,6 +26,8 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         fun setFullscreen(fullscreen: Boolean)
         fun quit()
         fun openCastPicker()
+        /** "Back to this phone": the video leaves the second screen, which stays connected. */
+        fun releaseExternalDisplay()
         fun findNearbyScreens()
         fun observe(name: String)
         fun set(name: String, value: Any?)
@@ -80,6 +82,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
             "win-set-visibility" -> (arg as? JSONObject)?.let { host.setFullscreen(it.optBoolean("fullscreen")) }
             "quit" -> host.quit()
             "open-cast-picker" -> host.openCastPicker()
+            "release-external-display" -> host.releaseExternalDisplay()
             "screen-subtitles" -> host.screenSubtitles((arg as? JSONObject)?.optString("url")?.takeIf { it.startsWith("http") })
             "find-nearby-screens" -> host.findNearbyScreens()
             else -> Log.i("Bridge", "ignored: $method") // optional methods without a capability (discord-*, …)

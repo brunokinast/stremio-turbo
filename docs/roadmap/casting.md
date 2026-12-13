@@ -2,12 +2,18 @@
 
 Goal (owner, 2026-12-06): play on **whatever TV the Airbnb has**, with nothing installed on the TV. Coverage first; any quality is acceptable (1080p, SDR, stereo, mirroring). Research: `research/reports/TV casting options for Turbo.md` and `research/reports/TV casting coverage at any quality.md` (notes in `research/research_notes/`).
 
-## The cast sheet (UI)
-One cast button opens one sheet:
-- **TV list:** every TV the search finds, by every method at once, one row per TV (merged by IP). Turbo picks the best method for it; a notice appears only when quality drops, and each TV has **"Not playing right? Try another way"**.
-- **Three fixed buttons**, always shown below the list: **Open in the TV's browser**, **Open in the TV's media app**, **Mirror screen**.
-- **"Can't find your TV?"**: type the TV's IP, why the network may hide it, how to use the phone's hotspot.
-- **Automatic:** an HDMI cable (or a finished mirroring connection) moves mpv to the TV, with a notice.
+## How it fits together (since the cleanup, 2026-12-13: `casting-cleanup/`)
+- **The engine owns the cast** (`engine/internal/api/casting_session.go`):
+  - it merges every TV found into one entry per address, with its methods best first;
+  - it follows the session from the TV itself: position and status every 2 s, taken by someone else, no start within 45 s (5 min for the TV's browser), unreachable for 10 s;
+  - it publishes both in the state document as `cast`;
+  - commands are `POST /casting/{id}/player/{load|play|pause|seek|subtitles|stop}` with typed error codes, and `POST /cast/search` starts a search.
+  - A load that can't reach a TV that changed port searches again and retries there once.
+- **The UI presents it** (`ui/src/cast/`); core isn't used for casting:
+  - **The sheet:** "Play on", with "This phone" first and every TV below. Tapping a TV opens it: the best way with a round play button, then "Or play it another way" (its other methods, the TV's browser, its media app, mirroring). "Can't find your TV?" opens by itself after 8 s with no TV. This replaced the three fixed buttons on purpose (the owner's pick, `casting-cleanup/part-2.md`).
+  - **The controller:** the player while a TV plays it. Shows the TV's position, play/pause, ±10 s, seek, subtitles, Stop and "Not right? Try another way". The same screen covers Connecting (with the address to type for the TV's browser), a failure with its reason, and Smart View ("Mirroring to …", the SDR notice, "Play on this phone").
+  - **Leaving the player:** the TV keeps playing. `CastKeeper` keeps core's player model loaded so watch progress follows the TV, and `CastMiniBar` shows the cast on every screen. Next episode goes to the same TV.
+- **The apps own the second screen** (HDMI, Smart View): the video moves there while one is loaded, with a 4 s grace between episodes. `release-external-display` gives it back to the phone. Add-on subtitles go to the TV through `screen-subtitles`. The Android notification has Pause and Stop for both kinds of cast.
 
 ## Methods, by priority
 Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
@@ -45,7 +51,7 @@ Priority = TVs reached per unit of work, with the trip (Fri 2026-12-11) in mind.
 ## Not adding
 AirPlay (Android can't send it), Roku "Play on Roku" (404 since OS 11.5) and ECP launch with a URL, Samsung's WebSocket app launch (broken on 2023+ sets), Hisense MQTT (encrypted, no URL playback), Matter Casting and Fire TV Fling (need an app on the TV), Android TV deep links (open only installed apps).
 
-## Decisions (owner: "do what you think is best", 2026-12-06)
+## Decisions (owner: "do what you think is best", 2026-12-06; the cast UI's picks: `casting-cleanup/part-2.md`)
 - **LAN exposure:** methods 3–10 need the engine reachable from the TV: a second, media-only listener on the Wi-Fi address, open only during a cast, with a random per-session token in every URL; the API stays on 127.0.0.1.
 - **Cast sender:** in the engine (go-chromecast, one implementation for both apps), not Google's closed Cast SDK in the Android app.
 

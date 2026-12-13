@@ -9,4 +9,5 @@ export { default as CastMiniBar } from './CastMiniBar';
 export { default as CastKeeper } from './CastKeeper';
 export { default as usePlayerCast } from './usePlayerCast';
 export { followCast } from './castKeep';
+export { castView, screenView } from './castView';
 export { useCast, useCastSession, isLive } from './useCast';

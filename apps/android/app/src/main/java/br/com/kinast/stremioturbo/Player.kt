@@ -190,6 +190,7 @@ class Player(context: Context, private val events: Events) {
     private fun subtitleOut() = events.subtitle(subText.ifEmpty { screenSubText })
 
     fun pause() { handler.post { if (path != null) mpv.setPropertyBoolean("pause", true) } }
+    fun resume() { handler.post { if (path != null) mpv.setPropertyBoolean("pause", false) } }
 
     // -- The surface --
 
@@ -358,7 +359,15 @@ class Player(context: Context, private val events: Events) {
         }
         // While the output is being chosen, the UI doesn't see the transient vid=no.
         if (deciding && (name == "vid" || name == "track-list")) return
-        if (name in forUi) emit(name, value)
+        if (name in forUi) emit(name, if (name == "track-list") withoutScreenSub(value) else value)
+    }
+
+    // The add-on subtitle loaded for a second screen isn't one of the video's tracks: the UI's
+    // subtitle menu already lists it as the add-on's.
+    private fun withoutScreenSub(value: Any): Any {
+        val id = screenSubId ?: return value
+        val tracks = runCatching { JSONArray(value as String) }.getOrNull() ?: return value
+        return JSONArray((0 until tracks.length()).map { tracks.getJSONObject(it) }.filter { !(it.optString("type") == "sub" && it.optInt("id") == id) }).toString()
     }
 
     private fun emit(name: String, value: Any) {

@@ -7,7 +7,7 @@
   - A media-only listener on the Wi-Fi address (port 11471), so the API stays on 127.0.0.1.
   - Paths carry a random per-device token. Only GET/HEAD reach a torrent's file, `/hlsv2`, subtitles and the format variants. It closes 6 h after the last use.
   - The browser page and the media server use it too (their own tokens).
-- **Every target is a `/casting` device**, so core and the upstream cast UI drive them unchanged:
+- **Every target is a `/casting` device.** The plan was for core and the upstream cast UI to drive them unchanged. Core never could: stremio-core 0.67.2 casts only to `chromecast`/`tv` types, so every cast failed in the UI (finding 57). Since the casting cleanup (2026-12-13) the engine owns the session and publishes it as the state's `cast`, and `ui/src/cast/` sends commands to `/casting/{id}/player` itself; the routes below stay as they were:
   - `dlna`; `googlecast` (our own CASTV2 sender, Default Media Receiver);
   - `browser` (the TV's browser page);
   - `lg` (an LG TV via SSAP → its browser).

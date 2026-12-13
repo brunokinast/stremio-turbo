@@ -32,6 +32,7 @@
     "win-set-visibility": { "args": "{fullscreen: boolean}", "required": true, "description": "enter or leave fullscreen" },
     "find-nearby-screens": { "args": "none", "required": false, "capability": "nearbyScreens", "description": "search Wi-Fi Direct for screens that take mirroring (about 20 s; asks for the nearby-devices permission first); answers with nearby-screens signals" },
     "open-cast-picker": { "args": "none", "required": false, "capability": "mirrorScreen", "description": "open the system's mirroring picker; once it connects, the app's second screen takes the video (externalDisplay)" },
+    "release-external-display": { "args": "none", "required": false, "capability": "externalDisplay", "description": "\"Back to this phone\": the video leaves the second screen, which stays connected (mirroring the phone); open-cast-picker or the screen reconnecting takes it again" },
     "screen-subtitles": { "args": "{url: string | null}", "required": false, "capability": "externalDisplay", "description": "while the video is on a second screen (external-display): the add-on subtitle for the app's player to draw there (the WebView's HTML subtitles stay on the phone); null removes it" },
     "quit": { "args": "none", "required": true },
     "mpv-set-gpu-video-processing": { "args": "boolean", "required": false, "capability": "gpuVideoProcessing" },
@@ -62,7 +63,7 @@
     "autoupdater-show-notif": { "arg": "none", "required": false },
     "player-software-decoding": { "arg": "{reason: 'dolby-vision-5' | 'no-hardware-decoder' | 'decoder-refused', detail?: codec and profile}", "required": false, "description": "the app plays this video with software decoding (more battery, more heat); the UI tells the user" },
     "nearby-screens": { "arg": "{screens: {name: string, address: string}[], searching: boolean, denied?: boolean}", "required": false, "description": "the screens found so far (searching false: the search ended; denied: the permission was refused); the cast sheet lists them, a tap opens open-cast-picker" },
-    "external-display": { "arg": "{name: string | null, width?: number, height?: number}", "required": false, "description": "the video now plays on this second screen (name null: back on the app's own screen); the UI says so" }
+    "external-display": { "arg": "{name: string | null, width?: number, height?: number, hdr?: boolean}", "required": false, "description": "the video now plays on this second screen (name null: back on the app's own screen); hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller" }
   },
   "mpv": {
     "properties": {

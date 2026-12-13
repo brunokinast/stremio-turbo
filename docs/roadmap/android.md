@@ -135,7 +135,7 @@ deps/         torrent, go-utp
     - a per-episode download sheet;
     - the `jobs` field and `episode`/`keep` job kinds, kept as the detail and a documented API (`part-3-4.md`).
 
-16. **After the trip: subtitles missing on the TV with Smart View** (owner, 2026-12-13, Samsung TV in an Airbnb).
+16. **Done 2026-12-13 (casting cleanup): subtitles missing on the TV with Smart View** (owner, 2026-12-13, Samsung TV in an Airbnb). Cause: add-on subtitles are HTML in the WebView, which stays on the phone. Fix: the UI hands the add-on subtitle to the app (`screen-subtitles`), mpv draws it on the TV as its secondary subtitle, and that extra track is hidden from the menu. Smart View now shows the cast controller, with "Play on this phone" (`release-external-display`) and the casting notification. The notes below are kept for the record.
     - **What the owner saw:** the video plays on the TV through Smart View (the presentation display, `ExternalDisplay.kt`); the subtitles show on the phone but not on the TV.
     - **What the code does:** the TV's `SubtitleView` gets the current line and the styles (`MainActivity.shown`, `subtitleViews()`), and is placed over the TV's video box (`fit`).
     - **Suspects:**

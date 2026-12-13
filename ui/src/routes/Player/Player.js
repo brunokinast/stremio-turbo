@@ -8,8 +8,8 @@ const debounce = require('lodash.debounce');
 const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
-const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
-const { CastSheet, CastController, followCast, usePlayerCast } = require('stremio/cast');
+const { CenterControls, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
+const { CastSheet, CastController, castView, followCast, screenView, usePlayerCast } = require('stremio/cast');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -95,7 +95,8 @@ const Player = () => {
     const [fullscreen, , , toggleFullscreen, , setVideoElement] = useFullscreen();
     const fullscreenPlayer = useFullscreenPlayer();
     useSoftwareDecodingNotice();
-    const externalDisplay = useExternalDisplay();
+    // Turbo: the app's own second screen (Smart View, HDMI) has the video.
+    const { screen: externalDisplay, release: releaseExternalDisplay } = useExternalDisplay();
 
     React.useEffect(() => {
         const el = video.containerRef.current?.querySelector('video');
@@ -203,7 +204,7 @@ const Player = () => {
     castRef.current = tvCast;
     // Turbo: on a second screen (Smart View, HDMI) mpv takes the add-on subtitle too, for the TV.
     // (Add-on tracks only: mpv has the embedded ones already.)
-    useScreenSubtitles(externalDisplay, engineUrl, video.state.selectedExtraSubtitlesTrackId ? tvCast.subtitles.subtitlesSrc : null, tvCast.subtitles.subtitlesDelay);
+    useScreenSubtitles(externalDisplay?.name ?? null, engineUrl, video.state.selectedExtraSubtitlesTrackId ? tvCast.subtitles.subtitlesSrc : null, tvCast.subtitles.subtitlesDelay);
     const onCastPlayOn = React.useCallback((deviceId) => {
         tvCast.playOn(deviceId);
         closeCastDevicesMenu();
@@ -297,7 +298,8 @@ const Player = () => {
         setSeeking(false);
         // Turbo: while a TV plays it, Play goes to the TV (the controller); never a silent stop.
         if (playingOnExternalDevice.current) {
-            castRef.current.play();
+            // the local player always waits paused: a play request toggles the TV
+            castRef.current.playPause();
             return;
         }
         video.setPaused(false);
@@ -1053,12 +1055,6 @@ const Player = () => {
                     null
             }
             {
-                externalDisplay !== null ?
-                    <ExternalDisplayCard className={styles['layer']} name={externalDisplay} />
-                    :
-                    null
-            }
-            {
                 (video.state.buffering || !video.state.loaded || startBuffer.holding) && !error ?
                     <Buffering
                         ref={bufferingRef}
@@ -1179,19 +1175,21 @@ const Player = () => {
                 disabled={subtitlesMenuOpen || speedMenuOpen}
             />
             {
-                tvCast.session !== null && engineUrl !== null ?
+                tvCast.session !== null || externalDisplay !== null ?
                     <CastController
                         className={styles['layer']}
-                        baseUrl={engineUrl}
-                        session={tvCast.session}
+                        view={tvCast.session !== null ? castView(tvCast.session, t) : screenView(externalDisplay, video.state.paused, video.state.time, video.state.duration, t)}
                         title={player.title ?? ''}
                         artwork={metaItemContent?.poster ?? null}
                         background={metaItemContent?.background ?? null}
                         seconds={Math.round(settings.seekTimeDuration / 1000)}
+                        error={tvCast.session !== null ? tvCast.error : null}
                         onBack={goBack}
                         onOpenSheet={toggleCastDevicesMenu}
                         onSubtitles={toggleSubtitlesMenu}
-                        onStop={tvCast.stop}
+                        onPlayPause={tvCast.session !== null ? tvCast.playPause : () => (video.state.paused ? onPlayRequested() : onPauseRequested())}
+                        onSeek={tvCast.session !== null ? tvCast.seekTo : (seconds) => onSeekRequested(seconds * 1000)}
+                        onStop={tvCast.session !== null ? tvCast.stop : releaseExternalDisplay}
                         onPlayHere={tvCast.playHere}
                     />
                     :

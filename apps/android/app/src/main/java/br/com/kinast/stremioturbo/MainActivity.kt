@@ -292,7 +292,10 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         nearbyScreens.onPermission(requestCode, grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
     }
 
+    override fun releaseExternalDisplay() = externalDisplay.release()
+
     override fun openCastPicker() {
+        externalDisplay.claim() // picking a TV again takes back one released with "Back to this phone"
         // Samsung's Smart View picker lists Miracast TVs; One UI's ACTION_CAST_SETTINGS opens a
         // "Google Cast" page that finds none of them (S25, 2026-12-09).
         val pickers = listOf(
@@ -354,7 +357,22 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         video.visibility = View.GONE // its surface goes, and with it the phone's picture
         fit()
         orient()
-        send("external-display", JSONObject().put("name", screen.name).put("width", screen.width).put("height", screen.height))
+        send("external-display", JSONObject().put("name", screen.name).put("width", screen.width).put("height", screen.height).put("hdr", screen.hdr))
+        onScreen(screen.name)
+    }
+
+    // The phone stays the remote while a TV plays: the app keeps running with the phone locked
+    // (keep-alive "screen"), and the casting notification has the player's buttons.
+    private fun onScreen(name: String?) {
+        CastNotification.screen = name?.let { CastNotification.Screen(it, getString(R.string.app_name), paused = false, position = 0.0) }
+        CastNotification.local = if (name == null) null else { command ->
+            when (command) {
+                "pause" -> player.pause()
+                "play" -> player.resume()
+                "stop" -> main.post { externalDisplay.release() }
+            }
+        }
+        KeepAlive.refresh()
     }
 
     override fun gone(screen: ExternalDisplay.Screen) {
@@ -364,7 +382,10 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         video.visibility = View.VISIBLE // its new surface takes the picture back
         fit()
         orient()
+        // The TV went away with the phone in a pocket: don't carry on out loud on the phone.
+        if (!visible) player.pause()
         send("external-display", JSONObject().put("name", JSONObject.NULL))
+        onScreen(null)
     }
 
     /** The UI shows the notice (its toast, its text). */
@@ -381,6 +402,10 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
                 takeAudioFocus()
             } else {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            CastNotification.screen?.let {
+                CastNotification.screen = it.copy(paused = !playing)
+                CastNotification.update(this, KeepAlive.snapshot())
             }
         }
     }
@@ -428,12 +453,16 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
     private fun takeAudioFocus() = audio.requestAudioFocus(focus)
 
+    private var visible = false
+
     override fun onStart() {
         super.onStart()
+        visible = true
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     override fun onStop() {
+        visible = false
         unregisterReceiver(noisy)
         // No background playback (that needs a media session; later), except on a TV: the phone is
         // only its remote then.

@@ -12,7 +12,7 @@ import { useToast } from 'stremio/common';
 import type { CastSession } from 'stremio/engine';
 import { castErrorKey, CastError } from './castHelp';
 import { followCast, keepCast, setPlayerOpen, takeFollow, type PlayerSelected } from './castKeep';
-import { castLoad, castPause, castPlay, castStop, castSubtitles, isLive, useCastSession, type CastSubtitles } from './useCast';
+import { castLoad, castPause, castPlay, castSeek, castStop, castSubtitles, isLive, useCastSession, type CastSubtitles } from './useCast';
 
 const SYNC_MS = 10000;
 // Load errors the TV never saw: the session doesn't say them, a toast does.
@@ -174,6 +174,19 @@ const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEn
         };
     }, []);
 
+    // The controller's commands to the TV; a failed one says why.
+    const [error, setError] = useState<string | null>(null);
+    const run = useCallback((p: Promise<unknown>) => {
+        setError(null);
+        p.catch((e: unknown) => setError(t(castErrorKey(e))));
+    }, [t]);
+    const playPause = useCallback(() => {
+        if (baseUrl && live) run(live.status === 'paused' ? castPlay(baseUrl, live.deviceId) : castPause(baseUrl, live.deviceId));
+    }, [baseUrl, live, run]);
+    const seekTo = useCallback((seconds: number) => {
+        if (baseUrl && live) run(castSeek(baseUrl, live.deviceId, seconds));
+    }, [baseUrl, live, run]);
+
     // Play and pause from the player's keys and media buttons go to the TV.
     const play = useCallback(() => {
         if (baseUrl && live) castPlay(baseUrl, live.deviceId).catch(() => undefined);
@@ -182,7 +195,7 @@ const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEn
         if (baseUrl && live) castPause(baseUrl, live.deviceId).catch(() => undefined);
     }, [baseUrl, live]);
 
-    return { session: shown, casting: live !== null, playOn, stop, stopAny, playHere, play, pause, followNext, subtitles };
+    return { session: shown, casting: live !== null, error, playPause, seekTo, playOn, stop, stopAny, playHere, play, pause, followNext, subtitles };
 };
 
 export default usePlayerCast;

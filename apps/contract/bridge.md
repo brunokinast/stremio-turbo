@@ -83,6 +83,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `pick-cache-directory` | {requestId} |  | `cacheDirectoryPicker` | answered by cache-directory-selected |
 | `pick-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `quit` | none | yes |  |  |
+| `release-external-display` | none |  | `externalDisplay` | "Back to this phone": the video leaves the second screen, which stays connected (mirroring the phone); open-cast-picker or the screen reconnecting takes it again |
 | `reset-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `screen-subtitles` | {url: string \| null} |  | `externalDisplay` | while the video is on a second screen (external-display): the add-on subtitle for the app's player to draw there (the WebView's HTML subtitles stay on the phone); null removes it |
 | `win-set-interface-scale` | number |  | `nativeInterfaceScale` |  |
@@ -94,7 +95,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `autoupdater-show-notif` | none |  |  |
 | `cache-directory-selected` | {requestId, path, error} |  |  |
 | `discord-status` | {connected} |  |  |
-| `external-display` | {name: string \| null, width?: number, height?: number} |  | the video now plays on this second screen (name null: back on the app's own screen); the UI says so |
+| `external-display` | {name: string \| null, width?: number, height?: number, hdr?: boolean} |  | the video now plays on this second screen (name null: back on the app's own screen); hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller |
 | `interface-scale` | number |  |  |
 | `media-key` | action name |  |  |
 | `mpv-config-selected` | {requestId, path, error} |  |  |

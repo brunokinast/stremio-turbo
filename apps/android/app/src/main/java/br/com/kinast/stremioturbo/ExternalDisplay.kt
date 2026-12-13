@@ -30,7 +30,8 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
         fun gone(screen: Screen)
     }
 
-    class Screen(val name: String, val width: Int, val height: Int, val root: FrameLayout, val video: SurfaceView, val subtitles: SubtitleView)
+    /** [hdr]: the TV gets HDR (an HDMI cable to an HDR TV); Smart View / Miracast sends SDR. */
+    class Screen(val name: String, val width: Int, val height: Int, val hdr: Boolean, val root: FrameLayout, val video: SurfaceView, val subtitles: SubtitleView)
 
     /** What [choose] needs of a display. */
     data class Candidate(val id: Int, val valid: Boolean)
@@ -42,11 +43,36 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
     // The TV is taken only while a video is loaded: before that, Smart View keeps mirroring the
     // phone (taking it at once turned the TV black as soon as the app opened).
     private var wanted = false
+    // "Back to this phone": the video stays on the phone while this TV is connected; a new
+    // connection (the picker again, the TV reconnecting) takes it again.
+    private var released: Int? = null
+    private val unwant = Runnable { wanted = false; update() }
+    private val changed = Runnable { update() }
 
-    /** A video is loaded (or not): the TV shows it (or goes back to mirroring the phone). */
+    /**
+     * A video is loaded (or not): the TV shows it (or goes back to mirroring the phone). Letting go
+     * waits [GRACE_MS]: Next episode unloads and loads, and the TV shouldn't flash the phone's screen.
+     */
     fun want(on: Boolean) {
-        if (wanted == on) return
-        wanted = on
+        main.removeCallbacks(unwant)
+        if (!on) {
+            if (wanted) main.postDelayed(unwant, GRACE_MS)
+            return
+        }
+        if (wanted) return
+        wanted = true
+        update()
+    }
+
+    /** The video goes back to the phone while this TV stays connected. */
+    fun release() {
+        released = presentation?.display?.displayId ?: return
+        update()
+    }
+
+    /** The user asked for a TV again (the mirroring picker): a released one takes the video again. */
+    fun claim() {
+        released = null
         update()
     }
 
@@ -57,16 +83,26 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
 
     fun stop() {
         displays.unregisterDisplayListener(this)
+        main.removeCallbacks(unwant)
+        main.removeCallbacks(changed)
         close()
     }
 
-    override fun onDisplayAdded(displayId: Int) = update()
-    override fun onDisplayRemoved(displayId: Int) = update()
-    override fun onDisplayChanged(displayId: Int) = update()
+    // Mirroring connects in steps (added, then changed a few times): settle before acting.
+    private fun later() {
+        main.removeCallbacks(changed)
+        main.postDelayed(changed, SETTLE_MS)
+    }
+    override fun onDisplayAdded(displayId: Int) = later()
+    override fun onDisplayRemoved(displayId: Int) {
+        if (displayId == released) released = null
+        later()
+    }
+    override fun onDisplayChanged(displayId: Int) = later()
 
     private fun update() {
         val all = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        val id = if (wanted) choose(all.map { Candidate(it.displayId, it.isValid) }) else null
+        val id = if (wanted) choose(all.filter { it.displayId != released }.map { Candidate(it.displayId, it.isValid) }) else null
         val current = presentation
         if (current != null && current.isShowing && current.display.displayId == id) return
         close()
@@ -79,7 +115,7 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
         val subtitles = SubtitleView(activity)
         root.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         root.addView(subtitles, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        val s = Screen(display.name ?: "TV", display.mode.physicalWidth, display.mode.physicalHeight, root, video, subtitles)
+        val s = Screen(display.name ?: "TV", display.mode.physicalWidth, display.mode.physicalHeight, display.isHdr, root, video, subtitles)
         val p = object : Presentation(activity, display) {
             override fun onCreate(savedInstanceState: Bundle?) {
                 super.onCreate(savedInstanceState)
@@ -112,6 +148,9 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
     }
 
     companion object {
+        const val GRACE_MS = 4000L
+        const val SETTLE_MS = 400L
+
         /** The first valid presentation display that isn't the phone's own screen. */
         fun choose(candidates: List<Candidate>): Int? =
             candidates.firstOrNull { it.valid && it.id != Display.DEFAULT_DISPLAY }?.id

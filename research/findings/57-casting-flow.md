@@ -1,4 +1,4 @@
-# 57: Casting from the real UI, before the cleanup
+# 57: Casting from the real UI, before and after the cleanup
 
 Every casting path failed on a real TV (Samsung AU7700, Tizen 6, 2021) at an Airbnb, 2026-12-11..13. Earlier casting tests (finding 50) drove the engine's API with Kodi, Macast, headless Edge and scripts; none went through the UI and stremio-core, which is where most of it broke. This finding is the "before" for the casting cleanup (`docs/roadmap/casting-cleanup/plan.md`).
 
@@ -33,3 +33,27 @@ A path passes only when bytes reach the TV (or the video plays in Edge), not whe
 - `casting: cast command`: device, kind, command, status, time, and the engine's reply when it failed.
 - `cast: listening for TVs`: the interface the gateway picked and every interface's address.
 - `cast: media server request`: who asked what (the TV's user agent, the path, the SOAP action), and whether the address was current.
+
+## After the cleanup (2026-12-13, Parts 1–4)
+The same harness, through the new sheet, controller and mini bar (`ui/src/cast/`), on the engine's published `cast` state instead of core:
+
+| Path | Result |
+|---|---|
+| DLNA (open the TV, press play) | bytes 2.3 s after the tap; the controller shows "Playing on …" with the TV's position |
+| Leaving the player | the TV keeps playing; the mini bar shows it, core's player model stays loaded (progress follows the TV), a tap returns to the controller |
+| TV's browser | the Connecting screen shows the address; playing in Edge 2.8 s after the page opens |
+| TV's media app | listed through NOTIFY, Browse not chunked, the item serves bytes |
+| A TV that moved port (restarted) | the load fails as unreachable, the engine searches again and plays where the TV is now: 6.3 s after the tap |
+| Smart View (emulator overlay) | the controller shows "Mirroring to …" with the SDR notice; "Play on this phone" brings the video back while the screen stays connected; the notification has Pause and Stop |
+
+What changed, by cause above:
+1. Core no longer casts: the UI sends commands to the engine, which keeps the TV list (merged by address, a missed TV kept 2 min) and the session.
+2. The cast code uses the engine's loopback address (Part 0).
+3. No race: the browser way is loaded as soon as its page is armed.
+4. The sheet starts a search when it opens and every 5 s; the list comes through the state stream.
+5. The TV's position is read as strings (empty fields allowed) by the engine itself, every 2 s.
+6. Items have `size` and `duration` when the source is a torrent file. M-SEARCH on the PC is still unanswered (port 1900 is Windows' SSDP service).
+7. The TV page says "Starting …" with a spinner and clears its text when the video plays.
+8. Smart View: add-on subtitles go to the TV (`screen-subtitles`, the extra track hidden from the menu); the TV is taken only while a video is loaded, with a 4 s grace so Next episode doesn't flash the phone's screen.
+
+Still to check on the real TV (the AU7700): DLNA of a 4K HEVC HDR file with subtitles, the TV page on Tizen 6's browser, and the media app's list.

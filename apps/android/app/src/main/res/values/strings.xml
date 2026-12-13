@@ -5,6 +5,11 @@
     <string name="engine_failed">The streaming engine didn\'t start. Restart the app; if it keeps happening, reinstall it.</string>
     <string name="keep_alive_channel">Casting and downloads</string>
     <string name="keep_alive_cast">Casting to a TV</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_paused_on">Paused on %1$s</string>
+    <string name="cast_play">Play</string>
+    <string name="cast_pause">Pause</string>
+    <string name="cast_stop">Stop</string>
     <string name="downloads_channel">Downloads</string>
     <string name="downloaded_channel">Finished downloads</string>
     <string name="downloads_starting">Resuming downloads</string>
