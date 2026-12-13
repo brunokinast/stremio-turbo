@@ -8,9 +8,10 @@ import ExternalDisplayCard from './ExternalDisplayCard';
 import { useCameraAreaToggle } from './cameraArea';
 import useExternalDisplay from './useExternalDisplay';
 import useFullscreenPlayer from './useFullscreenPlayer';
+import useScreenSubtitles from './useScreenSubtitles';
 import usePinch from './usePinch';
 import useSoftwareDecodingNotice from './useSoftwareDecodingNotice';
 import useTouchTaps from './useTouchTaps';
 import useVideoRect from './useVideoRect';
 
-export { CenterControls, ExternalDisplayCard, useCameraAreaToggle, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect };
+export { CenterControls, ExternalDisplayCard, useCameraAreaToggle, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect };

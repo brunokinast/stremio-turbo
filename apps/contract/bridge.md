@@ -84,6 +84,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `pick-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `quit` | none | yes |  |  |
 | `reset-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
+| `screen-subtitles` | {url: string \| null} |  | `externalDisplay` | while the video is on a second screen (external-display): the add-on subtitle for the app's player to draw there (the WebView's HTML subtitles stay on the phone); null removes it |
 | `win-set-interface-scale` | number |  | `nativeInterfaceScale` |  |
 | `win-set-visibility` | {fullscreen: boolean} | yes |  | enter or leave fullscreen |
 

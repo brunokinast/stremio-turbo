@@ -53,7 +53,7 @@ func TestBrowserTarget_ThroughCastingAPI(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/casting", nil)
 	w := httptest.NewRecorder()
 	s.handleCasting(w, req, []string{"casting"})
-	if !strings.Contains(w.Body.String(), `"type":"browser"`) {
+	if !strings.Contains(w.Body.String(), `"type":"tv","kind":"browser"`) {
 		t.Fatalf("not listed: %s", w.Body.String())
 	}
 	ih := "0123456789abcdef0123456789abcdef01234567"
@@ -120,7 +120,7 @@ func TestLG_ViaItsBrowser(t *testing.T) {
 	defer func() { cast.LGEndpoints = saved }()
 
 	devicesMu.Lock()
-	deviceCache = []CastingDevice{{ID: "uuid:lg", Name: "[LG] webOS TV OLED55C1", Type: "dlna", Location: "http://192.168.0.77:1373/"}}
+	deviceCache = []CastingDevice{{ID: "uuid:lg", Name: "[LG] webOS TV OLED55C1", Kind: "dlna", Type: "tv", Location: "http://192.168.0.77:1373/"}}
 	deviceClients = nil
 	deviceCachAt = time.Now()
 	devicesMu.Unlock()
@@ -129,7 +129,7 @@ func TestLG_ViaItsBrowser(t *testing.T) {
 	s.cast.lgKeys = cast.NewLGKeys(t.TempDir() + "/lg-keys.json")
 	var lg *CastingDevice
 	for _, d := range s.castDevices() {
-		if d.Type == lgType {
+		if d.Kind == lgType {
 			d := d
 			lg = &d
 		}

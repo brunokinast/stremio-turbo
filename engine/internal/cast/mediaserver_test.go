@@ -13,8 +13,16 @@ func TestMediaServer(t *testing.T) {
 	ms := g.MediaServer()
 	tok := ms.Token()
 	loc, err := ms.Start([]MediaItem{{Title: "Sintel & co", URL: "http://lan/c/x/a.mkv", Mime: "video/x-matroska", Features: "DLNA.ORG_OP=01", Subtitles: "http://lan/c/x/s.srt"}})
-	if err != nil || !strings.HasSuffix(loc, "/c/"+tok+"/ms/desc.xml") {
+	// Announced under the server's id, the same across restarts.
+	if err != nil || !strings.HasSuffix(loc, "/ms/"+ms.uuid+"/desc.xml") {
 		t.Fatalf("%q %v", loc, err)
+	}
+	for id, want := range map[string]int{ms.uuid: 200, "00000000-0000-0000-0000-000000000000": 404} {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest("GET", "/ms/"+id+"/desc.xml", nil))
+		if w.Code != want {
+			t.Fatalf("desc by id %s: %d, want %d", id, w.Code, want)
+		}
 	}
 	defer ms.Stop()
 	get := func(method, path, action, body string) *httptest.ResponseRecorder {
@@ -58,5 +66,20 @@ func TestMediaServer(t *testing.T) {
 	ms.Stop()
 	if w := get("GET", "/c/"+tok+"/ms/desc.xml", "", ""); w.Code != 404 {
 		t.Fatalf("desc after stop: %d", w.Code)
+	}
+}
+
+func TestMediaServerStableID(t *testing.T) {
+	id := func(seed string) string {
+		g := newTestGateway()
+		defer g.Close()
+		g.SetMediaSeed(seed)
+		return g.MediaServer().uuid
+	}
+	if a, b := id("/data/app"), id("/data/app"); a != b {
+		t.Fatalf("seeded ids differ: %s %s", a, b)
+	}
+	if a, b := id("/data/app"), id("/data/other"); a == b {
+		t.Fatal("different seeds, same id")
 	}
 }

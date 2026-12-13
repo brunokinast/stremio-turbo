@@ -25,7 +25,7 @@ func TestGoogleCast_ThroughCastingAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fake.Close()
-	dev := CastingDevice{ID: googleCastType + ":fake", Name: "Living room", Type: googleCastType}
+	dev := CastingDevice{ID: googleCastType + ":fake", Name: "Living room", Kind: googleCastType, Type: "chromecast"}
 	googleCastMu.Lock()
 	googleCastDevices[dev.ID] = fake.Device()
 	googleCastMu.Unlock()

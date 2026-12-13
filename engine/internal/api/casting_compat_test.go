@@ -187,7 +187,7 @@ func TestCastingLoad_NullSourceIsStop(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-null-stop", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-null-stop", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 
 	req := newCastingPlayerRequest(dev.ID, `{"source":null}`)
@@ -214,7 +214,7 @@ func TestCastingSubtitles_NotTreatedAsStatus(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-subs", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-subs", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 
 	req := newCastingPlayerRequest(dev.ID, `{"subtitlesSrc":"http://example.com/subs.vtt","subtitlesDelay":1500}`)
@@ -245,7 +245,7 @@ func TestCastingSubtitles_NullSrcAcknowledged(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-subs-null", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-subs-null", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 
 	req := newCastingPlayerRequest(dev.ID, `{"subtitlesSrc":null,"subtitlesDelay":0}`)
@@ -264,7 +264,7 @@ func TestCastingLoad_TimeTriggersSeek(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-resume", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-resume", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 
 	// "time" is milliseconds per core's PlayOnDeviceArgs (runtime/msg/action.rs)
@@ -305,7 +305,7 @@ func TestCastingLoad_ZeroTimeSkipsSeek(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-fresh", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-fresh", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://example.com/movie.mp4","time":0}`)
@@ -329,7 +329,7 @@ func TestCastingLoad_PublishesEngineURLsOnTheLAN(t *testing.T) {
 	rec := &soapRecorder{}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-lan", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-lan", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	ih := "0123456789abcdef0123456789abcdef01234567"
 	subs := url.QueryEscape("http://127.0.0.1:11470/subtitles.srt?from=x")
@@ -369,7 +369,7 @@ func TestCastingSubtitles_ReachTheTVAndReloadOnChange(t *testing.T) {
 	}}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-subs", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-subs", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
 	s.cfg.SelfURL = "http://127.0.0.1:11470"
@@ -433,7 +433,7 @@ func TestCastingSeek_WhilePaused(t *testing.T) {
 	}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-paused", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-paused", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	req := httptest.NewRequest(http.MethodPost, "/casting/"+dev.ID+"/player/seek?time=600", nil)
 	w := httptest.NewRecorder()
@@ -455,7 +455,7 @@ func TestCastingSubtitles_RightAfterLoadKeepsTheResumePoint(t *testing.T) {
 	}}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-early-subs", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-early-subs", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
 	s.cfg.SelfURL = "http://127.0.0.1:11470"

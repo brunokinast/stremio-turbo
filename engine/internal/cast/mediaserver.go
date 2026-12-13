@@ -8,6 +8,7 @@ package cast
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -62,8 +63,17 @@ func (g *Gateway) MediaServer() *MediaServer {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.media == nil {
+		// The same id across restarts (from the app's own seed): a TV keeps
+		// the server it found, and its address, for SSDP's max-age; a new id
+		// and address after each restart left it browsing a gone server
+		// ("No content found").
 		b := make([]byte, 16)
-		_, _ = rand.Read(b)
+		if g.mediaSeed != "" {
+			sum := sha256.Sum256([]byte("stremio-turbo media server " + g.mediaSeed))
+			copy(b, sum[:])
+		} else {
+			_, _ = rand.Read(b)
+		}
 		h := hex.EncodeToString(b)
 		g.media = &MediaServer{g: g, uuid: h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]}
 	}
@@ -80,7 +90,7 @@ func (m *MediaServer) Token() string {
 
 // Start lists items and announces the server (again, if on).
 func (m *MediaServer) Start(items []MediaItem) (string, error) {
-	tok := m.Token()
+	m.Token() // a live token keeps the gateway listening
 	base, err := m.g.open()
 	if err != nil {
 		return "", err
@@ -94,7 +104,8 @@ func (m *MediaServer) Start(items []MediaItem) (string, error) {
 	}
 	stop := m.stop
 	m.mu.Unlock()
-	location := base + "/c/" + tok + "/ms/desc.xml"
+	// Under the server's id, not the token: the address stays the same.
+	location := base + "/ms/" + m.uuid + "/desc.xml"
 	if starting {
 		go m.announce(location, stop)
 	}
@@ -250,6 +261,19 @@ func (m *MediaServer) route(w http.ResponseWriter, r *http.Request, token, path 
 	m.mu.Lock()
 	mine := token == m.token && m.stop != nil
 	m.mu.Unlock()
+	return m.serve(w, r, mine, rest)
+}
+
+// routeID serves the description and control under the server's stable id
+// (/ms/<uuid>/...): the address SSDP announces.
+func (m *MediaServer) routeID(w http.ResponseWriter, r *http.Request, id, rest string) {
+	m.mu.Lock()
+	mine := id == m.uuid && m.stop != nil
+	m.mu.Unlock()
+	m.serve(w, r, mine, rest)
+}
+
+func (m *MediaServer) serve(w http.ResponseWriter, r *http.Request, mine bool, rest string) bool {
 	if !mine {
 		http.NotFound(w, r)
 		return true

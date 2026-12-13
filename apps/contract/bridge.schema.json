@@ -32,6 +32,7 @@
     "win-set-visibility": { "args": "{fullscreen: boolean}", "required": true, "description": "enter or leave fullscreen" },
     "find-nearby-screens": { "args": "none", "required": false, "capability": "nearbyScreens", "description": "search Wi-Fi Direct for screens that take mirroring (about 20 s; asks for the nearby-devices permission first); answers with nearby-screens signals" },
     "open-cast-picker": { "args": "none", "required": false, "capability": "mirrorScreen", "description": "open the system's mirroring picker; once it connects, the app's second screen takes the video (externalDisplay)" },
+    "screen-subtitles": { "args": "{url: string | null}", "required": false, "capability": "externalDisplay", "description": "while the video is on a second screen (external-display): the add-on subtitle for the app's player to draw there (the WebView's HTML subtitles stay on the phone); null removes it" },
     "quit": { "args": "none", "required": true },
     "mpv-set-gpu-video-processing": { "args": "boolean", "required": false, "capability": "gpuVideoProcessing" },
     "win-set-interface-scale": { "args": "number", "required": false, "capability": "nativeInterfaceScale" },

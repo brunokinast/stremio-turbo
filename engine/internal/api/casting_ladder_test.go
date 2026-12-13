@@ -44,7 +44,7 @@ func TestDLNALoad_StepsDownTheLadder(t *testing.T) {
 	}}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-ladder", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-ladder", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
 	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "libx264")
@@ -96,7 +96,7 @@ func TestDLNALoad_FormatSurvivesTheLadderGrowing(t *testing.T) {
 	}}
 	client, closeSrv := newFakeAVTransport(t, rec)
 	defer closeSrv()
-	dev := CastingDevice{ID: "dev-grow", Name: "TV", Type: "dlna"}
+	dev := CastingDevice{ID: "dev-grow", Name: "TV", Kind: "dlna", Type: "tv"}
 	seedCastingDevice(dev, client)
 	s := newCastingTestServer(t)
 	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "") // the H.264 check is still running

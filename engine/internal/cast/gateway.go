@@ -40,6 +40,9 @@ type Gateway struct {
 	port     int          // preferred LAN port (0: any)
 	lanIP    func() (net.IP, error)
 	now      func() time.Time
+	// mediaSeed makes the media server's id stable across restarts (the
+	// app's data path; empty: random).
+	mediaSeed string
 
 	mu      sync.Mutex
 	tokens  map[string]time.Time // token → last use
@@ -319,12 +322,25 @@ func (g *Gateway) Base() string {
 	return g.base
 }
 
+// SetMediaSeed makes the media server's id (and so its announced address)
+// the same across restarts. Call before the media server's first use.
+func (g *Gateway) SetMediaSeed(seed string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mediaSeed = seed
+}
+
 // ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	browser, media := g.browser, g.media
 	g.mu.Unlock()
 	if browser != nil && r.URL.EscapedPath() == "/" && browser.route(w, r, "", "/") {
+		return
+	}
+	if rest, isMS := strings.CutPrefix(r.URL.EscapedPath(), "/ms/"); isMS && media != nil {
+		id, file, _ := strings.Cut(rest, "/")
+		media.routeID(w, r, id, file)
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/c/")

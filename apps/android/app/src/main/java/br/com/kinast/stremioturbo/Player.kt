@@ -35,6 +35,8 @@ class Player(context: Context, private val events: Events) {
         fun margins(margins: VideoLayout.Margins)
         /** Something is playing (a file loaded and not paused). */
         fun playing(playing: Boolean)
+        /** A file is loaded (playing or paused): the video wants a screen. */
+        fun loaded(loaded: Boolean)
         /** Software decoding chosen: the bridge's player-software-decoding reason code and detail. */
         fun softwareDecoding(reason: String, detail: String?)
         /** The output in use: on the software path mpv draws subtitles itself (full ASS and PGS). */
@@ -98,6 +100,7 @@ class Player(context: Context, private val events: Events) {
         listOf("video-params", "path", "pause", "keepaspect", "panscan", "sub-scale", "sub-pos",
             "sub-color", "sub-border-color", "sub-back-color", "sub-bold").forEach { observe(it) }
         mpv.observeProperty("sub-text/ass", PlayerProps.Format.STRING.mpv)
+        mpv.observeProperty("secondary-sub-text", PlayerProps.Format.STRING.mpv)
     }
 
     private fun option(name: String, value: String) {
@@ -143,9 +146,48 @@ class Player(context: Context, private val events: Events) {
                 signalReady(ready.begin(loadsFile = false), false)
                 deciding = false
                 mpv.command(arrayOf("stop"))
+                // mpv reports the cleared path as a null value, which changed() drops: say it here.
+                if (path != null) {
+                    path = null
+                    events.loaded(false)
+                    playing()
+                }
             }
         }
     } }
+
+    // -- The add-on subtitle on a second screen --
+    // stremio-video draws add-on subtitles in HTML, in the WebView, which stays on the phone. While
+    // the video is on a TV, the UI hands the subtitle here (bridge screen-subtitles); mpv loads it
+    // as its secondary subtitle (not sid: stremio-video follows sid, and would drop the add-on
+    // selection), and the TV's subtitle layer draws it when no embedded subtitle is showing.
+
+    private var screenSub: String? = null
+    private var screenSubId: Int? = null
+    private var subText = ""
+    private var screenSubText = ""
+
+    fun screenSubtitles(url: String?) { handler.post {
+        if (url == screenSub) return@post
+        screenSub = url
+        applyScreenSubtitles()
+    } }
+
+    private fun applyScreenSubtitles() {
+        if (path == null) return
+        screenSubId?.let { mpv.command(arrayOf("sub-remove", it.toString())) }
+        screenSubId = null
+        mpv.setPropertyString("secondary-sid", "no")
+        val url = screenSub ?: return
+        mpv.command(arrayOf("sub-add", url, "auto", "Add-on"))
+        val tracks = runCatching { JSONArray(mpv.getPropertyString("track-list") ?: "[]") }.getOrNull() ?: return
+        screenSubId = (0 until tracks.length()).map { tracks.getJSONObject(it) }
+            .lastOrNull { it.optString("type") == "sub" && it.optString("external-filename") == url }?.optInt("id")
+        screenSubId?.let { mpv.setPropertyString("secondary-sid", it.toString()) }
+            ?: Log.w("Player", "screen subtitle not loaded")
+    }
+
+    private fun subtitleOut() = events.subtitle(subText.ifEmpty { screenSubText })
 
     fun pause() { handler.post { if (path != null) mpv.setPropertyBoolean("pause", true) } }
 
@@ -297,12 +339,18 @@ class Player(context: Context, private val events: Events) {
     }
 
     private fun changed(name: String, value: Any?) {
-        if (name == "sub-text/ass") return events.subtitle(value as? String ?: "")
+        if (name == "sub-text/ass") { subText = value as? String ?: ""; return subtitleOut() }
+        if (name == "secondary-sub-text") { screenSubText = (value as? String ?: "").replace("\n", "\\N"); return subtitleOut() }
         if (value == null) return // unavailable (e.g. sid=no): Windows sends nothing either
         last[name] = value
         when (name) {
             "video-params" -> (value as? String)?.let { videoParams(it) }
-            "path" -> { path = (value as String).ifEmpty { null }; playing() }
+            "path" -> {
+                val was = path != null
+                path = (value as String).ifEmpty { null }
+                if ((path != null) != was) events.loaded(path != null)
+                playing()
+            }
             "pause" -> { paused = value as Boolean; playing() }
             "keepaspect" -> { keepAspect = value as Boolean; events.fill(keepAspect, panscan) }
             "panscan" -> { panscan = value as Double; events.fill(keepAspect, panscan) }
@@ -335,6 +383,8 @@ class Player(context: Context, private val events: Events) {
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 ready.fileLoaded()
                 if (deciding) decide()
+                screenSubId = null // went with the last file
+                applyScreenSubtitles()
             }
             MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG -> checkDecoder()
             MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> ready.playbackRestarted()?.let { signalReady(it, true) }

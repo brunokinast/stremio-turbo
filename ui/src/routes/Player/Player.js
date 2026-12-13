@@ -8,7 +8,7 @@ const debounce = require('lodash.debounce');
 const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
-const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
+const { CenterControls, ExternalDisplayCard, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
 const { CastSheetExtras, useCastPosition } = require('stremio/cast');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
@@ -158,9 +158,11 @@ const Player = () => {
         closeSideDrawer();
     }, []);
 
+    // Core casts only to "chromecast" and "tv" devices (the engine reports its
+    // methods that way). The TV's browser has its own card in the sheet.
     const castDevices = React.useMemo(() => {
         return playbackDevices
-            .filter(({ type }) => type === 'chromecast' || type === 'tv')
+            .filter(({ id, type }) => (type === 'chromecast' || type === 'tv') && id !== 'browser')
             .sort((a, b) => a.type === b.type ? 0 : a.type === 'chromecast' ? -1 : 1);
     }, [playbackDevices]);
     const [castDevicesSearching, setCastDevicesSearching] = React.useState(false);
@@ -218,6 +220,9 @@ const Player = () => {
 
     const playingOnExternalDevice = React.useRef(false);
     const { castToDevice, stopBeforeLocalPlay, isCasting, subtitles: castSubtitles } = useCastDevice(castStreamingUrl, streamingServer.casting, video, playingOnExternalDevice);
+    // Turbo: on a second screen (Smart View, HDMI) mpv takes the add-on subtitle too, for the TV.
+    // (Add-on tracks only: mpv has the embedded ones already.)
+    useScreenSubtitles(externalDisplay, streamingServer.baseUrl, video.state.selectedExtraSubtitlesTrackId ? castSubtitles.subtitlesSrc : null, castSubtitles.subtitlesDelay);
     // Turbo: the paused local player follows the TV, so the resume point does too.
     const onCastFormat = React.useCallback((format) => {
         // The TV couldn't play the original: say it's a converted copy (memory: inform on automatic decisions).
@@ -229,6 +234,30 @@ const Player = () => {
         castToDevice(deviceId);
         closeCastDevicesMenu();
     };
+    // A device the engine just made (the TV's browser, once armed) can only be
+    // cast to once core lists it: core refuses an unknown device ("Casting
+    // device or source is unavailable") without asking the engine. So the cast
+    // waits for the refreshed list, 15 s at most.
+    const [pendingCast, setPendingCast] = React.useState(null);
+    const castWhenListed = React.useCallback((deviceId) => setPendingCast(deviceId), []);
+    const castToDeviceRef = React.useRef(castToDevice);
+    castToDeviceRef.current = castToDevice;
+    React.useEffect(() => {
+        if (pendingCast !== null && playbackDevices.some(({ id }) => id === pendingCast)) {
+            setPendingCast(null);
+            castToDeviceRef.current(pendingCast);
+        }
+    }, [pendingCast, playbackDevices]);
+    React.useEffect(() => {
+        if (pendingCast === null) {
+            return;
+        }
+        const timer = setTimeout(() => {
+            setPendingCast(null);
+            toast.show({ type: 'error', title: t('CAST_ERROR_FAILED'), timeout: 6000 });
+        }, 15000);
+        return () => clearTimeout(timer);
+    }, [pendingCast, toast, t]);
     const onMirrorScreen = React.useCallback(() => {
         platform.shell.send('open-cast-picker');
         closeCastDevicesMenu();
@@ -1215,7 +1244,7 @@ const Player = () => {
                     message={castStreamingUrl !== null ? null : t('CAST_NO_STREAM')}
                     onDeviceSelected={onCastDeviceSelected}
                 >
-                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castToDevice} castingDevice={castLadder ? castingDevice : null} mediaItem={castStreamingUrl !== null ? { source: castStreamingUrl, title: player.title ?? '', ...castSubtitles } : null} />
+                    <CastSheetExtras baseUrl={streamingServer.baseUrl} onMirrorScreen={onMirrorScreen} onDevicesChanged={refreshCastDevices} onCastToDevice={castWhenListed} castingDevice={castLadder ? castingDevice : null} mediaItem={castStreamingUrl !== null ? { source: castStreamingUrl, title: player.title ?? '', ...castSubtitles } : null} />
                 </CastDevicesMenu>
             </Transition>
             <Transition when={sideDrawerOpen} name={'slide-left'}>

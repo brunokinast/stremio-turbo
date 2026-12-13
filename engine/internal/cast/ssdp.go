@@ -2,14 +2,18 @@ package cast
 
 import (
 	"context"
-	"io"
 	"net"
+	"net/http"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/huin/goupnp"
 	"github.com/huin/goupnp/httpu"
 	"github.com/huin/goupnp/ssdp"
 	"github.com/wlynxg/anet"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 )
 
 // DiscoverRoots is goupnp.DiscoverDevicesCtx without its net.Interfaces call,
@@ -17,26 +21,49 @@ import (
 // search goes out from this device's IPv4 addresses as anet lists them (Wi-Fi
 // and hotspot), and each answer's description is fetched.
 func DiscoverRoots(ctx context.Context, searchTarget string) ([]goupnp.MaybeRootDevice, error) {
-	var delegates []httpu.ClientInterfaceCtx
-	var closers []io.Closer
-	defer func() {
-		for _, c := range closers {
-			_ = c.Close()
-		}
-	}()
-	for _, ip := range searchAddrs() {
-		c, err := httpu.NewHTTPUClientAddr(ip.String())
-		if err != nil {
-			continue
-		}
-		closers = append(closers, c)
-		delegates = append(delegates, c)
-	}
 	searchCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	responses, err := ssdp.RawSearch(searchCtx, httpu.NewMultiClientCtx(delegates), searchTarget, 3)
-	if err != nil {
-		return nil, err
+	// Each address searches on its own: in one multi-client search, a single
+	// address that can't send multicast (mobile data, Smart View's Wi-Fi
+	// Direct link) failed the whole search, and no TV was ever listed.
+	var (
+		mu        sync.Mutex
+		wg        sync.WaitGroup
+		responses []*http.Response
+		seen      = map[string]bool{}
+		failed    []string
+	)
+	for _, ip := range searchAddrs() {
+		wg.Add(1)
+		go func(ip net.IP) {
+			defer wg.Done()
+			c, err := httpu.NewHTTPUClientAddr(ip.String())
+			if err != nil {
+				mu.Lock()
+				failed = append(failed, ip.String()+": "+err.Error())
+				mu.Unlock()
+				return
+			}
+			defer func() { _ = c.Close() }()
+			got, err := ssdp.RawSearch(searchCtx, c, searchTarget, 3)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failed = append(failed, ip.String()+": "+err.Error())
+				return
+			}
+			for _, r := range got {
+				key := r.Header.Get("USN") + " " + r.Header.Get("LOCATION")
+				if !seen[key] {
+					seen[key] = true
+					responses = append(responses, r)
+				}
+			}
+		}(ip)
+	}
+	wg.Wait()
+	if len(failed) > 0 {
+		logging.For("cast").Debug("ssdp search failed on some addresses", "failed", strings.Join(failed, "; "), "answers", len(responses))
 	}
 	results := make([]goupnp.MaybeRootDevice, len(responses))
 	for i, response := range responses {

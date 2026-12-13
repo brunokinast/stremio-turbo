@@ -37,6 +37,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -46,6 +48,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -206,9 +209,32 @@ func (c *casting) lastLoad(deviceID string) (castLoad, bool) {
 // lookFFmpeg finds the ffmpeg format variants run (tests: none).
 var lookFFmpeg = exec.LookPath
 
+// castID is this install's own id (made once, kept in the app's data folder):
+// the media server announces it, so a TV keeps the same server across restarts
+// and two phones on one network stay two servers. Empty: a random id per run.
+func castID(appPath string) string {
+	if appPath == "" {
+		return ""
+	}
+	p := filepath.Join(appPath, "cast-id")
+	if b, err := os.ReadFile(p); err == nil && len(b) >= 16 {
+		return string(b)
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	id := hex.EncodeToString(b)
+	if err := os.WriteFile(p, []byte(id), 0o600); err != nil {
+		return ""
+	}
+	return id
+}
+
 func newCasting(inner http.Handler, cfg types.Config) *casting {
 	c := &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
 		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}}
+	c.gateway.SetMediaSeed(castID(cfg.AppPath))
 	// Format variants need ffmpeg (the PC's, or the one the Android app
 	// puts on PATH); finding its H.264 encoder runs a test encode, so it
 	// happens off the start path.
@@ -266,9 +292,13 @@ func (c *casting) publish(deviceID, raw string) (string, error) {
 }
 
 type CastingDevice struct {
-	ID       string `json:"id"`       // USN from SSDP (unique service name) or UDN
-	Name     string `json:"name"`     // friendlyName from device description
-	Type     string `json:"type"`     // always "dlna" — required by stremio-core PlaybackDevice
+	ID   string `json:"id"`   // USN from SSDP (unique service name) or UDN
+	Name string `json:"name"` // friendlyName from device description
+	// Type is what stremio-core casts to: "tv" or "chromecast" (core refuses
+	// any other type with "Casting device or source is unavailable", without
+	// asking the engine). Kind is the method: dlna, googlecast, lg, browser.
+	Type     string `json:"type"`
+	Kind     string `json:"kind"`
 	Model    string `json:"model"`    // modelName from device description
 	Location string `json:"location"` // URL of device description
 }
@@ -364,17 +394,17 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 		return
 	}
 
-	if dev.Type == lgType {
+	if dev.Kind == lgType {
 		params := castingParams(r)
 		s.handleLG(w, dev, castingCommand(seg, params), params)
 		return
 	}
-	if dev.Type == browserType {
+	if dev.Kind == browserType {
 		params := castingParams(r)
 		s.handleBrowser(w, dev, castingCommand(seg, params), params)
 		return
 	}
-	if dev.Type == googleCastType {
+	if dev.Kind == googleCastType {
 		params := castingParams(r)
 		s.handleGoogleCast(w, dev, castingCommand(seg, params), params)
 		return
@@ -1081,7 +1111,7 @@ func renderer(root *goupnp.RootDevice, location *url.URL, usn string) (CastingDe
 	if name == "" {
 		name = location.String()
 	}
-	return CastingDevice{ID: id, Name: name, Type: "dlna", Model: d.ModelName, Location: location.String()}, avClients[0], true
+	return CastingDevice{ID: id, Name: name, Kind: "dlna", Type: "tv", Model: d.ModelName, Location: location.String()}, avClients[0], true
 }
 
 var (

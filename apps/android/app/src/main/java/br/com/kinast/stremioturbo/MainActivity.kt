@@ -130,7 +130,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         devUrl?.let { origins += Bridge.origin(it) }
         bridge = Bridge(web, origins, this)
         handleIntent(intent)
-        externalDisplay = ExternalDisplay(this, this) // a TV already connected takes the video now
+        externalDisplay = ExternalDisplay(this, this) // a TV connected takes the video once one is loaded
         externalDisplay.start()
 
         val dev = devUrl
@@ -314,6 +314,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     override fun observe(name: String) { player.observeForUi(name) }
     override fun set(name: String, value: Any?) { player.setFromUi(name, value) }
     override fun command(args: List<String>) { player.commandFromUi(args) }
+    override fun screenSubtitles(url: String?) { player.screenSubtitles(url) }
 
     // -- Player.Events (from the player thread) --
 
@@ -324,7 +325,14 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     override fun fill(keepAspect: Boolean, panscan: Double) { main.post { this.keepAspect = keepAspect; this.panscan = panscan; fit() } }
     override fun margins(margins: VideoLayout.Margins) { main.post { this.margins = margins; fit() } }
 
-    override fun output(software: Boolean) { main.post { this.software = software; subtitleViews().forEach { it.visibility = if (software) View.GONE else View.VISIBLE }; fit() } }
+    override fun output(software: Boolean) {
+        main.post {
+            this.software = software
+            subtitleViews().forEach { it.visibility = if (software) View.GONE else View.VISIBLE }
+            if (screen != null) subtitles.visibility = View.GONE // the TV has them
+            fit()
+        }
+    }
 
     private fun subtitleViews() = listOfNotNull(subtitles, screen?.subtitles)
 
@@ -333,6 +341,8 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     override fun shown(screen: ExternalDisplay.Screen) {
         this.screen = screen
         screen.subtitles.visibility = if (software) View.GONE else View.VISIBLE
+        // The phone is the remote now: its own subtitle layer would repeat the TV's.
+        subtitles.visibility = View.GONE
         subtitleStyles.forEach { (name, value) -> screen.subtitles.setStyle(name, value) }
         screen.subtitles.setText(subtitleText)
         screen.video.holder.addCallback(object : SurfaceHolder.Callback {
@@ -350,6 +360,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     override fun gone(screen: ExternalDisplay.Screen) {
         if (this.screen !== screen) return
         this.screen = null
+        subtitles.visibility = if (software) View.GONE else View.VISIBLE
         video.visibility = View.VISIBLE // its new surface takes the picture back
         fit()
         orient()
@@ -360,6 +371,8 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     override fun softwareDecoding(reason: String, detail: String?) {
         bridge.signal("player-software-decoding", JSONObject().put("reason", reason).apply { if (detail != null) put("detail", detail) })
     }
+
+    override fun loaded(loaded: Boolean) { main.post { externalDisplay.want(loaded) } }
 
     override fun playing(playing: Boolean) {
         main.post {

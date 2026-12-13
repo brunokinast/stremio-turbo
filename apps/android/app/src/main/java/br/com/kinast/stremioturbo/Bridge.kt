@@ -18,6 +18,8 @@ import org.json.JSONObject
  */
 class Bridge(private val webView: WebView, origins: Set<String>, private val host: Host) {
     interface Host {
+        /** The add-on subtitle to draw on a second screen (null: none). */
+        fun screenSubtitles(url: String?)
         val version: String
         val streamingServerUrl: String
         fun appReady()
@@ -78,6 +80,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
             "win-set-visibility" -> (arg as? JSONObject)?.let { host.setFullscreen(it.optBoolean("fullscreen")) }
             "quit" -> host.quit()
             "open-cast-picker" -> host.openCastPicker()
+            "screen-subtitles" -> host.screenSubtitles((arg as? JSONObject)?.optString("url")?.takeIf { it.startsWith("http") })
             "find-nearby-screens" -> host.findNearbyScreens()
             else -> Log.i("Bridge", "ignored: $method") // optional methods without a capability (discord-*, …)
         }

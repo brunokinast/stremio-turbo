@@ -33,17 +33,17 @@ func (s *server) castDevices() []CastingDevice {
 	out := make([]CastingDevice, 0, len(devices)+2)
 	out = append(out, devices...)
 	for _, d := range devices {
-		if d.Type == "dlna" && lgName.MatchString(d.Name+" "+d.Model) {
+		if d.Kind == "dlna" && lgName.MatchString(d.Name+" "+d.Model) {
 			if u, err := url.Parse(d.Location); err == nil {
 				s.cast.addLG(u.Hostname(), d.Name)
 			}
 		}
 	}
 	for host, name := range s.cast.lgTVs() {
-		out = append(out, CastingDevice{ID: lgType + ":" + host, Name: name + " · via its browser", Type: lgType, Model: "LG webOS", Location: "ssap://" + host})
+		out = append(out, CastingDevice{ID: lgType + ":" + host, Name: name + " · via its browser", Kind: lgType, Type: "tv", Model: "LG webOS", Location: "ssap://" + host})
 	}
 	if _, armed := s.cast.gateway.Browser().Armed(); armed {
-		out = append(out, CastingDevice{ID: browserID, Name: "TV's browser", Type: browserType, Model: "Web browser", Location: s.cast.gateway.Base() + "/"})
+		out = append(out, CastingDevice{ID: browserID, Name: "TV's browser", Kind: browserType, Type: "tv", Model: "Web browser", Location: s.cast.gateway.Base() + "/"})
 	}
 	return out
 }
@@ -56,7 +56,7 @@ var lgName = regexp.MustCompile(`(?i)\bLG\b|webos`)
 // page there by SSAP (pairing the first time), then plays on the browser
 // target; everything else is the browser target's.
 func (s *server) handleLG(w http.ResponseWriter, dev *CastingDevice, cmd string, params url.Values) {
-	browser := &CastingDevice{ID: browserID, Name: dev.Name, Type: browserType}
+	browser := &CastingDevice{ID: browserID, Name: dev.Name, Kind: browserType, Type: "tv"}
 	if cmd == "load" || cmd == "seturl" {
 		page, err := s.cast.gateway.Browser().Arm()
 		if err != nil {

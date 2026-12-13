@@ -16,7 +16,8 @@ import android.widget.FrameLayout
 
 /**
  * A second screen: a USB-C→HDMI cable, a TV mirrored through Smart View / Miracast, or the
- * emulator's simulated display (docs/roadmap/casting.md, method 1). While one exists, the video
+ * emulator's simulated display (docs/roadmap/casting.md, method 1). While one exists and a video
+ * is loaded ([want]), the video
  * plays full screen on it (an [Presentation] with its own video and subtitle views) and the phone
  * stays the remote. mpv keeps decoding everything (HDR, every audio and subtitle format); the
  * system sends the picture to the TV.
@@ -38,6 +39,16 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
     private val main = Handler(Looper.getMainLooper())
     private var presentation: Presentation? = null
     private var screen: Screen? = null
+    // The TV is taken only while a video is loaded: before that, Smart View keeps mirroring the
+    // phone (taking it at once turned the TV black as soon as the app opened).
+    private var wanted = false
+
+    /** A video is loaded (or not): the TV shows it (or goes back to mirroring the phone). */
+    fun want(on: Boolean) {
+        if (wanted == on) return
+        wanted = on
+        update()
+    }
 
     fun start() {
         displays.registerDisplayListener(this, main)
@@ -55,7 +66,7 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
 
     private fun update() {
         val all = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        val id = choose(all.map { Candidate(it.displayId, it.isValid) })
+        val id = if (wanted) choose(all.map { Candidate(it.displayId, it.isValid) }) else null
         val current = presentation
         if (current != null && current.isShowing && current.display.displayId == id) return
         close()

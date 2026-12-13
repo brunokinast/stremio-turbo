@@ -50,7 +50,7 @@ func googleCastList(ctx context.Context) []CastingDevice {
 	for _, d := range found {
 		id := googleCastType + ":" + d.ID
 		googleCastDevices[id] = d
-		out = append(out, CastingDevice{ID: id, Name: d.Name, Type: googleCastType, Model: d.Model, Location: "googlecast://" + d.Addr()})
+		out = append(out, CastingDevice{ID: id, Name: d.Name, Kind: googleCastType, Type: "chromecast", Model: d.Model, Location: "googlecast://" + d.Addr()})
 	}
 	return out
 }
