@@ -85,8 +85,11 @@ func LANAddress() (net.IP, error) {
 		_ = c.Close()
 	}
 	var addrs []net.Addr
+	if route != nil && notLAN(interfaceOf(route)) {
+		route = nil // mobile data's carrier NAT (10.x is private too) or Wi-Fi Direct
+	}
 	if route == nil || !route.IsPrivate() {
-		addrs, _ = anet.InterfaceAddrs()
+		addrs = lanAddrs()
 	}
 	if ip := pickLAN(route, addrs); ip != nil {
 		return ip, nil

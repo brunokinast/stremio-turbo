@@ -60,7 +60,7 @@ func (s *server) handleLG(w http.ResponseWriter, dev *CastingDevice, cmd string,
 	if cmd == "load" || cmd == "seturl" {
 		page, err := s.cast.gateway.Browser().Arm()
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			castFail(w, http.StatusServiceUnavailable, codeTVUnreachable, err.Error())
 			return
 		}
 		host := strings.TrimPrefix(dev.ID, lgType+":")
@@ -68,7 +68,7 @@ func (s *server) handleLG(w http.ResponseWriter, dev *CastingDevice, cmd string,
 		err = cast.LGOpen(ctx, host, page, s.cast.lgKeys)
 		cancel()
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+			castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 			return
 		}
 	}
@@ -106,7 +106,7 @@ func (s *server) browserMedia(load castLoad) (cast.BrowserMedia, error) {
 		return m, err
 	}
 	if direct, _ := s.directForCast(load.source); !direct {
-		hls := self + "/hlsv2/" + newHLSID() + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
+		hls := self + "/hlsv2/" + s.castHLS(browserID) + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
 		if m.HLS, err = s.cast.publish(browserID, hls); err != nil {
 			return m, err
 		}
@@ -132,7 +132,7 @@ func (s *server) handleBrowser(w http.ResponseWriter, dev *CastingDevice, cmd st
 	load := func(l castLoad, action string) {
 		m, err := s.browserMedia(l)
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "can't serve this to the TV: " + err.Error()})
+			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "can't serve this to the TV: " + err.Error(), "code": codeNotCastable})
 			return
 		}
 		b.Load(m)
@@ -144,7 +144,7 @@ func (s *server) handleBrowser(w http.ResponseWriter, dev *CastingDevice, cmd st
 	case "load", "seturl":
 		l, errMsg := loadFromParams(params)
 		if errMsg != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": errMsg})
+			castFail(w, http.StatusBadRequest, codeBadSource, errMsg)
 			return
 		}
 		load(l, "load+play")

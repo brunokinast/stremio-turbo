@@ -84,8 +84,7 @@ func DiscoverRoots(ctx context.Context, searchTarget string) ([]goupnp.MaybeRoot
 // searchAddrs is every non-loopback, non-link-local IPv4 address of this
 // device, or LANAddress when none can be listed.
 func searchAddrs() []net.IP {
-	addrs, _ := anet.InterfaceAddrs()
-	out := usableIPv4(addrs)
+	out := usableIPv4(lanAddrs())
 	if len(out) == 0 {
 		if ip, err := LANAddress(); err == nil {
 			out = append(out, ip)
@@ -118,7 +117,7 @@ func lanInterfaces() []lanInterface {
 	ifs, _ := anet.Interfaces()
 	var out []lanInterface
 	for _, ifi := range ifs {
-		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagMulticast == 0 || ifi.Flags&net.FlagLoopback != 0 {
+		if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagMulticast == 0 || ifi.Flags&net.FlagLoopback != 0 || notLAN(ifi.Name) {
 			continue
 		}
 		addrs, _ := anet.InterfaceAddrsByInterface(&ifi)
@@ -128,6 +127,37 @@ func lanInterfaces() []lanInterface {
 				break
 			}
 		}
+	}
+	return out
+}
+
+// notLAN: an interface no TV is on. Wi-Fi Direct (p2p*: Smart View's link
+// to the TV, which carries no DLNA) and mobile data (rmnet*, ccmni*: the
+// carrier's network, private addresses included). The phone's hotspot
+// (swlan*, ap*, wlan1) stays.
+func notLAN(name string) bool {
+	for _, p := range []string{"p2p", "rmnet", "ccmni", "dummy", "tun"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// lanAddrs is the addresses of every interface but notLAN ones.
+func lanAddrs() []net.Addr {
+	ifs, err := anet.Interfaces()
+	if err != nil {
+		addrs, _ := anet.InterfaceAddrs()
+		return addrs
+	}
+	var out []net.Addr
+	for _, ifi := range ifs {
+		if notLAN(ifi.Name) {
+			continue
+		}
+		addrs, _ := anet.InterfaceAddrsByInterface(&ifi)
+		out = append(out, addrs...)
 	}
 	return out
 }

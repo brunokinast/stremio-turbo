@@ -42,9 +42,41 @@ type MediaItem struct {
 	Title     string
 	URL       string // the TV's URL (published on the gateway)
 	Mime      string
-	Features  string // DLNA.ORG_* flags
-	Subtitles string // an SRT URL ("" for none)
+	Features  string  // DLNA.ORG_* flags
+	Subtitles string  // an SRT URL ("" for none)
+	Size      int64   // bytes (0: unknown, e.g. a converted copy)
+	Duration  float64 // seconds (0: unknown)
 }
+
+// DIDL is item's DIDL-Lite <item> (id 1-based): the one description of a
+// video every TV gets, pushed (SetAVTransportURI) or browsed. Samsung reads
+// the SRT sidecar from CaptionInfoEx; size and duration let a TV show the
+// length and seek before it has read the file.
+func (it MediaItem) DIDL(id int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `<item id="%d" parentID="0" restricted="1"><dc:title>%s</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:%s:%s"`,
+		id, xmlEscape(it.Title), it.Mime, it.Features)
+	if it.Size > 0 {
+		fmt.Fprintf(&b, ` size="%d"`, it.Size)
+	}
+	if it.Duration > 0 {
+		d := time.Duration(it.Duration * float64(time.Second))
+		fmt.Fprintf(&b, ` duration="%d:%02d:%02d.%03d"`, int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60, d.Milliseconds()%1000)
+	}
+	fmt.Fprintf(&b, `>%s</res>`, xmlEscape(it.URL))
+	if it.Subtitles != "" {
+		s := xmlEscape(it.Subtitles)
+		fmt.Fprintf(&b, `<res protocolInfo="http-get:*:text/srt:*">%s</res><sec:CaptionInfoEx sec:type="srt">%s</sec:CaptionInfoEx>`, s, s)
+	}
+	b.WriteString(`</item>`)
+	return b.String()
+}
+
+// DIDLOpen and DIDLClose wrap DIDL items.
+const (
+	DIDLOpen  = `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:sec="http://www.sec.co.kr/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">`
+	DIDLClose = `</DIDL-Lite>`
+)
 
 // MediaServer is the gateway's DLNA media server.
 type MediaServer struct {
@@ -315,6 +347,9 @@ func sendXML(w http.ResponseWriter, status int, body string) {
 
 // xmlEscape escapes text for XML with the named entities DLNA clients expect
 // (&quot; rather than html.EscapeString's &#34;).
+// xmlEscape is s with XML's special characters escaped, for values in the
+// DIDL and SOAP this package writes by hand.
+// (Named entities: what the Samsung TVs read in the field.)
 var xmlEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;").Replace
 
 var (
@@ -380,17 +415,10 @@ func (m *MediaServer) browse(id, flag string) (string, int, int, bool) {
 	items := append([]MediaItem(nil), m.items...)
 	m.mu.Unlock()
 	var b strings.Builder
-	b.WriteString(`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:sec="http://www.sec.co.kr/" xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">`)
+	b.WriteString(DIDLOpen)
 	count := 0
 	item := func(i int) {
-		it := items[i]
-		fmt.Fprintf(&b, `<item id="%d" parentID="0" restricted="1"><dc:title>%s</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:%s:%s">%s</res>`,
-			i+1, xmlEscape(it.Title), it.Mime, it.Features, xmlEscape(it.URL))
-		if it.Subtitles != "" {
-			s := xmlEscape(it.Subtitles)
-			fmt.Fprintf(&b, `<res protocolInfo="http-get:*:text/srt:*">%s</res><sec:CaptionInfoEx sec:type="srt">%s</sec:CaptionInfoEx>`, s, s)
-		}
-		b.WriteString(`</item>`)
+		b.WriteString(items[i].DIDL(i + 1))
 		count++
 	}
 	switch {
@@ -408,7 +436,7 @@ func (m *MediaServer) browse(id, flag string) (string, int, int, bool) {
 		}
 		item(i - 1)
 	}
-	b.WriteString(`</DIDL-Lite>`)
+	b.WriteString(DIDLClose)
 	total := count
 	if id == "0" && flag != "BrowseMetadata" {
 		total = len(items)

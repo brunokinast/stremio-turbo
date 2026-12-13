@@ -582,6 +582,7 @@
   "seasons": null,
   "jobs": null,
   "episodes": null,
+  "cast": null,
   "keepAlive": null
  }
 }

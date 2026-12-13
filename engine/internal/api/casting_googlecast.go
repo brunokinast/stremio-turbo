@@ -92,7 +92,7 @@ func (s *server) googleCastMedia(dev *CastingDevice, load castLoad, viaHLS bool,
 	self := strings.TrimSuffix(s.cfg.SelfURL, "/")
 	src := load.source
 	if viaHLS {
-		src = self + "/hlsv2/" + newHLSID() + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
+		src = self + "/hlsv2/" + s.castHLS(dev.ID) + "/master.m3u8?mediaURL=" + url.QueryEscape(load.source)
 		contentType = "application/x-mpegurl"
 	}
 	media := googlecast.Media{ContentType: contentType, Title: load.title, Start: load.start}
@@ -148,7 +148,7 @@ func (s *server) googleCastSession(dev *CastingDevice, open bool) (*googlecast.S
 func (s *server) googleCastLoad(dev *CastingDevice, load castLoad) (map[string]any, int) {
 	sess, err := s.googleCastSession(dev, true)
 	if err != nil {
-		return map[string]any{"error": "can't reach the TV: " + err.Error()}, http.StatusBadGateway
+		return map[string]any{"error": "can't reach the TV: " + err.Error(), "code": codeTVUnreachable}, http.StatusBadGateway
 	}
 	direct, mime := s.directForCast(load.source)
 	viaHLS := !direct
@@ -163,7 +163,7 @@ func (s *server) googleCastLoad(dev *CastingDevice, load castLoad) (map[string]a
 		}
 	}
 	if err != nil {
-		return map[string]any{"error": err.Error()}, http.StatusBadGateway
+		return map[string]any{"error": err.Error(), "code": tvErrCode(err)}, http.StatusBadGateway
 	}
 	load.at = time.Now()
 	s.cast.loaded(dev.ID, load)
@@ -177,7 +177,7 @@ func (s *server) googleCastLoad(dev *CastingDevice, load castLoad) (map[string]a
 // handleGoogleCast runs a /casting/:id/player command on a Cast device.
 func (s *server) handleGoogleCast(w http.ResponseWriter, dev *CastingDevice, cmd string, params url.Values) {
 	fail := func(err error) {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 	}
 	ok := func(action string) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "action": action, "deviceId": dev.ID})
@@ -186,7 +186,7 @@ func (s *server) handleGoogleCast(w http.ResponseWriter, dev *CastingDevice, cmd
 	case "load", "seturl":
 		load, errMsg := loadFromParams(params)
 		if errMsg != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": errMsg})
+			castFail(w, http.StatusBadRequest, codeBadSource, errMsg)
 			return
 		}
 		resp, status := s.googleCastLoad(dev, load)

@@ -76,6 +76,11 @@ func (s *server) buildState() (types.EngineState, bool) {
 		disk := dl.Disk()
 		st.Disk = &disk
 	}
+	if s.cast != nil && s.cfg.EnableDLNA {
+		cast, live := s.castState()
+		st.Cast = cast
+		active = active || live
+	}
 	if s.cast != nil && s.cast.busy() {
 		st.KeepAlive = append(st.KeepAlive, "cast")
 		active = true

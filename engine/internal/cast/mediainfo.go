@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 // format choices (play it as is or through HLS, tone mapping) are made from.
 // A torrent file's URL (/<infoHash>/<index>) carries no extension to go by.
 type MediaInfo struct {
-	JSON         []byte // ffprobe -show_format -show_streams
-	Format       string // format_name, e.g. "mov,mp4,m4a,3gp,3g2,mj2"
-	Video, Audio string // the first video and audio codec ("" for none)
+	JSON         []byte  // ffprobe -show_format -show_streams
+	Format       string  // format_name, e.g. "mov,mp4,m4a,3gp,3g2,mj2"
+	Video, Audio string  // the first video and audio codec ("" for none)
+	Size         int64   // bytes (0: unknown)
+	Duration     float64 // seconds (0: unknown)
 }
 
 // PlaysDirect reports whether a browser or the Default Media Receiver plays
@@ -49,6 +52,8 @@ func parseMediaInfo(out []byte) MediaInfo {
 	var r struct {
 		Format struct {
 			FormatName string `json:"format_name"`
+			Size       string `json:"size"`
+			Duration   string `json:"duration"`
 		} `json:"format"`
 		Streams []struct {
 			CodecType   string `json:"codec_type"`
@@ -63,6 +68,8 @@ func parseMediaInfo(out []byte) MediaInfo {
 		return m
 	}
 	m.Format = r.Format.FormatName
+	m.Size, _ = strconv.ParseInt(r.Format.Size, 10, 64)
+	m.Duration, _ = strconv.ParseFloat(r.Format.Duration, 64)
 	for _, s := range r.Streams {
 		switch {
 		case s.CodecType == "video" && m.Video == "" && s.Disposition.AttachedPic == 0:

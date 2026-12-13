@@ -35,12 +35,10 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
 	"io"
 	"maps"
@@ -56,12 +54,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/huin/goupnp"
 	"github.com/huin/goupnp/dcps/av1"
-	"golang.org/x/sync/singleflight"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast/googlecast"
@@ -177,6 +175,9 @@ type casting struct {
 	lgKeys     *cast.LGKeys                   // LG TVs' pairing keys
 	lg         map[string]string              // LG TV host → name
 	sinks      map[string][]string            // device id → its Sink list (format ladder)
+
+	sessions castSessions      // the cast in progress (casting_session.go)
+	hls      map[string]string // device id → the HLS conversion its cast plays
 }
 
 func (c *casting) addLG(host, name string) {
@@ -233,7 +234,7 @@ func castID(appPath string) string {
 
 func newCasting(inner http.Handler, cfg types.Config) *casting {
 	c := &casting{gateway: cast.NewGateway(inner, cfg.SelfURL, cfg.CastPort), tokens: map[string]string{}, loads: map[string]castLoad{}, googleCast: map[string]*googlecast.Session{},
-		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}}
+		lgKeys: cast.NewLGKeys(filepath.Join(cfg.AppPath, "lg-keys.json")), lg: map[string]string{}, sinks: map[string][]string{}, hls: map[string]string{}}
 	c.gateway.SetMediaSeed(castID(cfg.AppPath))
 	// Format variants need ffmpeg (the PC's, or the one the Android app
 	// puts on PATH); finding its H.264 encoder runs a test encode, so it
@@ -309,11 +310,17 @@ var (
 	deviceCache   []CastingDevice
 	deviceCachAt  time.Time
 	deviceClients map[string]*av1.AVTransport1 // device id → AVTransport client
+	deviceSeen    map[string]time.Time         // device id → last round it answered
 
-	// discoverGroup dedupes concurrent cache-miss discoveries: only one SSDP
-	// search runs at a time; all concurrent callers share its result.
-	discoverGroup singleflight.Group
+	// discoveringNow is true while a round runs (one at a time).
+	discoveringNow atomic.Bool
+	// castDevicesChanged is told when a round ends (the state feed's kick).
+	castDevicesChanged func()
 )
+
+// deviceKeep is how long a TV stays listed without answering: one round can
+// miss it (UDP loss, a busy TV), and a command shouldn't find it gone.
+const deviceKeep = 2 * time.Minute
 
 const (
 	ssdpSearchTarget = "urn:schemas-upnp-org:device:MediaRenderer:1"
@@ -376,59 +383,55 @@ func (s *server) handleCasting(w http.ResponseWriter, r *http.Request, seg []str
 //
 // All AVTransport calls time out after 5 s.
 func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg []string) {
-	devID := seg[1]
+	dev := s.castDevice(seg[1])
+	if dev == nil {
+		castFail(w, http.StatusNotFound, codeDeviceGone, fmt.Sprintf("device %q not found", seg[1]))
+		return
+	}
+	params := castingParams(r)
+	cmd := castingCommand(seg, params)
+	rec := &castOutcome{ResponseWriter: w}
+	started := time.Now()
+	s.playerCommand(rec, dev, cmd, params)
+	rec.log(dev, cmd, r.Method, time.Since(started))
+	s.cast.commanded(s, dev, cmd, params, rec.status, rec.body.String())
+}
 
-	// Locate the device in the cache.
+// castDevice is the listed device with this id (nil: not listed now).
+func (s *server) castDevice(id string) *CastingDevice {
 	devices := s.castDevices()
-	var dev *CastingDevice
 	for i := range devices {
-		if devices[i].ID == devID {
-			dev = &devices[i]
-			break
+		if devices[i].ID == id {
+			return &devices[i]
 		}
 	}
-	if dev == nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": fmt.Sprintf("device %q not found", devID),
-		})
-		return
-	}
+	return nil
+}
 
-	rec := &castOutcome{ResponseWriter: w}
-	w = rec
-	started := time.Now()
-	defer func() { rec.log(dev, strings.Join(seg[2:], "/"), r.Method, time.Since(started)) }()
-
-	if dev.Kind == lgType {
-		params := castingParams(r)
-		s.handleLG(w, dev, castingCommand(seg, params), params)
+// playerCommand runs one command on a device, whoever asked: core, the UI,
+// or the session's own status poll (casting_session.go).
+func (s *server) playerCommand(w http.ResponseWriter, dev *CastingDevice, cmd string, params url.Values) {
+	switch dev.Kind {
+	case lgType:
+		s.handleLG(w, dev, cmd, params)
 		return
-	}
-	if dev.Kind == browserType {
-		params := castingParams(r)
-		s.handleBrowser(w, dev, castingCommand(seg, params), params)
+	case browserType:
+		s.handleBrowser(w, dev, cmd, params)
 		return
-	}
-	if dev.Kind == googleCastType {
-		params := castingParams(r)
-		s.handleGoogleCast(w, dev, castingCommand(seg, params), params)
+	case googleCastType:
+		s.handleGoogleCast(w, dev, cmd, params)
 		return
 	}
 
 	// Retrieve the AVTransport client built during discovery.
 	devicesMu.RLock()
-	client := deviceClients[devID]
+	client := deviceClients[dev.ID]
 	devicesMu.RUnlock()
 
 	if client == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-			"error": "device has no AVTransport service; either not a MediaRenderer or description XML unavailable",
-		})
+		castFail(w, http.StatusServiceUnavailable, codeDeviceGone, "device has no AVTransport service; either not a MediaRenderer or description XML unavailable")
 		return
 	}
-
-	params := castingParams(r)
-	cmd := castingCommand(seg, params)
 
 	switch cmd {
 	case "load", "seturl":
@@ -551,7 +554,7 @@ func castingCommand(seg []string, params url.Values) string {
 func (s *server) castingLoad(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice, params url.Values) {
 	load, errMsg := loadFromParams(params)
 	if errMsg != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": errMsg})
+		castFail(w, http.StatusBadRequest, codeBadSource, errMsg)
 		return
 	}
 	resp, status := s.dlnaLoad(client, dev, load, load.start)
@@ -627,7 +630,7 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 		subsURI, err = s.cast.publish(dev.ID, subsURI)
 	}
 	if err != nil {
-		return map[string]any{"error": "can't serve this to the TV: " + err.Error()}, http.StatusBadGateway
+		return map[string]any{"error": "can't serve this to the TV: " + err.Error(), "code": codeNotCastable}, http.StatusBadGateway
 	}
 	formats := []string{formatOriginal}
 	if s.canVariant(load.source) {
@@ -648,13 +651,14 @@ func (s *server) dlnaLoad(client *av1.AVTransport1, dev *CastingDevice, load cas
 		lastErr = err
 		logging.For("casting").Info("TV refused a format, trying the next", "device_id", dev.ID, "format", formats[rung], "err", err)
 	}
-	return map[string]any{"error": lastErr.Error()}, http.StatusBadGateway
+	return map[string]any{"error": lastErr.Error(), "code": tvErrCode(lastErr)}, http.StatusBadGateway
 }
 
 // dlnaLoadFormat loads one rung of the ladder: the published original, or a
 // variant of it starting at startSecs.
 func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, load castLoad, startSecs float64, format, mediaURI, subsURI string) (map[string]any, int, error) {
-	mime, features := s.mediaMime(load.source), dlnaFeatures
+	item := s.castItem(load)
+	mime, features := item.Mime, dlnaFeatures
 	load.format, load.offset = format, 0
 	if format != formatOriginal {
 		s.cast.mu.Lock()
@@ -666,30 +670,15 @@ func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, lo
 		}
 		v, _ := cast.VariantByName(format)
 		mediaURI, mime = u, v.Mime
+		item.Size, item.Duration = 0, max(item.Duration-startSecs, 0) // the copy starts at startSecs
 		features = "DLNA.ORG_OP=10;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 		load.offset, startSecs = startSecs, 0 // the stream itself starts there
 	}
 
-	// Build DIDL-Lite metadata. URIs are XML-escaped because they are
-	// embedded in manually-constructed XML; the full DIDL string is passed
-	// raw to SetAVTransportURI, which goupnp encodes for the SOAP body.
-	subsXML := ""
-	if subsURI != "" {
-		subsXML = fmt.Sprintf(`<res protocolInfo="http-get:*:text/srt:*">%[1]s</res>`+
-			`<sec:CaptionInfoEx sec:type="srt">%[1]s</sec:CaptionInfoEx>`, xmlEscape(subsURI))
-	}
-	didl := fmt.Sprintf(
-		`<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"`+
-			` xmlns:dc="http://purl.org/dc/elements/1.1/"`+
-			` xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"`+
-			` xmlns:sec="http://www.sec.co.kr/">`+
-			`<item id="1" parentID="0" restricted="1">`+
-			`<dc:title>%s</dc:title>`+
-			`<upnp:class>object.item.videoItem</upnp:class>`+
-			`<res protocolInfo="http-get:*:%s:%s">%s</res>%s`+
-			`</item></DIDL-Lite>`,
-		xmlEscape(load.title), mime, features, xmlEscape(mediaURI), subsXML,
-	)
+	// The full DIDL string is passed raw to SetAVTransportURI, which goupnp
+	// encodes for the SOAP body.
+	item.URL, item.Mime, item.Features, item.Subtitles = mediaURI, mime, features, subsURI
+	didl := cast.DIDLOpen + item.DIDL(1) + cast.DIDLClose
 
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
@@ -699,7 +688,7 @@ func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, lo
 	ctx2, cancel2 := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel2()
 	if err := client.PlayCtx(ctx2, 0, "1"); err != nil {
-		return map[string]any{"error": "SetAVTransportURI OK but Play failed: " + err.Error()}, http.StatusBadGateway, nil
+		return map[string]any{"error": "SetAVTransportURI OK but Play failed: " + err.Error(), "code": tvErrCode(err)}, http.StatusBadGateway, nil
 	}
 	load.at = time.Now()
 	s.cast.loaded(dev.ID, load)
@@ -755,7 +744,7 @@ func (s *server) castingPlay(w http.ResponseWriter, client *av1.AVTransport1, de
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
 	if err := client.PlayCtx(ctx, 0, "1"); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "action": "play", "deviceId": dev.ID})
@@ -766,7 +755,7 @@ func (s *server) castingPause(w http.ResponseWriter, client *av1.AVTransport1, d
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
 	if err := client.PauseCtx(ctx, 0); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "action": "pause", "deviceId": dev.ID})
@@ -777,7 +766,7 @@ func (s *server) castingStop(w http.ResponseWriter, client *av1.AVTransport1, de
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
 	if err := client.StopCtx(ctx, 0); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 		return
 	}
 	s.cast.loaded(dev.ID, castLoad{}) // nothing to reload on a subtitle change
@@ -808,7 +797,7 @@ func (s *server) castingSubtitles(w http.ResponseWriter, client *av1.AVTransport
 	_, _, _, _, relTime, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
 	cancel()
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 		return
 	}
 	pos := reloadAt(last, hhmmssToSecs(relTime)+last.offset)
@@ -918,7 +907,7 @@ func (s *server) castingSeek(w http.ResponseWriter, client *av1.AVTransport1, de
 		}
 	}
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, tvErrCode(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -933,11 +922,9 @@ func (s *server) castingSeek(w http.ResponseWriter, client *av1.AVTransport1, de
 func (s *server) castingStatus(w http.ResponseWriter, client *av1.AVTransport1, dev *CastingDevice) {
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	defer cancel()
-	// GetPositionInfo returns: Track, TrackDuration, TrackMetaData, TrackURI,
-	// RelTime, AbsTime, RelCount, AbsCount, err
-	_, trackDuration, _, trackURI, relTime, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
+	trackDuration, trackURI, relTime, err := positionInfo(ctx, client)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+		castFail(w, http.StatusBadGateway, codeTVUnreachable, err.Error())
 		return
 	}
 	state, _ := transportState(client) // PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING, NO_MEDIA_PRESENT
@@ -958,14 +945,6 @@ func (s *server) castingStatus(w http.ResponseWriter, client *av1.AVTransport1, 
 		"trackURI":      trackURI,
 		"format":        format,
 	})
-}
-
-// xmlEscape returns s with XML special characters (&, <, >, ', ") escaped.
-// Used to safely embed values inside manually-constructed DIDL-Lite XML.
-func xmlEscape(s string) string {
-	var buf bytes.Buffer
-	_ = xml.EscapeText(&buf, []byte(s))
-	return buf.String()
 }
 
 // maxSeekSecs bounds accepted seek targets (100 hours).
@@ -996,31 +975,62 @@ func secsToHHMMSS(secs float64) string {
 // a miss; cache hits return immediately.
 func refreshDevices() []CastingDevice {
 	devicesMu.RLock()
-	if time.Since(deviceCachAt) < deviceCacheTTL && deviceCache != nil {
-		// Cache hit: all call sites are read-only (lines 97, 103, 147), so return
-		// the shared slice directly — avoids an alloc + copy on every hot path.
-		out := deviceCache
-		devicesMu.RUnlock()
-		return out
-	}
+	out, fresh := deviceCache, time.Since(deviceCachAt) < deviceCacheTTL
 	devicesMu.RUnlock()
-
-	// On a cache miss, use singleflight so that only one SSDP discovery runs
-	// at a time. Concurrent callers block here and receive the same result.
-	type discoverResult struct {
-		devs    []CastingDevice
-		clients map[string]*av1.AVTransport1
+	if !fresh {
+		startDiscovery()
 	}
-	v, _, _ := discoverGroup.Do("discover", func() (interface{}, error) {
+	if out == nil {
+		return []CastingDevice{}
+	}
+	return out
+}
+
+// discovering reports whether a round runs now.
+func discovering() bool { return discoveringNow.Load() }
+
+// startDiscovery runs a round in the background (none if one runs): nothing
+// waits on discovery, the list and commands read the cache. The new devices
+// merge into it: a TV missed by this round stays until unseen for deviceKeep.
+func startDiscovery() {
+	if !discoveringNow.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer discoveringNow.Store(false)
 		devs, clients := discoverDevices()
-		devicesMu.Lock()
-		deviceCache = devs
-		deviceClients = clients
-		deviceCachAt = time.Now()
-		devicesMu.Unlock()
-		return discoverResult{devs: devs, clients: clients}, nil
-	})
-	return v.(discoverResult).devs
+		mergeDevices(devs, clients, time.Now())
+		if f := castDevicesChanged; f != nil {
+			f()
+		}
+	}()
+}
+
+func mergeDevices(devs []CastingDevice, clients map[string]*av1.AVTransport1, now time.Time) {
+	devicesMu.Lock()
+	defer devicesMu.Unlock()
+	if deviceSeen == nil {
+		deviceSeen = map[string]time.Time{}
+	}
+	merged := make([]CastingDevice, 0, len(devs)+len(deviceCache))
+	mergedClients := make(map[string]*av1.AVTransport1, len(clients))
+	for _, d := range devs {
+		deviceSeen[d.ID] = now
+		merged = append(merged, d)
+		if c := clients[d.ID]; c != nil {
+			mergedClients[d.ID] = c
+		}
+	}
+	for _, d := range deviceCache {
+		if slices.ContainsFunc(merged, func(m CastingDevice) bool { return m.ID == d.ID }) || now.Sub(deviceSeen[d.ID]) > deviceKeep {
+			continue
+		}
+		merged = append(merged, d)
+		if c := deviceClients[d.ID]; c != nil {
+			mergedClients[d.ID] = c
+		}
+	}
+	deviceCache, deviceClients, deviceCachAt = merged, mergedClients, now
 }
 
 // discoverDevices runs goupnp UPnP discovery for MediaRenderer:1 devices,
@@ -1152,9 +1162,7 @@ func addManual(loc *url.URL) {
 		manual = append(manual, loc)
 	}
 	manualMu.Unlock()
-	devicesMu.Lock()
-	deviceCachAt = time.Time{}
-	devicesMu.Unlock()
+	startDiscovery()
 }
 
 // handleCast serves "Can't find your TV?":
@@ -1174,6 +1182,13 @@ func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string
 	}
 	if len(seg) == 2 && seg[1] == "retry" {
 		s.handleCastRetry(w, r)
+		return
+	}
+	if len(seg) == 2 && seg[1] == "search" && r.Method == http.MethodPost {
+		// A discovery round now (the cast sheet is open); the result comes
+		// through the state document's cast.devices.
+		startDiscovery()
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	if r.Method != http.MethodGet || len(seg) != 2 {

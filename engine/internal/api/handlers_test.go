@@ -810,29 +810,6 @@ func TestSecsToHHMMSS(t *testing.T) {
 	}
 }
 
-// ─── xmlEscape ───────────────────────────────────────────────────────────────
-
-func TestXMLEscape(t *testing.T) {
-	tests := []struct {
-		in   string
-		want string
-	}{
-		{"hello", "hello"},
-		{"<tag>", "&lt;tag&gt;"},
-		{"a & b", "a &amp; b"},
-		{`"quoted"`, "&#34;quoted&#34;"},
-		{"'apostrophe'", "&#39;apostrophe&#39;"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.in, func(t *testing.T) {
-			got := xmlEscape(tc.in)
-			if got != tc.want {
-				t.Errorf("xmlEscape(%q) = %q; want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
 // ─── humanizeSize ────────────────────────────────────────────────────────────
 
 func TestHumanizeSize(t *testing.T) {

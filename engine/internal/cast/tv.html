@@ -31,6 +31,9 @@
     if (p && p.catch) p.catch(function () { show('Press OK to start.', true); });
   }
   go.onclick = function () { hide(); play(); };
+  // Playing clears any message: "Press OK to start." can come from a play()
+  // the browser refused before it started by itself (autoplay after a tap).
+  v.addEventListener('playing', hide);
 
   function load(m, s) {
     media = m; seq = s;

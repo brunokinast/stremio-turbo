@@ -83,3 +83,26 @@ func TestMediaServerStableID(t *testing.T) {
 		t.Fatal("different seeds, same id")
 	}
 }
+
+// ─── xmlEscape ───────────────────────────────────────────────────────────────
+
+func TestXMLEscape(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"hello", "hello"},
+		{"<tag>", "&lt;tag&gt;"},
+		{"a & b", "a &amp; b"},
+		{`"quoted"`, "&quot;quoted&quot;"},
+		{"'apostrophe'", "&apos;apostrophe&apos;"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			got := xmlEscape(tc.in)
+			if got != tc.want {
+				t.Errorf("xmlEscape(%q) = %q; want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}

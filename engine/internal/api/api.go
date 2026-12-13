@@ -153,6 +153,7 @@ func New(em types.EngineManager, ss types.SettingsStore, prober types.MediaProbe
 	}
 	s.cast = newCasting(s, cfg)
 	s.feed = newStateFeed(s.buildState)
+	castDevicesChanged = s.kickState
 	s.play = s.newPlay()
 	s.syncShows()
 	if m, err := newDVR(cfg); err != nil {

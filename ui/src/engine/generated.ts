@@ -51,6 +51,65 @@ type CandidateView = {
     healthy: boolean,
 };
 
+// CastMethod is one way to play on a TV: its device id for commands.
+type CastMethod = {
+    // Kind: "dlna" (the TV's own player), "googlecast", "lg" (the LG TV's
+    // browser, opened for it), "browser" (the TV's browser, address typed).
+    kind: string,
+    deviceId: string,
+};
+
+// CastSession is one cast: what plays where, and where it is.
+type CastSession = {
+    // ID counts casts since the engine started.
+    id: number,
+    deviceId: string,
+    name: string,
+    kind: string,
+    title: string,
+    source: string,
+    status: CastStatus,
+    // Position and Duration are the TV's, in seconds (0: not known yet).
+    position: number,
+    duration: number,
+    // Format is what the TV gets: "original", or the converted copy
+    // ("ts-remux", "ts-h264", "mpeg2-ps", "hls").
+    format: string,
+    // Error is why it failed (Status failed): device_gone, bad_source,
+    // not_castable, tv_refused, tv_unreachable, tv_no_start, no_lan,
+    // ladder_end.
+    error?: string,
+    startedAt: string,
+    // UpdatedAt is when the TV last answered.
+    updatedAt: string,
+};
+
+// CastState is casting as clients show it (state document "cast"): the TVs
+// on the network and the cast in progress. Commands go to
+// POST /casting/{deviceId}/player, as stremio-core sends them.
+type CastState = {
+    // Devices is every TV found, one entry per TV (merged by address).
+    devices: CastTV[] | null,
+    // Session is the cast in progress or just ended (null: none).
+    session: CastSession | null,
+    // Searching is true while a discovery round runs.
+    searching: boolean,
+};
+
+// CastStatus is where a cast is.
+type CastStatus = 'connecting' | 'playing' | 'paused' | 'buffering' | 'stopped' | 'ended' | 'taken' | 'failed';
+
+// CastTV is one TV and the ways to play on it, best first.
+type CastTV = {
+    // ID is the device id of its first method.
+    id: string,
+    name: string,
+    model: string,
+    // Host is the TV's address ("" for the TV's browser, which has none).
+    host: string,
+    methods: CastMethod[] | null,
+};
+
 type DeepLinks = {
     player?: string,
 };
@@ -215,6 +274,9 @@ type EngineState = {
     // (choosing, downloading, paused, stuck, failed, on disk), by
     // EpisodeKey: what clients show; Downloads and Jobs are the detail.
     episodes: Record<string, EpisodeDownload> | null,
+    // Cast is casting: the TVs found and the cast in progress (null when
+    // casting is off).
+    cast: CastState | null,
     // KeepAlive is why the engine needs its device to keep it running even
     // with the app in the background: "cast" (a TV fetches from it),
     // "downloads" (files are being fetched). Empty when it may be suspended;
@@ -702,4 +764,4 @@ type TooBigFile = {
     needed: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeFailure, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, CastMethod, CastSession, CastState, CastStatus, CastTV, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeFailure, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
