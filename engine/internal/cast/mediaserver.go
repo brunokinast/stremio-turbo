@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
@@ -272,9 +271,23 @@ func (m *MediaServer) route(w http.ResponseWriter, r *http.Request, token, path 
 }
 
 func writeXML(w http.ResponseWriter, body string) {
-	w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
-	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?>` + "\n" + body))
+	sendXML(w, http.StatusOK, `<?xml version="1.0" encoding="utf-8"?>`+"\n"+body)
 }
+
+// sendXML writes a whole XML reply with its Content-Length: Samsung TVs
+// can't read a chunked reply (Go chunks anything past its small write
+// buffer), and a Browse that listed the video and its copies was chunked:
+// the TV showed the server, then "No content found".
+func sendXML(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, body)
+}
+
+// xmlEscape escapes text for XML with the named entities DLNA clients expect
+// (&quot; rather than html.EscapeString's &#34;).
+var xmlEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;").Replace
 
 var (
 	soapActionRe = regexp.MustCompile(`#(\w+)"?$`)
@@ -314,7 +327,7 @@ func (m *MediaServer) control(w http.ResponseWriter, r *http.Request) {
 			soapFault(w, 701, "No such object")
 			return
 		}
-		soapReply(w, service, "Browse", "<Result>"+html.EscapeString(didl)+"</Result><NumberReturned>"+strconv.Itoa(count)+
+		soapReply(w, service, "Browse", "<Result>"+xmlEscape(didl)+"</Result><NumberReturned>"+strconv.Itoa(count)+
 			"</NumberReturned><TotalMatches>"+strconv.Itoa(total)+"</TotalMatches><UpdateID>1</UpdateID>")
 	case "GetSystemUpdateID":
 		soapReply(w, service, act[1], "<Id>1</Id>")
@@ -327,7 +340,7 @@ func (m *MediaServer) control(w http.ResponseWriter, r *http.Request) {
 	case "GetCurrentConnectionIDs":
 		soapReply(w, service, act[1], "<ConnectionIDs>0</ConnectionIDs>")
 	case "X_GetFeatureList": // Samsung
-		soapReply(w, service, act[1], `<FeatureList>`+html.EscapeString(`<Features xmlns="urn:schemas-upnp-org:av:avs"><Feature name="samsung.com_BASICVIEW" version="1"><container id="0" type="object.item.videoItem"/></Feature></Features>`)+`</FeatureList>`)
+		soapReply(w, service, act[1], `<FeatureList>`+xmlEscape(`<Features xmlns="urn:schemas-upnp-org:av:avs"><Feature name="samsung.com_BASICVIEW" version="1"><container id="0" type="object.item.videoItem"/></Feature></Features>`)+`</FeatureList>`)
 	default:
 		soapFault(w, 401, "Invalid Action")
 	}
@@ -344,9 +357,9 @@ func (m *MediaServer) browse(id, flag string) (string, int, int, bool) {
 	item := func(i int) {
 		it := items[i]
 		fmt.Fprintf(&b, `<item id="%d" parentID="0" restricted="1"><dc:title>%s</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:%s:%s">%s</res>`,
-			i+1, html.EscapeString(it.Title), it.Mime, it.Features, html.EscapeString(it.URL))
+			i+1, xmlEscape(it.Title), it.Mime, it.Features, xmlEscape(it.URL))
 		if it.Subtitles != "" {
-			s := html.EscapeString(it.Subtitles)
+			s := xmlEscape(it.Subtitles)
 			fmt.Fprintf(&b, `<res protocolInfo="http-get:*:text/srt:*">%s</res><sec:CaptionInfoEx sec:type="srt">%s</sec:CaptionInfoEx>`, s, s)
 		}
 		b.WriteString(`</item>`)
@@ -354,7 +367,7 @@ func (m *MediaServer) browse(id, flag string) (string, int, int, bool) {
 	}
 	switch {
 	case id == "0" && flag == "BrowseMetadata":
-		fmt.Fprintf(&b, `<container id="0" parentID="-1" restricted="1" childCount="%d"><dc:title>%s</dc:title><upnp:class>object.container.storageFolder</upnp:class></container>`, len(items), MediaServerName)
+		fmt.Fprintf(&b, `<container id="0" parentID="-1" restricted="1" childCount="%d"><dc:title>%s</dc:title><upnp:class>object.container.storageFolder</upnp:class></container>`, len(items), xmlEscape(MediaServerName))
 		count = 1
 	case id == "0":
 		for i := range items {
@@ -376,16 +389,13 @@ func (m *MediaServer) browse(id, flag string) (string, int, int, bool) {
 }
 
 func soapReply(w http.ResponseWriter, service, action, inner string) {
-	w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
 	w.Header().Set("EXT", "")
-	_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%sResponse xmlns:u="%s">%s</u:%sResponse></s:Body></s:Envelope>`,
-		action, service, inner, action)
+	sendXML(w, http.StatusOK, fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%sResponse xmlns:u="%s">%s</u:%sResponse></s:Body></s:Envelope>`,
+		action, service, inner, action))
 }
 
 func soapFault(w http.ResponseWriter, code int, desc string) {
-	w.Header().Set("Content-Type", `text/xml; charset="utf-8"`)
-	w.WriteHeader(http.StatusInternalServerError)
-	_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>%d</errorCode><errorDescription>%s</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code, desc)
+	sendXML(w, http.StatusInternalServerError, fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>%d</errorCode><errorDescription>%s</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code, desc))
 }
 
 // Paths in the description are relative to it (…/ms/desc.xml).

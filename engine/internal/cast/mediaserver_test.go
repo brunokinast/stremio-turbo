@@ -2,6 +2,7 @@ package cast
 
 import (
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,14 @@ func TestMediaServer(t *testing.T) {
 	b := w.Body.String()
 	if w.Code != 200 || !strings.Contains(b, "<NumberReturned>1</NumberReturned>") || !strings.Contains(b, "Sintel &amp;amp; co") || !strings.Contains(b, "text/srt") {
 		t.Fatalf("browse: %d %s", w.Code, b)
+	}
+	// Samsung TVs can't read a chunked reply: every reply says its length;
+	// and the DIDL's quotes are &quot;, as DLNA clients expect.
+	if w.Header().Get("Content-Length") != strconv.Itoa(len(b)) {
+		t.Fatalf("browse Content-Length %q for %d bytes", w.Header().Get("Content-Length"), len(b))
+	}
+	if strings.Contains(b, "&#34;") || !strings.Contains(b, "&amp;quot;") && !strings.Contains(b, "&quot;") {
+		t.Fatalf("browse entities: %s", b)
 	}
 	if w := get("POST", "/c/"+tok+"/ms/ctl/cds", "Browse", "<ObjectID>9</ObjectID><BrowseFlag>BrowseMetadata</BrowseFlag>"); w.Code != 500 {
 		t.Fatalf("browse unknown: %d", w.Code)
