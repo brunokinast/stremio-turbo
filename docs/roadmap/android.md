@@ -134,6 +134,16 @@ deps/         torrent, go-utp
     - the Downloads screen's leftover section, origin tags and phone Select button;
     - a per-episode download sheet;
     - the `jobs` field and `episode`/`keep` job kinds, kept as the detail and a documented API (`part-3-4.md`).
+
+16. **After the trip: subtitles missing on the TV with Smart View** (owner, 2026-12-13, Samsung TV in an Airbnb).
+    - **What the owner saw:** the video plays on the TV through Smart View (the presentation display, `ExternalDisplay.kt`); the subtitles show on the phone but not on the TV.
+    - **What the code does:** the TV's `SubtitleView` gets the current line and the styles (`MainActivity.shown`, `subtitleViews()`), and is placed over the TV's video box (`fit`).
+    - **Suspects:**
+      - the views are built with the Activity's context instead of the Presentation's (display metrics, drawing);
+      - the subtitle view's z-order over the TV's `SurfaceView`;
+      - an HDR surface on the TV hiding the SDR layer above it.
+    - **Next:** reproduce with the PC as the receiver (A4), using a 4K HDR file with text subtitles, then look at the TV window's layers (`dumpsys SurfaceFlinger`).
+    - **Workaround used on the trip:** Cast → "Open in the TV's media app" (Samsung: Source → Media → Stremio Turbo). The media server sends the chosen subtitles as SRT (`sec:CaptionInfoEx`).
     - **Decided 2026-12-04:** Turbo needs them, so they join the required add-ons list step 5 built (`ui/src/smartPlay/turboAddons.ts`): installed when missing, with a notice, after the in-app backup. This replaces the earlier one-tap offer.
     - **Check for any torrent add-on, not Torrentio by name:** Comet, MediaFusion and others count; Torrentio is only the default.
     - **Publishing:** Stremio keeps scrapers out of its defaults so it doesn't distribute one; revisit if the installers are ever public.
