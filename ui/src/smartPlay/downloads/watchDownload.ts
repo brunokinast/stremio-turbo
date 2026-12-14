@@ -11,10 +11,15 @@ import type { Download } from './downloads';
 
 const CINEMETA = 'https://v3-cinemeta.strem.io/manifest.json';
 
+// Pictures and text a torrent carries beside the video (posters, NFO, a
+// sample's screenshots): kept with it, never played.
+const NOT_VIDEO = /\.(jpe?g|png|gif|webp|bmp|nfo|txt|srt|ass|ssa|sub|idx|sfv|md5|url|exe|pdf)$/i;
+
 // A file can be watched once it's whole, or (online) while it downloads: the
 // rest streams in.
 const canWatch = (record: Download, online: boolean) =>
-    record.fileIdx >= 0 && record.bytesCompleted > 0 && (isComplete(record) || online);
+    record.fileIdx >= 0 && record.bytesCompleted > 0 && (isComplete(record) || online) &&
+    !NOT_VIDEO.test(record.path || record.name || '');
 
 // The player route for a file whose stream is encoded: with the show's ids it
 // keeps the library and progress; the show's info comes from Cinemeta online

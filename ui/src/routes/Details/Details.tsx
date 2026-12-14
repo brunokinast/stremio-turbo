@@ -227,6 +227,7 @@ const Details = () => {
                             canMarkWatched={canMarkWatched}
                             title={streamPath.type === 'series' ? metaItem?.name ?? undefined : undefined}
                             name={metaItem?.name ?? undefined}
+                            poster={metaItem?.poster ?? undefined}
                             metaId={metaItem?.id ?? id ?? null}
                             videoId={streamPath.id}
                             libraryItem={details.libraryItem}

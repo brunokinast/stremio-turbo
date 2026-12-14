@@ -35,7 +35,7 @@ type Options = {
     // The show's runtime text from its metadata (e.g. "60 min"), for bitrates.
     runtime: string | null,
     // The show and episode, for the records this page's downloads keep.
-    episode?: { type: string, name?: string, season?: number, episode?: number, title?: string } | null,
+    episode?: { type: string, name?: string, poster?: string, season?: number, episode?: number, title?: string } | null,
     enabled: boolean,
 };
 
@@ -134,7 +134,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         runtime: runtimeSeconds ?? undefined,
         quality: likelyKey ?? undefined,
         avoidDV5: shell.capabilities.softwareDolbyVision5,
-        meta: { metaId, videoId, type: episode?.type, name: episode?.name, season: episode?.season, episode: episode?.episode, title: episode?.title },
+        meta: { metaId, videoId, type: episode?.type, name: episode?.name, poster: episode?.poster, season: episode?.season, episode: episode?.episode, title: episode?.title },
         background: true,
     }, [metaId, videoId, episode, enabled, groups, streamsLoading, startFraction, runtimeSeconds, likelyKey, shell.capabilities.softwareDolbyVision5]);
     useEffect(() => {

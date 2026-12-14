@@ -27,6 +27,8 @@ type Props = {
     type: string,
     // the title's name (the show's, the movie's): what its downloads are named
     name?: string,
+    // its poster, on the records too (Downloads shows it)
+    poster?: string,
     canMarkWatched: boolean,
     title?: string,
     metaId?: string | null,
@@ -40,7 +42,7 @@ type Props = {
 
 const ALL_ADDONS_KEY = 'ALL';
 
-const Streams = ({ streams, video, type, canMarkWatched, title, name, metaId = null, videoId = null, libraryItem = null, runtime = null, onBack, onEpisodeSearch }: Props) => {
+const Streams = ({ streams, video, type, canMarkWatched, title, name, poster, metaId = null, videoId = null, libraryItem = null, runtime = null, onBack, onEpisodeSearch }: Props) => {
     const { t } = useTranslation();
     const profile = useProfile();
     const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
@@ -48,7 +50,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, name, metaId = n
     const { openVideos, fromVideos, direct } = useEpisodeNavigation();
     const { groups, loadingCount, total } = useStreamsByAddon(streams);
     // The show and episode, named on the records its downloads keep.
-    const episode = useMemo(() => ({ type, name: title ?? name, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, name, video]);
+    const episode = useMemo(() => ({ type, name: title ?? name, poster, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, name, poster, video]);
     const smartPlay = useSmartPlay({
         groups,
         streamsLoading: loadingCount > 0,
