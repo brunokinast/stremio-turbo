@@ -217,7 +217,7 @@ type DownloadJob = {
     state: JobState,
     // the winners' sizes
     bytes: number,
-    episodes: JobEpisode[],
+    videos: JobOutcome[],
     error?: string,
 };
 
@@ -290,10 +290,10 @@ type EngineState = {
     seasons: Record<string, SeasonView> | null,
     // Jobs is the download jobs running or recently ended, by id.
     jobs: Record<string, DownloadJob> | null,
-    // Episodes is every episode's download with something to show
+    // Videos is every episode's download with something to show
     // (choosing, downloading, paused, stuck, failed, on disk), by
     // EpisodeKey: what clients show; Downloads and Jobs are the detail.
-    episodes: Record<string, EpisodeDownload> | null,
+    videos: Record<string, VideoDownload> | null,
     // Cast is casting: the TVs found and the cast in progress (null when
     // casting is off).
     cast: CastState | null,
@@ -311,58 +311,6 @@ type Episode = {
     episode?: number,
     title?: string,
 };
-
-// EpisodeDownload is an episode's download: the one reading of it every
-// surface shows (the streams page, the episode list, the season button, the
-// nav badge, the Android notifications), from the engine's races, jobs and
-// records (finding 55: each surface used to work it out its own way).
-type EpisodeDownload = {
-    metaId: string,
-    videoId: string,
-    type?: string,
-    // the show's
-    name?: string,
-    season: number,
-    episode: number,
-    state: EpisodeState,
-    // Who started it: manual (a ⬇), season, next (the next-episode
-    // download), play (a played file kept whole).
-    origin: 'manual' | 'season' | 'next' | 'play',
-    // The download job: cancel it while choosing, dismiss it when failed.
-    job?: string,
-    // The page race choosing it (its outcome is "download").
-    race?: RaceView,
-    // Quality label (the chosen row's, or the file's tier).
-    quality?: string,
-    // failed: a JobReason; paused: "disk" when the engine paused it.
-    reason?: string,
-    // Kept without a speed test (nothing measured; the best seeded).
-    blind?: boolean,
-    // The record (none while choosing or failed).
-    file?: FileRef,
-    progress: number,
-    bytesCompleted: number,
-    size: number,
-    // Bytes/s: downloading, or the best measured while a season chooses.
-    rate?: number,
-    // Seconds left at the current rate.
-    eta?: number,
-    // Kept copies of the episode (more than one: a duplicate).
-    copies: number,
-    // A download of it that failed while another copy exists (another
-    // quality, or the stuck file a retry replaced): said until dismissed.
-    failure?: EpisodeFailure,
-};
-
-// EpisodeFailure is a failed download of an episode that has a copy anyway.
-type EpisodeFailure = {
-    job: string,
-    quality?: string,
-    reason: string,
-};
-
-// EpisodeState is an episode's download, in the words every client uses.
-type EpisodeState = 'choosing' | 'downloading' | 'waiting' | 'paused' | 'stuck' | 'failed' | 'done';
 
 // FileRef names a torrent's file.
 type FileRef = {
@@ -384,8 +332,11 @@ type IncomingStats = {
     unreachable: boolean,
 };
 
-// JobEpisode is an episode of a job.
-type JobEpisode = {
+// JobKind is what a download job does.
+type JobKind = 'video' | 'season' | 'keep' | 'retry';
+
+// JobOutcome is an episode of a job.
+type JobOutcome = {
     videoId: string,
     season: number,
     episode: number,
@@ -402,9 +353,6 @@ type JobEpisode = {
     // Kept without a speed test: nothing was measured, the best seeded won.
     blind?: boolean,
 };
-
-// JobKind is what a download job does.
-type JobKind = 'episode' | 'season' | 'keep' | 'retry';
 
 // JobReason is why a job's episode failed.
 type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed' | 'cancelled';
@@ -784,4 +732,56 @@ type TooBigFile = {
     needed: number,
 };
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, CastMethod, CastSession, CastState, CastStatus, CastTV, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, EpisodeDownload, EpisodeFailure, EpisodeState, FileRef, IncomingStats, JobEpisode, JobKind, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile };
+// VideoDownload is an episode's download: the one reading of it every
+// surface shows (the streams page, the episode list, the season button, the
+// nav badge, the Android notifications), from the engine's races, jobs and
+// records (finding 55: each surface used to work it out its own way).
+type VideoDownload = {
+    metaId: string,
+    videoId: string,
+    type?: string,
+    // the show's
+    name?: string,
+    season: number,
+    episode: number,
+    state: VideoState,
+    // Who started it: manual (a ⬇), season, next (the next-episode
+    // download), play (a played file kept whole).
+    origin: 'manual' | 'season' | 'next' | 'play',
+    // The download job: cancel it while choosing, dismiss it when failed.
+    job?: string,
+    // The page race choosing it (its outcome is "download").
+    race?: RaceView,
+    // Quality label (the chosen row's, or the file's tier).
+    quality?: string,
+    // failed: a JobReason; paused: "disk" when the engine paused it.
+    reason?: string,
+    // Kept without a speed test (nothing measured; the best seeded).
+    blind?: boolean,
+    // The record (none while choosing or failed).
+    file?: FileRef,
+    progress: number,
+    bytesCompleted: number,
+    size: number,
+    // Bytes/s: downloading, or the best measured while a season chooses.
+    rate?: number,
+    // Seconds left at the current rate.
+    eta?: number,
+    // Kept copies of the episode (more than one: a duplicate).
+    copies: number,
+    // A download of it that failed while another copy exists (another
+    // quality, or the stuck file a retry replaced): said until dismissed.
+    failure?: VideoFailure,
+};
+
+// VideoFailure is a failed download of an episode that has a copy anyway.
+type VideoFailure = {
+    job: string,
+    quality?: string,
+    reason: string,
+};
+
+// VideoState is an episode's download, in the words every client uses.
+type VideoState = 'choosing' | 'downloading' | 'waiting' | 'paused' | 'stuck' | 'failed' | 'done';
+
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, CastMethod, CastSession, CastState, CastStatus, CastTV, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobKind, JobOutcome, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile, VideoDownload, VideoFailure, VideoState };

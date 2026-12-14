@@ -33,31 +33,32 @@ const ManualDownloadToasts = () => {
         ended.filter((job) => !done.has(job.id)).forEach((job) => {
             done.add(job.id);
             const { t: tr, toast: toaster } = ref.current;
-            const queued = job.episodes.filter((ep) => ep.state === 'queued');
-            const failed = job.episodes.filter((ep) => ep.state === 'failed');
+            const queued = job.videos.filter((ep) => ep.state === 'queued');
+            const failed = job.videos.filter((ep) => ep.state === 'failed');
             const stepped = queued.filter((ep) => ep.stepped);
-            // A movie is one video: no episodes or season to name.
-            const movie = job.type === 'movie';
+            // A video with no season (a movie, an anime episode…): nothing
+            // but the quality to name.
+            const single = !job.season;
             if (queued.length === 0) {
                 // A cancel needs no toast; the page and Downloads show a failure until dismissed.
                 if (failed.every((ep) => ep.reason === 'cancelled')) {
                     return;
                 }
                 const reason = failed[0]?.reason ?? 'no_source';
-                const none = movie ? tr('SMART_PLAY_MANUAL_NONE_MOVIE') : tr('SMART_PLAY_MANUAL_NONE', { episodes: episodeRuns(failed.map((ep) => ep.episode)) });
+                const none = single ? tr('SMART_PLAY_MANUAL_NONE_SINGLE') : tr('SMART_PLAY_MANUAL_NONE', { episodes: episodeRuns(failed.map((ep) => ep.episode)) });
                 toaster.show({ type: 'error', title: none, message: tr(`SMART_PLAY_REASON_${reason}`), timeout: 10000 });
                 return;
             }
             const notes = [
                 queued.some((ep) => ep.blind) ? tr('SMART_PLAY_EPISODE_BLIND') : null,
-                ...(movie ? [] : stepped.map((ep) => tr('SMART_PLAY_MANUAL_STEPPED', { episode: `E${ep.episode}`, quality: ep.label }))),
+                ...(single ? [] : stepped.map((ep) => tr('SMART_PLAY_MANUAL_STEPPED', { episode: `E${ep.episode}`, quality: ep.label }))),
                 failed.length > 0 ? tr('SMART_PLAY_MANUAL_FAILED', { episodes: episodeRuns(failed.map((ep) => ep.episode)) }) : null,
                 tr('SMART_PLAY_MANUAL_MANAGE'),
             ].filter((part) => part !== null);
             toaster.show({
                 type: stepped.length > 0 || failed.length > 0 ? 'alert' : 'success',
-                title: movie ?
-                    tr('SMART_PLAY_MANUAL_QUEUED_MOVIE', { quality: job.quality, size: gb(job.bytes) })
+                title: single ?
+                    tr('SMART_PLAY_MANUAL_QUEUED_SINGLE', { quality: job.quality, size: gb(job.bytes) })
                     :
                     tr('SMART_PLAY_MANUAL_QUEUED', {
                         episodes: episodeRuns(queued.map((ep) => ep.episode)),

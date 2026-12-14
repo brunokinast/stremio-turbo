@@ -404,10 +404,10 @@ type SeasonView struct {
 type JobKind string
 
 const (
-	JobKindEpisode JobKind = "episode" // race a quality's sources, keep the fastest
-	JobKindSeason  JobKind = "season"  // the same for every episode of a season row
-	JobKindKeep    JobKind = "keep"    // keep a chosen source, no race
-	JobKindRetry   JobKind = "retry"   // replace a stalled kept file by another source
+	JobKindVideo  JobKind = "video"  // race a quality's sources, keep the fastest
+	JobKindSeason JobKind = "season" // the same for every episode of a season row
+	JobKindKeep   JobKind = "keep"   // keep a chosen source, no race
+	JobKindRetry  JobKind = "retry"  // replace a stalled kept file by another source
 )
 
 // FileRef names a torrent's file.
@@ -439,8 +439,8 @@ const (
 	JobFailed JobState = "failed"
 )
 
-// JobEpisode is an episode of a job.
-type JobEpisode struct {
+// JobOutcome is an episode of a job.
+type JobOutcome struct {
 	VideoID string     `json:"videoId"`
 	Season  int        `json:"season"`
 	Episode int        `json:"episode"`
@@ -478,41 +478,41 @@ type DownloadJob struct {
 	Kind   JobKind `json:"kind"`
 	MetaID string  `json:"metaId"`
 	// Type is the show's: "series", or "movie" (one video, no season).
-	Type     string       `json:"type,omitempty"`
-	Season   int          `json:"season"`
-	Tier     string       `json:"tier"`
-	Quality  string       `json:"quality"`
-	State    JobState     `json:"state"` // racing or done
-	Bytes    float64      `json:"bytes"` // the winners' sizes
-	Episodes []JobEpisode `json:"episodes" ts:"JobEpisode[]"`
-	Error    string       `json:"error,omitempty"`
+	Type    string       `json:"type,omitempty"`
+	Season  int          `json:"season"`
+	Tier    string       `json:"tier"`
+	Quality string       `json:"quality"`
+	State   JobState     `json:"state"` // racing or done
+	Bytes   float64      `json:"bytes"` // the winners' sizes
+	Videos  []JobOutcome `json:"videos" ts:"JobOutcome[]"`
+	Error   string       `json:"error,omitempty"`
 }
 
-// EpisodeState is an episode's download, in the words every client uses.
-type EpisodeState string
+// VideoState is an episode's download, in the words every client uses.
+type VideoState string
 
 const (
-	EpisodeChoosing    EpisodeState = "choosing"    // a race picks its source
-	EpisodeDownloading EpisodeState = "downloading" // fetching (or connecting)
-	EpisodeWaiting     EpisodeState = "waiting"     // behind an earlier episode of its torrent
-	EpisodePaused      EpisodeState = "paused"      // by the user, or the disk (Reason "disk")
-	EpisodeStuck       EpisodeState = "stuck"       // nothing arrived for a while
-	EpisodeFailed      EpisodeState = "failed"      // its download ended without a file (Reason)
-	EpisodeDone        EpisodeState = "done"        // on disk
+	VideoChoosing    VideoState = "choosing"    // a race picks its source
+	VideoDownloading VideoState = "downloading" // fetching (or connecting)
+	VideoWaiting     VideoState = "waiting"     // behind an earlier episode of its torrent
+	VideoPaused      VideoState = "paused"      // by the user, or the disk (Reason "disk")
+	VideoStuck       VideoState = "stuck"       // nothing arrived for a while
+	VideoFailed      VideoState = "failed"      // its download ended without a file (Reason)
+	VideoDone        VideoState = "done"        // on disk
 )
 
-// EpisodeDownload is an episode's download: the one reading of it every
+// VideoDownload is an episode's download: the one reading of it every
 // surface shows (the streams page, the episode list, the season button, the
 // nav badge, the Android notifications), from the engine's races, jobs and
 // records (finding 55: each surface used to work it out its own way).
-type EpisodeDownload struct {
-	MetaID  string       `json:"metaId"`
-	VideoID string       `json:"videoId"`
-	Type    string       `json:"type,omitempty"`
-	Name    string       `json:"name,omitempty"` // the show's
-	Season  int          `json:"season"`
-	Episode int          `json:"episode"`
-	State   EpisodeState `json:"state"`
+type VideoDownload struct {
+	MetaID  string     `json:"metaId"`
+	VideoID string     `json:"videoId"`
+	Type    string     `json:"type,omitempty"`
+	Name    string     `json:"name,omitempty"` // the show's
+	Season  int        `json:"season"`
+	Episode int        `json:"episode"`
+	State   VideoState `json:"state"`
 	// Who started it: manual (a ⬇), season, next (the next-episode
 	// download), play (a played file kept whole).
 	Origin string `json:"origin" ts:"'manual' | 'season' | 'next' | 'play'"`
@@ -539,15 +539,15 @@ type EpisodeDownload struct {
 	Copies int `json:"copies"`
 	// A download of it that failed while another copy exists (another
 	// quality, or the stuck file a retry replaced): said until dismissed.
-	Failure *EpisodeFailure `json:"failure,omitempty"`
+	Failure *VideoFailure `json:"failure,omitempty"`
 }
 
-// EpisodeFailure is a failed download of an episode that has a copy anyway.
-type EpisodeFailure struct {
+// VideoFailure is a failed download of an episode that has a copy anyway.
+type VideoFailure struct {
 	Job     string `json:"job"`
 	Quality string `json:"quality,omitempty"`
 	Reason  string `json:"reason"`
 }
 
-// EpisodeKey keys EngineState.Episodes.
-func EpisodeKey(metaID, videoID string) string { return metaID + "|" + videoID }
+// VideoKey keys EngineState.Episodes.
+func VideoKey(metaID, videoID string) string { return metaID + "|" + videoID }

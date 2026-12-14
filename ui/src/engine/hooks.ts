@@ -7,7 +7,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { getSnapshot, subscribe } from './store';
 import type { EngineSnapshot } from './store';
-import type { Download, EngineState, EpisodeDownload, PlaySession, SeasonView } from './generated';
+import type { Download, EngineState, VideoDownload, PlaySession, SeasonView } from './generated';
 
 const useEngine = <T>(select: (snapshot: EngineSnapshot) => T): T =>
     useSyncExternalStore(subscribe, () => select(getSnapshot()));
@@ -28,12 +28,12 @@ const useDownloadList = (): Download[] | null => {
 };
 
 // Every episode's download (the engine's one reading of it), by
-// episodeKey; null until the engine answered.
-const useEpisodes = () => useEngine((s) => s.state?.episodes ?? null);
-const episodeKey = (metaId: string, videoId: string) => `${metaId}|${videoId}`;
+// videoKey; null until the engine answered.
+const useVideoDownloads = () => useEngine((s) => s.state?.videos ?? null);
+const videoKey = (metaId: string, videoId: string) => `${metaId}|${videoId}`;
 // One episode's download, null when it has none.
-const useEpisodeState = (metaId: string | null, videoId: string | null): EpisodeDownload | null =>
-    useEngine((s) => metaId === null || videoId === null ? null : s.state?.episodes?.[episodeKey(metaId, videoId)] ?? null);
+const useVideoState = (metaId: string | null, videoId: string | null): VideoDownload | null =>
+    useEngine((s) => metaId === null || videoId === null ? null : s.state?.videos?.[videoKey(metaId, videoId)] ?? null);
 
 // Smart play's sessions; one by id (null until the engine publishes it).
 const usePlayback = () => useEngine((s) => s.state?.playback ?? null);
@@ -44,4 +44,4 @@ const usePlaySession = (id: string | null): PlaySession | null => useEngine((s) 
 // Outside React: the list as the store has it now.
 const currentDownloads = (): Download[] | null => sortByAdded(getSnapshot().state?.downloads ?? null);
 
-export { useEngine, useEngineStatus, useEngineUrl, useDisk, useIncoming, useDownloadList, useEpisodes, useEpisodeState, episodeKey, usePlayback, usePlaySession, useSeasonView, useJobs, currentDownloads };
+export { useEngine, useEngineStatus, useEngineUrl, useDisk, useIncoming, useDownloadList, useVideoDownloads, useVideoState, videoKey, usePlayback, usePlaySession, useSeasonView, useJobs, currentDownloads };

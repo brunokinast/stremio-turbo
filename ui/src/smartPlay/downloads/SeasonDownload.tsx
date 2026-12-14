@@ -13,11 +13,11 @@ import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
 import ModalDialog from 'stremio/components/ModalDialog';
-import { endSeason, episodeKey, newId, putSeason, startJob, useEpisodes, useJobs, useSeasonView } from 'stremio/engine';
-import type { DownloadJob, EpisodeDownload, SeasonRequest, SeasonRow } from 'stremio/engine';
+import { endSeason, videoKey, newId, putSeason, startJob, useVideoDownloads, useJobs, useSeasonView } from 'stremio/engine';
+import type { DownloadJob, VideoDownload, SeasonRequest, SeasonRow } from 'stremio/engine';
 import { WEAK_SEEDERS } from '../tiers';
 import { useDownloads } from './downloads';
-import { isMoving } from './episodeText';
+import { isMoving } from './downloadText';
 import useEngineErrorToast from '../engineError';
 import { getQuality } from '../settings/qualityMemory';
 import styles from './SeasonDownload.less';
@@ -71,7 +71,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
     const { disk } = useDownloads();
-    const episodes = useEpisodes();
+    const episodes = useVideoDownloads();
     const showError = useEngineErrorToast();
     const jobs = useJobs();
     const { id: chooser, view } = useSeasonChooser(open, show, season, videos);
@@ -82,8 +82,8 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
 
     // The season's episodes' downloads (the engine's reading of each).
     const seasonEpisodes = useMemo(() => videos
-        .map((video) => episodes?.[episodeKey(show.id, video.id)])
-        .filter((e): e is EpisodeDownload => e !== undefined), [episodes, videos, show.id]);
+        .map((video) => episodes?.[videoKey(show.id, video.id)])
+        .filter((e): e is VideoDownload => e !== undefined), [episodes, videos, show.id]);
 
     // This season's jobs, oldest first (ids start with their time).
     const seasonJobs = useMemo(() => Object.values(jobs ?? {})
@@ -138,7 +138,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
         <div className={styles['breakdown']}>
             {
                 row.episodes.map((planned) => {
-                    const ep = job?.episodes.find((e) => e.videoId === planned.videoId) ?? null;
+                    const ep = job?.videos.find((e) => e.videoId === planned.videoId) ?? null;
                     const shown = ep?.winner ?? planned.source;
                     const best = ep?.rate ?? 0;
                     return (

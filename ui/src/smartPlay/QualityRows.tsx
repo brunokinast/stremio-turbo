@@ -10,8 +10,8 @@ import StreamCard from 'stremio/routes/Details/Streams/Stream';
 import { LISTED_SEEDERS, WEAK_SEEDERS } from './tiers';
 import type { RankedSource, RankedTier } from './tiers';
 import type { Picking } from './useSmartPlay';
-import type { Episode } from './downloads/useEpisode';
-import { episodeLong, episodeShort, failureLong } from './downloads/episodeText';
+import type { VideoDownloadControl } from './downloads/useVideoDownload';
+import { downloadLong, downloadShort, failureLong } from './downloads/downloadText';
 import RacePanel from './RacePanel';
 import styles from './QualityRows.less';
 import { gb } from './format';
@@ -32,7 +32,7 @@ type Props = {
     onCancel: () => void,
     // The episode's download and its commands; absent where downloads
     // aren't offered.
-    episode?: Episode | null,
+    episode?: VideoDownloadControl | null,
 };
 
 const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleased, canMarkWatched, playerType, onPlay, onPlayLeader, onCancel, episode = null }: Props) => {
@@ -89,11 +89,11 @@ const QualityRows = ({ tiers, settled, remembered, picking, videoId, videoReleas
             <div className={classNames(styles['episode-download'], styles[download.state])} role={'status'}>
                 <Icon className={styles['episode-download-icon']} name={'download'} />
                 <div className={styles['episode-download-text']}>
-                    <div className={styles['episode-download-title']}>{episodeLong(t, download)}</div>
+                    <div className={styles['episode-download-title']}>{downloadLong(t, download)}</div>
                     {
                         progress ?
                             <div className={styles['episode-download-detail']}>
-                                {episodeShort(t, download)}{download.size > 0 ? ` · ${gb(download.bytesCompleted)} / ${gb(download.size)} GB` : ''}
+                                {downloadShort(t, download)}{download.size > 0 ? ` · ${gb(download.bytesCompleted)} / ${gb(download.size)} GB` : ''}
                             </div>
                             :
                             null

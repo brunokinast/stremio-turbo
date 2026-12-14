@@ -5,12 +5,12 @@
 // everywhere.
 
 import type { TFunction } from 'i18next';
-import type { EpisodeDownload } from 'stremio/engine';
+import type { VideoDownload } from 'stremio/engine';
 
-const percentOf = (e: EpisodeDownload) => Math.floor(100 * e.bytesCompleted / Math.max(1, e.size));
+const percentOf = (e: VideoDownload) => Math.floor(100 * e.bytesCompleted / Math.max(1, e.size));
 
 // "42% · 3.1 MB/s · 12 min left", "Paused", "On disk"…
-const episodeShort = (t: TFunction, e: EpisodeDownload): string => {
+const downloadShort = (t: TFunction, e: VideoDownload): string => {
     switch (e.state) {
         case 'choosing':
             return t('SMART_PLAY_SHORT_CHOOSING');
@@ -34,7 +34,7 @@ const episodeShort = (t: TFunction, e: EpisodeDownload): string => {
 };
 
 // The banner's sentence: what's happening, in full.
-const episodeLong = (t: TFunction, e: EpisodeDownload): string => {
+const downloadLong = (t: TFunction, e: VideoDownload): string => {
     const quality = e.quality ?? '';
     switch (e.state) {
         case 'choosing':
@@ -56,10 +56,10 @@ const episodeLong = (t: TFunction, e: EpisodeDownload): string => {
 };
 
 // A failed download beside a copy, in full.
-const failureLong = (t: TFunction, f: NonNullable<EpisodeDownload['failure']>): string =>
+const failureLong = (t: TFunction, f: NonNullable<VideoDownload['failure']>): string =>
     t('SMART_PLAY_EPISODE_FAILED', { quality: f.quality ?? '', reason: t(`SMART_PLAY_REASON_${f.reason}`) });
 
 // Moving: choosing or fetching (the nav badge, the season's progress).
-const isMoving = (e: EpisodeDownload) => e.state === 'choosing' || e.state === 'downloading' || e.state === 'waiting';
+const isMoving = (e: VideoDownload) => e.state === 'choosing' || e.state === 'downloading' || e.state === 'waiting';
 
-export { episodeShort, episodeLong, failureLong, isMoving, percentOf };
+export { downloadShort, downloadLong, failureLong, isMoving, percentOf };

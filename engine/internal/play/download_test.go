@@ -54,8 +54,8 @@ func TestDownloadReusesTheBackgroundRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := jobView(t, s, "d1")
-	if v.Episodes[0].State != types.JobQueued || v.Episodes[0].Winner.InfoHash != "a" || v.Episodes[0].Blind {
-		t.Fatalf("job %+v", v.Episodes[0])
+	if v.Videos[0].State != types.JobQueued || v.Videos[0].Winner.InfoHash != "a" || v.Videos[0].Blind {
+		t.Fatalf("job %+v", v.Videos[0])
 	}
 	if got := strings.TrimPrefix(calls(h), before); got != ", renew a:0 kept manual 1001" {
 		t.Fatalf("the download tested again: %q", got)
@@ -67,12 +67,12 @@ func TestDownloadOutlivesItsPage(t *testing.T) {
 	s := newJobService(h, nil)
 	defer s.Close()
 	pageWith(t, s, "p1", "tt1:1:2", 2, []string{"a:0:50:10:4k"}, false)
-	if err := s.StartJob("d1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+	if err := s.StartJob("d1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 		t.Fatal(err)
 	}
 	s.End("p1")
-	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued || v.Episodes[0].Winner.InfoHash != "a" {
-		t.Fatalf("job %+v", v.Episodes[0])
+	if v := jobView(t, s, "d1"); v.Videos[0].State != types.JobQueued || v.Videos[0].Winner.InfoHash != "a" {
+		t.Fatalf("job %+v", v.Videos[0])
 	}
 	if c := calls(h); !strings.Contains(c, "renew a:0 kept manual 1002") {
 		t.Fatalf("calls %s", c)
@@ -89,8 +89,8 @@ func TestDownloadDoesntStepDown(t *testing.T) {
 	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionDownload, Tier: "4k", Job: "d1"}); err != nil {
 		t.Fatal(err)
 	}
-	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued || v.Episodes[0].Winner.InfoHash != "slow" || v.Episodes[0].Blind {
-		t.Fatalf("job %+v", v.Episodes[0])
+	if v := jobView(t, s, "d1"); v.Videos[0].State != types.JobQueued || v.Videos[0].Winner.InfoHash != "slow" || v.Videos[0].Blind {
+		t.Fatalf("job %+v", v.Videos[0])
 	}
 }
 
@@ -103,8 +103,8 @@ func TestDownloadBlindIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := jobView(t, s, "d1")
-	if v.Episodes[0].Winner.InfoHash != "y" || !v.Episodes[0].Blind {
-		t.Fatalf("job %+v", v.Episodes[0])
+	if v.Videos[0].Winner.InfoHash != "y" || !v.Videos[0].Blind {
+		t.Fatalf("job %+v", v.Videos[0])
 	}
 	// Its test wasn't dropped and added back cold.
 	if c := calls(h); strings.Contains(c, "delete y:0") {
@@ -127,10 +127,10 @@ func TestDownloadCancelLeaderAndDismiss(t *testing.T) {
 	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionCancel}); err != nil {
 		t.Fatal(err)
 	}
-	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobFailed || v.Episodes[0].Reason != types.JobReasonCancelled {
-		t.Fatalf("cancelled job %+v", v.Episodes[0])
+	if v := jobView(t, s, "d1"); v.Videos[0].State != types.JobFailed || v.Videos[0].Reason != types.JobReasonCancelled {
+		t.Fatalf("cancelled job %+v", v.Videos[0])
 	}
-	if e, ok := s.EpisodesSnapshot(nil)[types.EpisodeKey("tt1", "tt1:1:5")]; ok {
+	if e, ok := s.VideosSnapshot(nil)[types.VideoKey("tt1", "tt1:1:5")]; ok {
 		t.Fatalf("a cancelled download still shows: %+v", e)
 	}
 	if err := s.DismissJob("d1"); err != nil {
@@ -144,8 +144,8 @@ func TestDownloadCancelLeaderAndDismiss(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, "a leader", func() bool { return s.Command("p1", types.PlayCommand{Action: types.PlayActionLeader}) == nil })
-	if v := jobView(t, s, "d2"); v.Episodes[0].State != types.JobQueued || v.Episodes[0].Winner.InfoHash != "a" {
-		t.Fatalf("leader job %+v", v.Episodes[0])
+	if v := jobView(t, s, "d2"); v.Videos[0].State != types.JobQueued || v.Videos[0].Winner.InfoHash != "a" {
+		t.Fatalf("leader job %+v", v.Videos[0])
 	}
 }
 
@@ -157,7 +157,7 @@ func TestDownloadAFile(t *testing.T) {
 	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionDownload, Tier: "4k", File: &types.FileRef{InfoHash: "m", FileIdx: 0}, Job: "d1"}); err != nil {
 		t.Fatal(err)
 	}
-	if v := jobView(t, s, "d1"); v.Kind != types.JobKindKeep || v.Episodes[0].Winner.InfoHash != "m" || v.Episodes[0].Blind {
+	if v := jobView(t, s, "d1"); v.Kind != types.JobKindKeep || v.Videos[0].Winner.InfoHash != "m" || v.Videos[0].Blind {
 		t.Fatalf("job %+v", v)
 	}
 	if c := calls(h); c != "add m:0 kept manual 1006" {
@@ -187,36 +187,36 @@ func TestEpisodesView(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
-	s.jobs["f7"] = &job{cancel: func() {}, view: types.DownloadJob{ID: "f7", Kind: types.JobKindEpisode, MetaID: "tt1", State: types.JobDone, Error: "no_space",
-		Episodes: []types.JobEpisode{{VideoID: "tt1:1:7", Season: 1, Episode: 7, State: types.JobFailed, Reason: types.JobReasonNoSpace}}}}
+	s.jobs["f7"] = &job{cancel: func() {}, view: types.DownloadJob{ID: "f7", Kind: types.JobKindVideo, MetaID: "tt1", State: types.JobDone, Error: "no_space",
+		Videos: []types.JobOutcome{{VideoID: "tt1:1:7", Season: 1, Episode: 7, State: types.JobFailed, Reason: types.JobReasonNoSpace}}}}
 	s.mu.Unlock()
-	view := s.EpisodesSnapshot(records)
+	view := s.VideosSnapshot(records)
 	want := map[int]string{1: "downloading manual", 2: "done play", 3: "paused manual disk", 4: "stuck manual", 5: "downloading manual", 6: "choosing manual", 7: "failed manual no_space"}
 	for ep, w := range want {
-		e := view[types.EpisodeKey("tt1", "tt1:1:"+itoa(ep))]
+		e := view[types.VideoKey("tt1", "tt1:1:"+itoa(ep))]
 		got := strings.TrimSpace(string(e.State) + " " + e.Origin + " " + e.Reason)
 		if got != w {
 			t.Errorf("E%d: %q, want %q", ep, got, w)
 		}
 	}
-	if e := view[types.EpisodeKey("tt1", "tt1:1:5")]; e.Copies != 2 || e.File.InfoHash != "e2" {
+	if e := view[types.VideoKey("tt1", "tt1:1:5")]; e.Copies != 2 || e.File.InfoHash != "e2" {
 		t.Errorf("copies: %+v", e)
 	}
-	if e := view[types.EpisodeKey("tt1", "tt1:1:1")]; e.ETA == nil || *e.ETA != 3 {
+	if e := view[types.VideoKey("tt1", "tt1:1:1")]; e.ETA == nil || *e.ETA != 3 {
 		t.Errorf("eta: %+v", e)
 	}
-	if e := view[types.EpisodeKey("tt1", "tt1:1:6")]; e.Race == nil || e.Race.Outcome != "download" || e.Job != "d6" {
+	if e := view[types.VideoKey("tt1", "tt1:1:6")]; e.Race == nil || e.Race.Outcome != "download" || e.Job != "d6" {
 		t.Errorf("choosing: %+v", e)
 	}
 	// A failure beside a copy is said, not hidden.
 	s.mu.Lock()
-	s.jobs["f1"] = &job{cancel: func() {}, view: types.DownloadJob{ID: "f1", Kind: types.JobKindEpisode, MetaID: "tt1", State: types.JobDone, Error: "no_space",
-		Episodes: []types.JobEpisode{{VideoID: "tt1:1:1", Season: 1, Episode: 1, Label: "4k", State: types.JobFailed, Reason: types.JobReasonNoSpace}}}}
+	s.jobs["f1"] = &job{cancel: func() {}, view: types.DownloadJob{ID: "f1", Kind: types.JobKindVideo, MetaID: "tt1", State: types.JobDone, Error: "no_space",
+		Videos: []types.JobOutcome{{VideoID: "tt1:1:1", Season: 1, Episode: 1, Label: "4k", State: types.JobFailed, Reason: types.JobReasonNoSpace}}}}
 	s.mu.Unlock()
-	if e := s.EpisodesSnapshot(records)[types.EpisodeKey("tt1", "tt1:1:1")]; e.State != types.EpisodeDownloading || e.Failure == nil || e.Failure.Reason != "no_space" || e.Failure.Job != "f1" {
+	if e := s.VideosSnapshot(records)[types.VideoKey("tt1", "tt1:1:1")]; e.State != types.VideoDownloading || e.Failure == nil || e.Failure.Reason != "no_space" || e.Failure.Job != "f1" {
 		t.Errorf("failure beside a copy: %+v", e)
 	}
-	if _, ok := view[types.EpisodeKey("tt1", "tt1:1:9")]; ok {
+	if _, ok := view[types.VideoKey("tt1", "tt1:1:9")]; ok {
 		t.Error("a test shows as a download")
 	}
 }
@@ -241,8 +241,8 @@ func TestDownloadSurvivesThePageComingBack(t *testing.T) {
 	s.Update("p1", types.PlayRequest{MetaID: "tt1", VideoID: "tt1:1:7", Runtime: &hour, Quality: "4k", Background: true,
 		Meta: &types.DownloadMeta{MetaID: "tt1", VideoID: "tt1:1:7", Type: "series", Name: "Show", Season: 1, Episode: 7}})
 	pageWith(t, s, "p1", "tt1:1:7", 7, streams, true)
-	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued {
-		t.Fatalf("job %+v", v.Episodes[0])
+	if v := jobView(t, s, "d1"); v.Videos[0].State != types.JobQueued {
+		t.Fatalf("job %+v", v.Videos[0])
 	}
 }
 
@@ -266,7 +266,7 @@ func TestSeasonJobCancelKeepsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := jobView(t, s, "j1")
-	for _, e := range v.Episodes {
+	for _, e := range v.Videos {
 		if e.State != types.JobFailed || e.Reason != types.JobReasonCancelled {
 			t.Fatalf("episode %+v", e)
 		}
@@ -297,8 +297,8 @@ func TestPlayDuringADownload(t *testing.T) {
 	if err := s.Command("p1", types.PlayCommand{Action: types.PlayActionCancel}); err != nil {
 		t.Fatal(err)
 	}
-	if v := jobView(t, s, "d1"); v.Episodes[0].State != types.JobQueued {
-		t.Fatalf("the play's cancel cancelled the download: %+v", v.Episodes[0])
+	if v := jobView(t, s, "d1"); v.Videos[0].State != types.JobQueued {
+		t.Fatalf("the play's cancel cancelled the download: %+v", v.Videos[0])
 	}
 }
 

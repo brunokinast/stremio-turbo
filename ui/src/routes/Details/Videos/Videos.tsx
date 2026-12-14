@@ -19,7 +19,7 @@ import useSeasons from 'stremio/common/useSeasons';
 import type { ScrollMemory } from './useScrollMemory';
 import styles from './Videos.less';
 import { SeasonDownload, useEngineErrorToast, useOnline } from 'stremio/smartPlay';
-import { episodeKey, removeDownload, useEpisodes } from 'stremio/engine';
+import { videoKey, removeDownload, useVideoDownloads } from 'stremio/engine';
 
 export type { ScrollMemory };
 
@@ -87,8 +87,8 @@ const Videos = ({
     // Offline, only downloaded episodes can play: the others are dimmed.
     const online = useOnline();
     // Each episode's download (the engine's reading of it).
-    const episodes = useEpisodes();
-    const downloadOf = useCallback((videoId: string) => metaItem === null ? null : episodes?.[episodeKey(metaItem.id, videoId)] ?? null, [episodes, metaItem]);
+    const episodes = useVideoDownloads();
+    const downloadOf = useCallback((videoId: string) => metaItem === null ? null : episodes?.[videoKey(metaItem.id, videoId)] ?? null, [episodes, metaItem]);
     const showError = useEngineErrorToast();
     const removeEpisodeDownload = useCallback((videoId: string) => {
         const file = downloadOf(videoId)?.file;

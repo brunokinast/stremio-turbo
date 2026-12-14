@@ -13,12 +13,12 @@ import classnames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { Button, Chips, MainNavBars, ModalDialog, MultiselectMenu } from 'stremio/components';
 import { useDownloads } from 'stremio/smartPlay/downloads';
-import { canWatch, episodeLong, useWatchDownload } from 'stremio/smartPlay/downloads';
+import { canWatch, downloadLong, useWatchDownload } from 'stremio/smartPlay/downloads';
 import { useEngineErrorToast } from 'stremio/smartPlay';
 import { useOnline } from 'stremio/smartPlay/offline';
 import { usePlatform } from 'stremio/common/Platform';
 import useMediaQuery from 'stremio/common/useMediaQuery';
-import { dismissJob, newId, startJob, useEpisodes, useJobs } from 'stremio/engine';
+import { dismissJob, newId, startJob, useVideoDownloads, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
 import DownloadRow from './DownloadRow';
@@ -42,7 +42,7 @@ const Downloads = () => {
     const showError = useEngineErrorToast();
     // Downloads with no file yet: choosing a source, or failed (until
     // dismissed). Their files appear below once kept.
-    const episodes = useEpisodes();
+    const episodes = useVideoDownloads();
     const pendingEpisodes = useMemo(() => Object.values(episodes ?? {})
         .filter((e) => (e.state === 'choosing' || e.state === 'failed') && e.file === undefined)
         .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '') || a.season - b.season || a.episode - b.episode), [episodes]);
@@ -252,7 +252,7 @@ const Downloads = () => {
                                             <div className={styles['pending-name']}>
                                                 {[e.name, e.season > 0 || e.episode > 0 ? `S${e.season} E${e.episode}` : null, e.quality].filter(Boolean).join(' · ')}
                                             </div>
-                                            <div className={styles['pending-state']}>{episodeLong(t, e)}</div>
+                                            <div className={styles['pending-state']}>{downloadLong(t, e)}</div>
                                             <Button className={styles['pending-action']} href={`#/detail/${e.type ?? 'series'}/${encodeURIComponent(e.metaId)}/${encodeURIComponent(e.videoId)}`}>
                                                 {t('SMART_PLAY_DOWNLOADS_OPEN_EPISODE')}
                                             </Button>

@@ -352,7 +352,7 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	playing := f.InfoHash
 	host := s.owned("next:" + ss.id)
 	// The episode is choosing: a ⬇ waits, and it shows (episodes).
-	aheadKey := types.EpisodeKey(f.MetaID, next.ID)
+	aheadKey := types.VideoKey(f.MetaID, next.ID)
 	s.mu.Lock()
 	if s.aheadChoosing == nil {
 		s.aheadChoosing = map[string]aheadEpisode{}

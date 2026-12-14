@@ -13,8 +13,8 @@ import WatchedBadge from 'stremio/components/WatchedBadge';
 import useRowMenu from '../useRowMenu';
 import { hidesSpoiler } from '../format';
 import { getScrollParent } from './useScrollMemory';
-import { episodeShort } from 'stremio/smartPlay';
-import type { EpisodeDownload } from 'stremio/engine';
+import { downloadShort } from 'stremio/smartPlay';
+import type { VideoDownload } from 'stremio/engine';
 import styles from './Video.less';
 
 type Props = {
@@ -29,7 +29,7 @@ type Props = {
     onMarkVideoWatched: (video: Pick<Video, 'id' | 'released'>, watched: boolean) => void,
     onMarkSeasonWatched: (season: number, watched: boolean) => void,
     // The episode's download (the engine's reading of it), if any.
-    download?: EpisodeDownload | null,
+    download?: VideoDownload | null,
     onRemoveDownload?: (videoId: string) => void,
     // Offline and not downloaded: shown dimmed.
     unavailable?: boolean,
@@ -54,7 +54,7 @@ const Video = ({ video, releasedLabel, hideSpoilers, openEpisode, selected, seas
     const hasProgress = typeof progress === 'number' && progress > 0;
     const blurThumbnail = hidesSpoiler(video, hideSpoilers);
     const shouldScroll = selected && (!watched || hasProgress);
-    const downloadLabel = download === null ? null : episodeShort(t, download);
+    const downloadLabel = download === null ? null : downloadShort(t, download);
 
     useEffect(() => {
         const row = rowRef.current;

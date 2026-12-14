@@ -8,14 +8,14 @@
 // keeps the fastest; ⬇ on a source keeps that source.
 
 import { useCallback } from 'react';
-import { dismissJob, newId, playCommand, useEpisodeState } from 'stremio/engine';
-import type { EpisodeDownload } from 'stremio/engine';
+import { dismissJob, newId, playCommand, useVideoState } from 'stremio/engine';
+import type { VideoDownload } from 'stremio/engine';
 import useEngineErrorToast from '../engineError';
 import type { RankedSource } from '../tiers';
 
-type Episode = {
+type VideoDownloadControl = {
     // The episode's download, null when it has none.
-    download: EpisodeDownload | null,
+    download: VideoDownload | null,
     // ⬇ on a quality row: its race keeps the fastest.
     start: (tierKey: string) => void,
     // ⬇ on a source: keeps that source.
@@ -27,8 +27,8 @@ type Episode = {
     dismiss: () => void,
 };
 
-const useEpisode = (page: string | null, metaId: string | null, videoId: string | null): Episode => {
-    const download = useEpisodeState(metaId, videoId);
+const useVideoDownload = (page: string | null, metaId: string | null, videoId: string | null): VideoDownloadControl => {
+    const download = useVideoState(metaId, videoId);
     const showError = useEngineErrorToast();
     const job = download?.job ?? null;
 
@@ -67,5 +67,5 @@ const useEpisode = (page: string | null, metaId: string | null, videoId: string 
     return { download, start, startSource, leader, cancel, dismiss };
 };
 
-export type { Episode };
-export default useEpisode;
+export type { VideoDownloadControl };
+export default useVideoDownload;

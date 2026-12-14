@@ -188,7 +188,7 @@ func jobOutcome(t *testing.T, s *Service, id string) string {
 		return ok && v.State == types.JobDone
 	})
 	parts := []string{fmt.Sprintf("%s %s %.0f", v.Kind, v.Quality, v.Bytes)}
-	for _, e := range v.Episodes {
+	for _, e := range v.Videos {
 		w := "-"
 		if e.Winner != nil {
 			w = e.Winner.InfoHash
@@ -261,10 +261,10 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 		s := newJobService(h, nil)
 		defer s.Close()
 		page(s, "p1", "tt1:1:4", 4, []string{"k:0:20:10:4k", "t:0:20:10:4k"})
-		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 			t.Fatal(err)
 		}
-		check("outcome", jobOutcome(t, s, "j1"), "episode 4k 10000000000; tt1:1:4 queued k")
+		check("outcome", jobOutcome(t, s, "j1"), "video 4k 10000000000; tt1:1:4 queued k")
 		check("calls", strings.Join(h.log, ", "), "add t:0 temporary, delete t:0, renew k:0 kept manual 1004")
 	})
 
@@ -274,10 +274,10 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 		defer s.Close()
 		page(s, "p1", "tt1:1:5", 5, []string{"x:0:5:10:4k", "y:0:50:10:4k"})
 		waitUntil(t, "live seeders", func() bool { return s.Snapshot()["p1"].Settled })
-		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 			t.Fatal(err)
 		}
-		check("outcome", jobOutcome(t, s, "j1"), "episode 4k 10000000000; tt1:1:5 queued y")
+		check("outcome", jobOutcome(t, s, "j1"), "video 4k 10000000000; tt1:1:5 queued y")
 		check("calls", strings.Join(h.log, ", "), "add y:0 temporary, add x:0 temporary, delete x:0, renew y:0 kept manual 1005")
 	})
 
@@ -332,7 +332,7 @@ func TestPageEndKeepsTestsAJobUses(t *testing.T) {
 		defer h.mu.Unlock()
 		return strings.Contains(strings.Join(h.log, ", "), "add a:0 temporary")
 	})
-	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 		t.Fatal(err)
 	}
 	// The page leaves and its session closes (as when it idles out).
@@ -390,7 +390,7 @@ func TestJobGuards(t *testing.T) {
 			s := newJobService(h, nil)
 			defer s.Close()
 			page(s, "p1", "tt1:1:8", 8, streams)
-			if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: c.tier}); err != c.want {
+			if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: c.tier}); err != c.want {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
 		})
@@ -401,10 +401,10 @@ func TestJobGuards(t *testing.T) {
 		s := newJobService(h, nil)
 		defer s.Close()
 		page(s, "p1", "tt1:1:8", 8, streams)
-		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+		if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.StartJob("j2", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "1080p"}); err != ErrAlreadyChoosing {
+		if err := s.StartJob("j2", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "1080p"}); err != ErrAlreadyChoosing {
 			t.Fatalf("second job: %v", err)
 		}
 		if !s.Choosing() {
@@ -420,12 +420,12 @@ func TestJobFailureReason(t *testing.T) {
 	s := newJobService(h, nil)
 	defer s.Close()
 	page(s, "p1", "tt1:1:9", 9, []string{"a:0:50:10:4k"})
-	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindEpisode, Page: "p1", Tier: "4k"}); err != nil {
+	if err := s.StartJob("j1", types.JobRequest{Kind: types.JobKindVideo, Page: "p1", Tier: "4k"}); err != nil {
 		t.Fatal(err)
 	}
 	jobOutcome(t, s, "j1")
 	v := s.JobsSnapshot()["j1"]
-	if v.Episodes[0].State != types.JobFailed || v.Episodes[0].Reason != types.JobReasonNoSpace || v.Error != "no_space" {
+	if v.Videos[0].State != types.JobFailed || v.Videos[0].Reason != types.JobReasonNoSpace || v.Error != "no_space" {
 		t.Fatalf("job %+v", v)
 	}
 }

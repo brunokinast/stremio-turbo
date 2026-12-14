@@ -23,10 +23,10 @@ type EngineState struct {
 	Seasons map[string]SeasonView `json:"seasons"`
 	// Jobs is the download jobs running or recently ended, by id.
 	Jobs map[string]DownloadJob `json:"jobs"`
-	// Episodes is every episode's download with something to show
+	// Videos is every episode's download with something to show
 	// (choosing, downloading, paused, stuck, failed, on disk), by
 	// EpisodeKey: what clients show; Downloads and Jobs are the detail.
-	Episodes map[string]EpisodeDownload `json:"episodes"`
+	Videos map[string]VideoDownload `json:"videos"`
 	// Cast is casting: the TVs found and the cast in progress (null when
 	// casting is off).
 	Cast *CastState `json:"cast"`

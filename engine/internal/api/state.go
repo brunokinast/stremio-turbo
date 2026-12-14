@@ -94,7 +94,7 @@ func (s *server) buildState() (types.EngineState, bool) {
 		st.Playback = s.play.Snapshot()
 		st.Seasons = s.play.SeasonsSnapshot()
 		st.Jobs = s.play.JobsSnapshot()
-		st.Episodes = s.play.EpisodesSnapshot(records)
+		st.Videos = s.play.VideosSnapshot(records)
 		active = active || len(st.Playback) > 0 || len(st.Seasons) > 0 || len(st.Jobs) > 0
 	}
 	return st, active

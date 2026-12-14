@@ -18,7 +18,7 @@ import Message from '../Message';
 import EpisodePicker from '../EpisodePicker';
 import Stream from './Stream';
 import useStreamsByAddon from './useStreamsByAddon';
-import { QualityRows, useSmartPlay, useEpisode, useOnline } from 'stremio/smartPlay';
+import { QualityRows, useSmartPlay, useVideoDownload, useOnline } from 'stremio/smartPlay';
 import styles from './Streams.less';
 
 type Props = {
@@ -64,11 +64,11 @@ const Streams = ({ streams, video, type, canMarkWatched, title, name, poster, me
     const hasQualities = smartPlay.tiers.length > 0;
     // Manual downloads: the quality rows' ⬇.
     // The episode's download (the engine's reading of it) and its commands.
-    const episodeDownload = useEpisode(smartPlay.session, metaId, videoId);
-    // A movie downloads as an episode does (its video id is its own id); an
-    // episode needs its season and number, which its record is named by.
-    const downloadable = metaId !== null && videoId !== null &&
-        (type === 'movie' || (video !== null && typeof video.season === 'number' && typeof video.episode === 'number'));
+    const episodeDownload = useVideoDownload(smartPlay.session, metaId, videoId);
+    // Every video downloads the same way, whatever its title's type (movie,
+    // series, anime…): its record is named by season and episode when it
+    // has them, by the title alone otherwise.
+    const downloadable = metaId !== null && videoId !== null;
     const [allStreamsOpen, setAllStreamsOpen] = useState(false);
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;

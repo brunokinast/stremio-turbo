@@ -45,7 +45,7 @@ func (s *Service) downloadLocked(ss *session, id, tier string, file *types.FileR
 		return ErrNoEpisode
 	}
 	tiers := s.tiers(ss)
-	kind := types.JobKindEpisode
+	kind := types.JobKindVideo
 	if file != nil {
 		kind = types.JobKindKeep
 	}
@@ -65,7 +65,7 @@ func (s *Service) downloadLocked(ss *session, id, tier string, file *types.FileR
 	video := types.JobVideo{ID: ss.req.VideoID, Season: m.Season, Episode: m.Episode, Title: m.Title}
 	j := &job{cancel: func() {}, show: types.JobShow{MetaID: m.MetaID, Type: m.Type, Name: m.Name, Poster: m.Poster}, video: video,
 		view: types.DownloadJob{ID: id, Kind: kind, MetaID: m.MetaID, Type: m.Type, Season: m.Season, Tier: tier, Quality: label, State: types.JobRacing,
-			Episodes: []types.JobEpisode{{VideoID: video.ID, Season: video.Season, Episode: video.Episode, Label: label, State: types.JobRacing}}}}
+			Videos: []types.JobOutcome{{VideoID: video.ID, Season: video.Season, Episode: video.Episode, Label: label, State: types.JobRacing}}}}
 	s.jobs[id] = j
 	plog().Info("download started", "job", id, "kind", kind, "page", ss.id, "video", video.ID, "tier", tier)
 	if src != nil {
@@ -108,32 +108,32 @@ func (s *Service) keepDownload(j *job, src *RankedSource, rate *float64, weak bo
 		Season: j.video.Season, Episode: j.video.Episode, Title: j.video.Title, Quality: j.view.Quality}
 	measured := rate != nil && *rate > 0
 	if src.FileIdx == nil {
-		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonNoSource) })
+		s.endJob(j, func(v *types.DownloadJob) { failVideo(v, types.JobReasonNoSource) })
 		return
 	}
 	if s.jobCancelled(j) {
-		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonCancelled) })
+		s.endJob(j, func(v *types.DownloadJob) { failVideo(v, types.JobReasonCancelled) })
 		return
 	}
 	if err := s.host.Keep(src, meta, "manual", OrderOf(j.video.Season, j.video.Episode)); err != nil {
 		plog().Info("download couldn't keep its winner", "job", j.view.ID, "video", j.video.ID, "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "measured", measured, "err", err)
-		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, keepReason(err)) })
+		s.endJob(j, func(v *types.DownloadJob) { failVideo(v, keepReason(err)) })
 		return
 	}
 	if s.jobCancelled(j) {
 		// Cancelled while Keep waited (metadata): the user doesn't want it.
 		s.host.Remove(src.InfoHash, *src.FileIdx)
-		s.endJob(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonCancelled) })
+		s.endJob(j, func(v *types.DownloadJob) { failVideo(v, types.JobReasonCancelled) })
 		return
 	}
 	plog().Info("download kept", "job", j.view.ID, "video", j.video.ID, "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "measured", measured, "weak", weak, "rate", logRate(rate))
 	size := keptSize(s.host.Records(), src)
 	s.endJob(j, func(v *types.DownloadJob) {
-		e := &v.Episodes[0]
+		e := &v.Videos[0]
 		e.State, e.Winner, e.Rate = types.JobQueued, jobSource(src), finite(rate)
 		// A chosen source isn't a race's pick: only a race's unmeasured
 		// winner is blind.
-		e.Blind = v.Kind == types.JobKindEpisode && !measured
+		e.Blind = v.Kind == types.JobKindVideo && !measured
 		v.Bytes += size
 	})
 }
@@ -159,9 +159,9 @@ func (s *Service) jobCancelled(j *job) bool {
 	return j.cancelled
 }
 
-// failEpisode marks a one-episode job's episode failed.
-func failEpisode(v *types.DownloadJob, reason types.JobReason) {
-	v.Episodes[0].State, v.Episodes[0].Reason = types.JobFailed, reason
+// failVideo marks a one-episode job's episode failed.
+func failVideo(v *types.DownloadJob, reason types.JobReason) {
+	v.Videos[0].State, v.Videos[0].Reason = types.JobFailed, reason
 	v.Error = string(reason)
 }
 
@@ -178,7 +178,7 @@ func (s *Service) downloadRaceDoneLocked(r *run, res *RaceResult, err error) {
 		if err == context.Canceled {
 			reason = types.JobReasonCancelled
 		}
-		s.endJobLocked(j, func(v *types.DownloadJob) { failEpisode(v, reason) })
+		s.endJobLocked(j, func(v *types.DownloadJob) { failVideo(v, reason) })
 		return
 	}
 	go s.keepDownload(j, res.Source, res.Rate, res.Weak)
@@ -192,7 +192,7 @@ func (s *Service) cancelDownloadLocked(r *run) {
 	}
 	j := r.download
 	r.download = nil
-	s.endJobLocked(j, func(v *types.DownloadJob) { failEpisode(v, types.JobReasonCancelled) })
+	s.endJobLocked(j, func(v *types.DownloadJob) { failVideo(v, types.JobReasonCancelled) })
 }
 
 // DismissJob cancels a job that's choosing, or forgets a done one (a failed

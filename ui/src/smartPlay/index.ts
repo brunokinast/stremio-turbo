@@ -14,8 +14,8 @@ import type { Quality } from './parseRelease';
 const START_BUFFER_SECONDS = START_BUFFER_MS / 1000;
 
 export * from './format';
-export { useEpisode, SeasonDownload, episodeShort } from './downloads';
-export type { Episode } from './downloads';
+export { useVideoDownload, SeasonDownload, downloadShort } from './downloads';
+export type { VideoDownloadControl } from './downloads';
 export { useOnline } from './offline';
 export { requestAutoplay, hasRememberedQuality, offersRememberedQuality, useStarting } from './autoplay';
 export { SmartPlayServices } from './notices';

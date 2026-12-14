@@ -7,12 +7,12 @@
 // come from the engine store (stremio/engine), which every view shares; the
 // types are generated from the engine's. What each episode's download is
 // (choosing, downloading, failed, on disk…) is the engine's `episodes`
-// (useEpisode).
+// (useVideoDownload).
 
 import { useCallback } from 'react';
-import { useDisk, useDownloadList, useEngine, useEngineUrl, useEpisodes } from 'stremio/engine';
+import { useDisk, useDownloadList, useEngine, useEngineUrl, useVideoDownloads } from 'stremio/engine';
 import * as client from 'stremio/engine/client';
-import { isMoving } from './episodeText';
+import { isMoving } from './downloadText';
 import type { DiskInfo, Download, DownloadKind, DownloadMeta, DownloadRequest, DownloadState } from 'stremio/engine';
 
 type Removable = Pick<Download, 'infoHash' | 'fileIdx'> & { path?: string };
@@ -53,7 +53,7 @@ const isComplete = (d: Download) => d.phase === 'complete';
 // choosing, downloading or waiting their turn, and kept files of no episode
 // downloading. A race's tests aren't downloads.
 const useActiveDownloads = (): number => {
-    const episodes = useEpisodes();
+    const episodes = useVideoDownloads();
     const downloads = useDownloadList();
     const moving = Object.values(episodes ?? {}).filter(isMoving).length;
     const loose = (downloads ?? []).filter((d) => d.kind === 'kept' && !d.meta?.videoId && (d.state === 'downloading' || d.state === 'queued')).length;

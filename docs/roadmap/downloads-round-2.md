@@ -80,3 +80,21 @@ The owner's trip-11 test on the S25 (2026-12-14) and the review behind this plan
 ## Decisions (owner, 2026-12-14)
 - **Extras: Option A.** They're hidden and deleted with their video, so the video always plays offline in full.
 - **Rename:** `episodes` → `videos` throughout (engine contract, generated types, UI).
+
+## Done (2026-12-14)
+- **Engine** (`bb619990c4`):
+  - extras (`playableVideo`, upstream's `videoExts`) are never listed and never keep a folder;
+  - test residue (under 256 MB of video) is deleted when the lease lapses and at start;
+  - jobs count real sizes (`keptSize`);
+  - an active download with no byte in 3 min is stuck.
+- **Contract rename** (this commit):
+  - `episodes` becomes `videos`, `EpisodeDownload` becomes `VideoDownload`, `EpisodeState` becomes `VideoState`, `EpisodeKey` becomes `VideoKey`;
+  - job kind `episode` becomes `video`, `JobEpisode` becomes `JobOutcome`, and `DownloadJob.episodes` becomes `videos` (gopls renames, then the JSON names);
+  - in the UI, `useEpisode`, `useEpisodeState` and `useEpisodes` become `useVideoDownload`, `useVideoState` and `useVideoDownloads`; `downloadText.ts`.
+  - The season plan's `episodes` (a season's rows) keeps its name: it is about a season.
+- **UI:**
+  - any video with a meta and video id downloads; there's no type check;
+  - toasts name the quality only for a video without a season.
+- **Not done:**
+  - extras' bytes counted into their video's row (MBs; the disk total still counts them under "other files");
+  - the one-peer stall on the phone (waiting on the Mac session's trace).

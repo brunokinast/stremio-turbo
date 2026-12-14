@@ -80,14 +80,14 @@ func (s *Service) episodeBusyLocked(metaID, videoID string, tiers []*RankedTier,
 // episodeChoosingLocked reports whether a race is choosing the episode's
 // source for a download: a job, or the next-episode race.
 func (s *Service) episodeChoosingLocked(metaID, videoID string) bool {
-	if _, ok := s.aheadChoosing[types.EpisodeKey(metaID, videoID)]; ok {
+	if _, ok := s.aheadChoosing[types.VideoKey(metaID, videoID)]; ok {
 		return true
 	}
 	for _, j := range s.jobs {
 		if j.view.State != types.JobRacing || j.view.MetaID != metaID {
 			continue
 		}
-		for _, e := range j.view.Episodes {
+		for _, e := range j.view.Videos {
 			if e.VideoID == videoID {
 				return true
 			}
@@ -317,10 +317,10 @@ func (s *Service) seasonView(sn *seasonSession, records []types.Download) types.
 
 // StartJob starts a download job.
 func (s *Service) StartJob(id string, req types.JobRequest) error {
-	if req.Kind == types.JobKindEpisode || req.Kind == types.JobKindKeep {
+	if req.Kind == types.JobKindVideo || req.Kind == types.JobKindKeep {
 		// A page's download: its race's other outcome (download.go).
 		file := req.File
-		if req.Kind == types.JobKindEpisode {
+		if req.Kind == types.JobKindVideo {
 			file = nil
 		}
 		return s.Download(req.Page, id, req.Tier, file)
@@ -386,7 +386,7 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &job{cancel: cancel, show: show, view: types.DownloadJob{ID: id, Kind: req.Kind, MetaID: show.MetaID, Season: season, Tier: tier, Quality: quality, State: types.JobRacing}}
-	j.view.Episodes = episodesView(planned)
+	j.view.Videos = episodesView(planned)
 	s.jobs[id] = j
 	s.mu.Unlock()
 	s.notify()
@@ -397,10 +397,10 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 	return nil
 }
 
-func episodesView(planned []*Planned) []types.JobEpisode {
-	out := make([]types.JobEpisode, 0, len(planned))
+func episodesView(planned []*Planned) []types.JobOutcome {
+	out := make([]types.JobOutcome, 0, len(planned))
 	for _, p := range planned {
-		out = append(out, types.JobEpisode{VideoID: p.Video.ID, Season: p.Video.Season, Episode: p.Video.Episode, Label: p.Label, Stepped: p.Stepped, State: types.JobRacing})
+		out = append(out, types.JobOutcome{VideoID: p.Video.ID, Season: p.Video.Season, Episode: p.Video.Episode, Label: p.Label, Stepped: p.Stepped, State: types.JobRacing})
 	}
 	return out
 }
@@ -438,13 +438,13 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 			plog().Info("download retry found no other source", "job", j.view.ID, "video", planned[0].Video.ID)
 			s.endJob(j, func(v *types.DownloadJob) {
 				v.Error = "no other source"
-				v.Episodes[0].State, v.Episodes[0].Reason = types.JobFailed, types.JobReasonNoSource
+				v.Videos[0].State, v.Videos[0].Reason = types.JobFailed, types.JobReasonNoSource
 			})
 			return
 		}
 		planned = []*Planned{p}
 		s.mu.Lock()
-		j.view.Tier, j.view.Quality, j.view.Episodes = p.Label, p.Label, episodesView(planned)
+		j.view.Tier, j.view.Quality, j.view.Videos = p.Label, p.Label, episodesView(planned)
 		s.mu.Unlock()
 		s.notify()
 	}
@@ -509,14 +509,14 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	s.endJob(j, func(v *types.DownloadJob) {
 		for i, w := range results {
 			if w == nil {
-				v.Episodes[i].State, v.Episodes[i].Reason = types.JobFailed, reasons[i]
+				v.Videos[i].State, v.Videos[i].Reason = types.JobFailed, reasons[i]
 				if v.Error == "" {
 					v.Error = string(reasons[i])
 				}
 				continue
 			}
 			queued = true
-			v.Episodes[i].State, v.Episodes[i].Winner = types.JobQueued, jobSource(w)
+			v.Videos[i].State, v.Videos[i].Winner = types.JobQueued, jobSource(w)
 			v.Bytes += keptSize(records, w)
 		}
 	})
@@ -583,7 +583,7 @@ func (s *Service) raceWave(ctx context.Context, j *job, planned []*Planned, owne
 					best = &v
 				}
 			}
-			j.view.Episodes[i].Rate = best
+			j.view.Videos[i].Rate = best
 		}
 		s.mu.Unlock()
 		s.notify()
@@ -611,8 +611,8 @@ func (s *Service) endJobCancelled(j *job, tested []*RankedSource) {
 	}
 	s.endJob(j, func(v *types.DownloadJob) {
 		v.Error = string(types.JobReasonCancelled)
-		for i := range v.Episodes {
-			v.Episodes[i].State, v.Episodes[i].Reason = types.JobFailed, types.JobReasonCancelled
+		for i := range v.Videos {
+			v.Videos[i].State, v.Videos[i].Reason = types.JobFailed, types.JobReasonCancelled
 		}
 	})
 }
@@ -657,7 +657,7 @@ func (s *Service) JobsSnapshot() map[string]types.DownloadJob {
 	out := make(map[string]types.DownloadJob, len(s.jobs))
 	for id, j := range s.jobs {
 		v := j.view
-		v.Episodes = append([]types.JobEpisode{}, v.Episodes...)
+		v.Videos = append([]types.JobOutcome{}, v.Videos...)
 		out[id] = v
 	}
 	return out
