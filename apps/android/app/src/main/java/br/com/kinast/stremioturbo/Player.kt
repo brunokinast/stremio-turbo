@@ -41,6 +41,11 @@ class Player(context: Context, private val events: Events) {
         fun softwareDecoding(reason: String, detail: String?)
         /** The output in use: on the software path mpv draws subtitles itself (full ASS and PGS). */
         fun output(software: Boolean)
+        /**
+         * The UI turned the picture off (vid=no: a TV plays the video) or back on. The view hides
+         * too: mpv decodes nothing then, but the surface kept its last frame behind the UI.
+         */
+        fun picture(shown: Boolean)
     }
 
     private val thread = HandlerThread("player").apply { start() }
@@ -121,7 +126,10 @@ class Player(context: Context, private val events: Events) {
         if (name in PlayerProps.appOwned) return@post // the app owns the output path
         if (name in PlayerProps.margins) return@post margin(name, (value as? Number)?.toDouble() ?: 0.0)
         val v = PlayerProps.mpvValue(value) ?: return@post
-        if (name == "vid") videoOffByUi = v == "no"
+        if (name == "vid") {
+            videoOffByUi = v == "no"
+            events.picture(!videoOffByUi)
+        }
         mpv.setPropertyString(name, v)
     } }
 
@@ -263,6 +271,7 @@ class Player(context: Context, private val events: Events) {
     private fun load(url: String, start: Double?) {
         signalReady(ready.begin(loadsFile = true), false)
         deciding = true
+        if (videoOffByUi) events.picture(true)
         videoOffByUi = false
         // vid=no: no video decoder opens until the output is chosen at FILE_LOADED; audio starts.
         val opts = listOfNotNull("vid=no", start?.let { "start=+$it" }).joinToString(",")

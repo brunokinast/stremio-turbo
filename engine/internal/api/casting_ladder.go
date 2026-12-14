@@ -182,7 +182,7 @@ func (c *casting) sinkList(dev *CastingDevice) []string {
 			}
 		}
 	}
-	c.sessions.trace.note("the TV's format list", "device", dev.Name, "entries", len(sink), "list", strings.Join(sink, ","))
+	c.sessions.trace.note("the TV's format list", "device", dev.Name, "entries", len(sink)) // the report lists it once
 	c.mu.Lock()
 	c.sinks[dev.ID] = sink
 	c.mu.Unlock()

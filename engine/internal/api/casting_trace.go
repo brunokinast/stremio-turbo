@@ -60,6 +60,9 @@ func (t *castTrace) note(what string, attrs ...any) {
 	b.WriteString(line)
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if what != "TV request" {
+		t.lastKey = "" // a repeat after another line starts its own line
+	}
 	if t.started.IsZero() {
 		t.started = time.Now()
 	}
@@ -85,6 +88,7 @@ func (t *castTrace) request(r *http.Request, status int, bytes int64, took time.
 	t.lastKey, t.repeats = key, 0
 	if t.shown >= castTraceRequests {
 		t.hidden++
+		t.lastKey = "" // no line of its own to count repeats on
 		t.mu.Unlock()
 		return
 	}

@@ -360,7 +360,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
         })
         screen.root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) fit() }
-        video.visibility = View.GONE // its surface goes, and with it the phone's picture
+        showVideoView() // its surface goes, and with it the phone's picture
         fit()
         orient()
         send("external-display", screenSignal(screen))
@@ -385,7 +385,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         if (this.screen !== screen) return
         this.screen = null
         subtitles.visibility = if (software) View.GONE else View.VISIBLE
-        video.visibility = View.VISIBLE // its new surface takes the picture back
+        showVideoView() // its new surface takes the picture back
         fit()
         orient()
         // The TV went away with the phone in a pocket: don't carry on out loud on the phone.
@@ -400,6 +400,20 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     }
 
     override fun loaded(loaded: Boolean) { main.post { externalDisplay.want(loaded) } }
+
+    // The UI turned the phone's picture off (a TV plays the video): the view goes with it.
+    private var pictureOff = false
+    override fun picture(shown: Boolean) {
+        main.post {
+            pictureOff = !shown
+            showVideoView()
+        }
+    }
+
+    /** The phone's video view shows unless a second screen has the video or the picture is off. */
+    private fun showVideoView() {
+        video.visibility = if (screen != null || pictureOff) View.GONE else View.VISIBLE
+    }
 
     override fun playing(playing: Boolean) {
         main.post {

@@ -30,3 +30,17 @@ func TestCastTrace_CollapsesRepeats(t *testing.T) {
 		t.Fatalf("token in the report:\n%s", out)
 	}
 }
+
+// A repeat after a status line is a new request line, not a count on the status.
+func TestCastTrace_RepeatAfterNote(t *testing.T) {
+	var tr castTrace
+	tr.begin("cast")
+	r := httptest.NewRequest("GET", "/c/tok/abc/0", nil)
+	tr.request(r, 206, 1, time.Millisecond)
+	tr.note("TV status", "state", "PLAYING")
+	tr.request(r, 206, 1, time.Millisecond)
+	out := tr.text()
+	if strings.Contains(out, "PLAYING (×") || strings.Count(out, "TV request") != 2 {
+		t.Fatalf("got:\n%s", out)
+	}
+}
