@@ -21,8 +21,11 @@ type CastTV struct {
 	Name  string `json:"name"`
 	Model string `json:"model"`
 	// Host is the TV's address ("" for the TV's browser, which has none).
-	Host    string       `json:"host"`
-	Methods []CastMethod `json:"methods"`
+	Host string `json:"host"`
+	// MirrorMAC is the TV's Wi-Fi Direct address when it names one (Samsung):
+	// the phone's screen-mirroring scan and second screen see the TV by it.
+	MirrorMAC string       `json:"mirrorMac,omitempty"`
+	Methods   []CastMethod `json:"methods"`
 }
 
 // CastMethod is one way to play on a TV: its device id for commands.
@@ -63,10 +66,22 @@ type CastSession struct {
 	// Format is what the TV gets: "original", or the converted copy
 	// ("ts-remux", "ts-h264", "mpeg2-ps", "hls").
 	Format string `json:"format"`
+	// FormatReason is why the original isn't what the TV gets: "audio" (its
+	// DTS/TrueHD plays silent on TVs), "dolby_vision" (profile 5, wrong
+	// colours without Dolby Vision), "refused" (the TV refused or failed
+	// the better format). Empty when it gets the original.
+	FormatReason string `json:"formatReason,omitempty"`
+	// Notice is what the TV won't show of the source: "hlg_sdr" (HLG plays
+	// without HDR on the TV's own player).
+	Notice string `json:"notice,omitempty"`
 	// Error is why it failed (Status failed): device_gone, bad_source,
-	// not_castable, tv_refused, tv_unreachable, tv_no_start, no_lan,
-	// ladder_end.
+	// not_castable, tv_refused, tv_unsupported (the TV says it can't play
+	// any format left), tv_unreachable, tv_no_start, no_lan, ladder_end.
 	Error string `json:"error,omitempty"`
+	// Volume is the TV's volume, 0-100 (null: the TV won't take it from the
+	// app), and Muted its mute: DLNA TVs (POST …/player/volume, …/mute).
+	Volume *int `json:"volume"`
+	Muted  bool `json:"muted,omitempty"`
 	// Address is what to type in the TV's browser (the TV's browser
 	// method: the page waits there until someone opens it).
 	Address   string    `json:"address,omitempty"`

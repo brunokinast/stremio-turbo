@@ -263,3 +263,54 @@ func TestTVErrCode(t *testing.T) {
 		}
 	}
 }
+
+// A TV that can't play the load says so in seconds (STOPPED with
+// ERROR_OCCURRED, Samsung ~3 s after Play): with no other format left the
+// session fails at once, with the TV's own reason, not after castNoStart.
+func TestCastSession_TVErrorFailsFast(t *testing.T) {
+	s, rec, closeSrv := newSessionTV(t, "dev-error")
+	defer closeSrv()
+	castNoStart = time.Hour
+	rec.mu.Lock()
+	rec.reply["X_GetStoppedReason"] = "<StoppedReason>STOPPED_ERROR</StoppedReason><StoppedReasonData>ERR_NOT_SUPPORTED_FORMAT</StoppedReasonData>"
+	rec.mu.Unlock()
+	castCmd(t, s, "dev-error", `{"source":"`+castSrc+`"}`)
+	rec.mu.Lock()
+	rec.state, rec.status = "STOPPED", "ERROR_OCCURRED"
+	rec.mu.Unlock()
+	cs := waitSession(t, s, types.CastFailed)
+	if cs.Error != codeTVUnsupported {
+		t.Errorf("error %q; want %q", cs.Error, codeTVUnsupported)
+	}
+}
+
+// A converted copy goes when the TV fails the original: the session names
+// it (format, formatReason "refused") and keeps going.
+func TestCastSession_TVErrorTriesTheNextFormat(t *testing.T) {
+	s, rec, closeSrv := newSessionTV(t, "dev-next")
+	defer closeSrv()
+	castNoStart = time.Hour
+	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "libx264")
+	src := "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0"
+	if w := castCmd(t, s, "dev-next", `{"source":"`+src+`"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"format":"original"`) {
+		t.Fatalf("load: %d %s", w.Code, w.Body.String())
+	}
+	rec.mu.Lock()
+	rec.state, rec.status = "STOPPED", "ERROR_OCCURRED"
+	rec.mu.Unlock()
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if strings.Contains(rec.bodyOf("SetAVTransportURI"), "/tx/ts-remux/") {
+			break
+		}
+	}
+	rec.mu.Lock()
+	rec.status = "OK"
+	rec.mu.Unlock()
+	if !strings.Contains(rec.bodyOf("SetAVTransportURI"), "/tx/ts-remux/") {
+		t.Fatalf("no converted copy loaded: %s", rec.bodyOf("SetAVTransportURI"))
+	}
+	cs := waitSession(t, s, types.CastPlaying)
+	if cs.Format != "ts-remux" || cs.FormatReason != reasonRefused {
+		t.Errorf("session %+v; want ts-remux, refused", cs)
+	}
+}

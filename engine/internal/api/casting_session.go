@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,7 @@ const (
 	codeTVRefused     = "tv_refused"     // the TV answered with an error
 	codeTVUnreachable = "tv_unreachable" // the TV stopped answering
 	codeTVNoStart     = "tv_no_start"    // loaded, but the TV never started playing
+	codeTVUnsupported = "tv_unsupported" // the TV says it can't play it, and no other format is left
 )
 
 // castFail answers a failed command with its reason code.
@@ -136,6 +138,17 @@ func (c *casting) commanded(s *server, dev *CastingDevice, cmd string, params ur
 				}
 			})
 		}
+	case "volume", "mute":
+		if status < 400 {
+			ss.update(dev.ID, func(cs *types.CastSession) {
+				if v, err := strconv.Atoi(params.Get("volume")); err == nil && cmd == "volume" {
+					cs.Volume = &v
+				}
+				if cmd == "mute" {
+					cs.Muted, _ = strconv.ParseBool(params.Get("muted"))
+				}
+			})
+		}
 	case "seek":
 		if status < 400 {
 			if secs, ok := parseSecs(params.Get("time")); ok {
@@ -192,7 +205,26 @@ func (ss *castSessions) start(s *server, dev *CastingDevice, params url.Values) 
 	stop := make(chan struct{})
 	ss.cur, ss.stop = cs, stop
 	ss.mu.Unlock()
+	if dev.Kind == "dlna" {
+		go ss.readVolume(s, *dev, cs.ID)
+	}
+	ss.trace.begin("cast", "device", dev.Name, "model", dev.Model, "kind", dev.Kind, "title", cs.Title)
 	go ss.poll(s, *dev, cs.ID, stop)
+}
+
+// readVolume puts the TV's volume in session id (once: the app's own
+// changes follow from the commands).
+func (ss *castSessions) readVolume(s *server, dev CastingDevice, id int) {
+	v, muted, ok := tvVolume(&dev)
+	if !ok {
+		return
+	}
+	ss.mu.Lock()
+	if ss.cur != nil && ss.cur.ID == id {
+		ss.cur.Volume, ss.cur.Muted = &v, muted
+	}
+	ss.mu.Unlock()
+	s.kickState()
 }
 
 // closeLocked stops the current session's poll.
@@ -240,35 +272,42 @@ func (ss *castSessions) view() (*types.CastSession, bool) {
 
 // castStatusReply is a status command's answer (DLNA's names, for every kind).
 type castStatusReply struct {
-	State         string `json:"state"`
-	RelTime       string `json:"relTime"`
-	TrackDuration string `json:"trackDuration"`
-	TrackURI      string `json:"trackURI"`
-	Format        string `json:"format"`
+	Status          string `json:"status"` // "ok"
+	DeviceID        string `json:"deviceId,omitempty"`
+	State           string `json:"state"`
+	RelTime         string `json:"relTime"`
+	TrackDuration   string `json:"trackDuration"`
+	TrackURI        string `json:"trackURI"`
+	Format          string `json:"format"`
+	FormatReason    string `json:"formatReason,omitempty"`
+	Notice          string `json:"notice,omitempty"`
+	TransportStatus string `json:"transportStatus,omitempty"` // DLNA: OK, ERROR_OCCURRED
 }
 
-// poll reads the TV's status until the session ends.
+// poll reads the TV's status until the session ends: every castPollEvery,
+// and at once when the TV sends an event (casting_events.go).
 func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan struct{}) {
 	tick := time.NewTicker(castPollEvery)
 	defer tick.Stop()
-	started, lastAnswer, played := time.Now(), time.Now(), false
+	wake := s.cast.events.subscribe(dev)
+	defer s.cast.events.unsubscribe(dev.ID, wake)
+	started, lastAnswer, played, loading := time.Now(), time.Now(), false, false
 	noStart := castNoStart
 	if dev.Kind == browserType {
 		noStart = castBrowserWait
 	}
+	lastState := ""
 	for {
 		select {
 		case <-stop:
 			return
 		case <-tick.C:
+		case <-wake:
 		}
-		w := &bufferedReply{header: http.Header{}}
-		s.playerCommand(w, &dev, "status", url.Values{})
-		var r castStatusReply
-		ok := w.status < 400 && json.Unmarshal(w.body.Bytes(), &r) == nil
+		r, ok := s.castStatusOf(dev)
 		now := time.Now()
 		var end types.CastStatus
-		code := ""
+		code, failedLoad := "", false
 		ss.mu.Lock()
 		cs := ss.cur
 		if cs == nil || cs.ID != id || !live(cs.Status) {
@@ -285,7 +324,11 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			cs.UpdatedAt = now
 			cs.Position, cs.Duration = hhmmssToSecs(r.RelTime), hhmmssToSecs(r.TrackDuration)
 			if r.Format != "" {
-				cs.Format = r.Format
+				cs.Format, cs.FormatReason, cs.Notice = r.Format, r.FormatReason, r.Notice
+			}
+			if st := r.State + "/" + r.TransportStatus; st != lastState {
+				lastState = st
+				ss.trace.note("TV status", "state", r.State, "status", r.TransportStatus, "position", r.RelTime, "duration", r.TrackDuration)
 			}
 			switch r.State {
 			case "PLAYING":
@@ -293,6 +336,7 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			case "PAUSED_PLAYBACK":
 				cs.Status, played = types.CastPaused, true
 			case "TRANSITIONING":
+				loading = true
 				if played {
 					cs.Status = types.CastBuffering
 				}
@@ -301,10 +345,15 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 					end = types.CastEnded
 				}
 			}
+			// The TV gave up on the load: it says so (ERROR_OCCURRED, Samsung
+			// ~3 s after Play), or stops after starting to load, or never
+			// starts. The next format goes at once, not after castNoStart.
+			failedLoad = !played && dev.Kind == "dlna" && (r.TransportStatus == "ERROR_OCCURRED" ||
+				((r.State == "STOPPED" || r.State == "NO_MEDIA_PRESENT") && (loading || now.Sub(started) > castStoppedNoStart)))
 			if end == "" && played && r.TrackURI != "" && !s.cast.ours(r.TrackURI, cs.Source) {
 				end = types.CastTaken
 			}
-			if end == "" && !played && now.Sub(started) > noStart {
+			if end == "" && !failedLoad && !played && now.Sub(started) > noStart {
 				end, code = types.CastFailed, codeTVNoStart
 			}
 		}
@@ -312,13 +361,83 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			cs.Status, cs.Error = end, code
 			ss.ended = now
 			ss.closeLocked()
+			ss.trace.note("cast ended", "status", end, "error", code)
 		}
 		ss.mu.Unlock()
+		if failedLoad {
+			if !ss.advance(s, dev, id) {
+				s.kickState()
+				return
+			}
+			started, played, loading, lastState = time.Now(), false, false, ""
+		}
 		s.kickState()
 		if end != "" {
 			return
 		}
 	}
+}
+
+// castStoppedNoStart is how long a TV may sit STOPPED after a load before it
+// counts as failed (some report STOPPED for a moment before loading).
+var castStoppedNoStart = 8 * time.Second
+
+// advance follows a load the TV failed: the next format down the ladder,
+// which the session names (formatReason "refused"), or the end of the cast
+// with why (Samsung tells: ERR_NOT_SUPPORTED_FORMAT). False when it ended.
+func (ss *castSessions) advance(s *server, dev CastingDevice, id int) bool {
+	devicesMu.RLock()
+	client := deviceClients[dev.ID]
+	devicesMu.RUnlock()
+	why := ""
+	if client != nil {
+		why = stoppedReason(client)
+	}
+	ss.trace.note("the TV failed the load", "device", dev.Name, "reason", why)
+	resp, status := s.nextFormat(dev.ID)
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	cs := ss.cur
+	if cs == nil || cs.ID != id || !live(cs.Status) {
+		return false
+	}
+	if status < 400 {
+		cs.Status, cs.Position = types.CastConnecting, 0
+		if f, _ := resp["format"].(string); f != "" {
+			cs.Format, cs.FormatReason = f, reasonRefused
+		}
+		ss.trace.note("trying the next format", "format", cs.Format)
+		return true
+	}
+	code := codeTVRefused
+	if strings.Contains(why, "NOT_SUPPORTED") {
+		code = codeTVUnsupported
+	}
+	cs.Status, cs.Error = types.CastFailed, code
+	ss.ended = time.Now()
+	ss.closeLocked()
+	ss.trace.note("cast failed", "error", code, "ladder", resp["code"])
+	return false
+}
+
+// castStatusOf is what the TV says it plays, for any kind.
+func (s *server) castStatusOf(dev CastingDevice) (castStatusReply, bool) {
+	if dev.Kind == "dlna" {
+		devicesMu.RLock()
+		client := deviceClients[dev.ID]
+		devicesMu.RUnlock()
+		if client == nil {
+			return castStatusReply{}, false
+		}
+		r, err := s.dlnaStatus(client, dev.ID)
+		return r, err == nil
+	}
+	// The other kinds answer through their HTTP-shaped handlers.
+	w := &bufferedReply{header: http.Header{}}
+	s.playerCommand(w, &dev, "status", url.Values{})
+	var r castStatusReply
+	ok := w.status < 400 && json.Unmarshal(w.body.Bytes(), &r) == nil
+	return r, ok
 }
 
 // ours: the TV plays what this engine gave it (the gateway, or the remote
@@ -380,10 +499,13 @@ func (s *server) castState() (*types.CastState, bool) {
 			if d.Kind == "dlna" || tv.Model == "" {
 				tv.Name, tv.Model = d.Name, d.Model // the TV's own name, not "· via its browser"
 			}
+			if d.MirrorMAC != "" {
+				tv.MirrorMAC = d.MirrorMAC
+			}
 			continue
 		}
 		byHost[host] = len(st.Devices)
-		st.Devices = append(st.Devices, types.CastTV{ID: d.ID, Name: d.Name, Model: d.Model, Host: host, Methods: []types.CastMethod{m}})
+		st.Devices = append(st.Devices, types.CastTV{ID: d.ID, Name: d.Name, Model: d.Model, Host: host, MirrorMAC: d.MirrorMAC, Methods: []types.CastMethod{m}})
 	}
 	for i := range st.Devices {
 		tv := &st.Devices[i]

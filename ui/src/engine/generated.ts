@@ -75,10 +75,22 @@ type CastSession = {
     // Format is what the TV gets: "original", or the converted copy
     // ("ts-remux", "ts-h264", "mpeg2-ps", "hls").
     format: string,
+    // FormatReason is why the original isn't what the TV gets: "audio" (its
+    // DTS/TrueHD plays silent on TVs), "dolby_vision" (profile 5, wrong
+    // colours without Dolby Vision), "refused" (the TV refused or failed
+    // the better format). Empty when it gets the original.
+    formatReason?: string,
+    // Notice is what the TV won't show of the source: "hlg_sdr" (HLG plays
+    // without HDR on the TV's own player).
+    notice?: string,
     // Error is why it failed (Status failed): device_gone, bad_source,
-    // not_castable, tv_refused, tv_unreachable, tv_no_start, no_lan,
-    // ladder_end.
+    // not_castable, tv_refused, tv_unsupported (the TV says it can't play
+    // any format left), tv_unreachable, tv_no_start, no_lan, ladder_end.
     error?: string,
+    // Volume is the TV's volume, 0-100 (null: the TV won't take it from the
+    // app), and Muted its mute: DLNA TVs (POST …/player/volume, …/mute).
+    volume: number | null,
+    muted?: boolean,
     // Address is what to type in the TV's browser (the TV's browser
     // method: the page waits there until someone opens it).
     address?: string,
@@ -110,6 +122,9 @@ type CastTV = {
     model: string,
     // Host is the TV's address ("" for the TV's browser, which has none).
     host: string,
+    // MirrorMAC is the TV's Wi-Fi Direct address when it names one (Samsung):
+    // the phone's screen-mirroring scan and second screen see the TV by it.
+    mirrorMac?: string,
     methods: CastMethod[] | null,
 };
 

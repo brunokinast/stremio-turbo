@@ -20,7 +20,7 @@ import (
 	"github.com/huin/goupnp"
 	av1 "github.com/huin/goupnp/dcps/av1"
 
-	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
+	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 )
 
 const formatOriginal = "original"
@@ -86,6 +86,76 @@ func ladder(sink []string, srcMime string, variants []string) []string {
 	return out
 }
 
+// Why the original was left out of a TV's formats (session formatReason).
+const (
+	reasonAudio       = "audio"        // DTS/TrueHD: TVs play it without sound
+	reasonDolbyVision = "dolby_vision" // profile 5: no HDR10 base, wrong colours
+	reasonRefused     = "refused"      // the TV refused or failed the better format
+
+	noticeHLG = "hlg_sdr" // HLG: the TV's own player shows it without HDR
+)
+
+// tvFormats is ladder() less what the source's own streams rule out: a TV
+// plays DTS/TrueHD silent while reporting PLAYING (measured: Samsung AU7700),
+// so the original goes only with audio it sounds; Dolby Vision 5 shows in
+// wrong colours as is or remuxed, so only a re-encode goes. reason says why
+// the original was left out ("" when it wasn't).
+func tvFormats(sink []string, srcMime string, variants []string, info cast.MediaInfo) (formats []string, reason string) {
+	formats = ladder(sink, srcMime, variants)
+	var drop []string
+	switch {
+	case info.NoHDR10Base():
+		drop, reason = []string{formatOriginal, "ts-remux"}, reasonDolbyVision
+	case info.SilentOnTVs():
+		drop, reason = []string{formatOriginal}, reasonAudio
+	}
+	kept := slices.DeleteFunc(slices.Clone(formats), func(f string) bool { return slices.Contains(drop, f) })
+	if len(kept) == 0 || len(kept) == len(formats) {
+		return formats, "" // nothing better to send: the original after all
+	}
+	return kept, reason
+}
+
+// sinkSpelling is the name the TV's Sink list gives mime's container
+// (Samsung: video/x-mkv for video/x-matroska), or mime itself: the TV vets
+// the type it's told against that list.
+func sinkSpelling(sink []string, mime string) string {
+	names := aliasesOf(mime)
+	for _, entry := range sink {
+		f := strings.Split(entry, ":")
+		if len(f) < 3 {
+			continue
+		}
+		for _, n := range names {
+			if strings.EqualFold(f[2], n) {
+				return f[2]
+			}
+		}
+	}
+	return mime
+}
+
+// formatsFor is the formats to try for source on dev, best first, and why the
+// original isn't among them ("": it is, or the source can't be converted).
+func (s *server) formatsFor(dev *CastingDevice, source string) ([]string, string) {
+	if !s.canVariant(source) {
+		return []string{formatOriginal}, ""
+	}
+	info, _ := s.probeSource(source)
+	return tvFormats(s.cast.sinkList(dev), s.mediaMime(source), s.cast.gateway.VariantNames(), info)
+}
+
+// probeSource is the gateway's ffprobe of an engine URL (false: none).
+func (s *server) probeSource(source string) (cast.MediaInfo, bool) {
+	u, err := url.Parse(source)
+	if err != nil || s.cast.gateway == nil {
+		return cast.MediaInfo{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return s.cast.gateway.Probe(ctx, u.EscapedPath())
+}
+
 // sinkList is what the device says it plays (cached per device; nil when it
 // won't say).
 func (c *casting) sinkList(dev *CastingDevice) []string {
@@ -112,7 +182,7 @@ func (c *casting) sinkList(dev *CastingDevice) []string {
 			}
 		}
 	}
-	logging.For("casting").Debug("sink list", "device_id", dev.ID, "entries", len(sink))
+	c.sessions.trace.note("the TV's format list", "device", dev.Name, "entries", len(sink), "list", strings.Join(sink, ","))
 	c.mu.Lock()
 	c.sinks[dev.ID] = sink
 	c.mu.Unlock()
@@ -149,21 +219,20 @@ func (s *server) handleCastRetry(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	id := r.URL.Query().Get("device")
+	resp, status := s.nextFormat(r.URL.Query().Get("device"))
+	writeJSON(w, status, resp)
+}
+
+// nextFormat moves deviceID's cast one format down the ladder, at the TV's
+// position: "Try another way", and a load the TV failed (the session's poll).
+func (s *server) nextFormat(id string) (map[string]any, int) {
 	devicesMu.RLock()
 	client := deviceClients[id]
 	devicesMu.RUnlock()
-	var dev *CastingDevice
-	for _, d := range s.castDevices() {
-		if d.ID == id {
-			d := d
-			dev = &d
-		}
-	}
+	dev := s.castDevice(id)
 	last, ok := s.cast.lastLoad(id)
 	if dev == nil || client == nil || !ok || last.source == "" {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "nothing is casting to that TV", "code": "not_casting"})
-		return
+		return map[string]any{"error": "nothing is casting to that TV", "code": "not_casting"}, http.StatusNotFound
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	_, _, _, _, relTime, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
@@ -172,18 +241,13 @@ func (s *server) handleCastRetry(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		pos = reloadAt(last, hhmmssToSecs(relTime)+last.offset)
 	}
-	formats := []string{formatOriginal}
-	if s.canVariant(last.source) {
-		formats = ladder(s.cast.sinkList(dev), didlMime(last.source), s.cast.gateway.VariantNames())
-	}
+	formats, _ := s.formatsFor(dev, last.source)
 	at := max(slices.Index(formats, last.format), 0)
 	if at+1 >= len(formats) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "no other format left for this TV", "code": "ladder_end"})
-		return
+		return map[string]any{"error": "no other format left for this TV", "code": "ladder_end"}, http.StatusConflict
 	}
 	next := last
-	next.format = formats[at+1]
+	next.format, next.reason = formats[at+1], reasonRefused
 	next.start = pos
-	resp, status := s.dlnaLoad(client, dev, next, pos)
-	writeJSON(w, status, resp)
+	return s.dlnaLoad(client, dev, next, pos)
 }

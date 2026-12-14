@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -59,6 +60,26 @@ type Gateway struct {
 	// overrides a token's media Content-Type: the TV's own name for it.
 	observe func(r *http.Request, status int, bytes int64, took time.Duration)
 	types   map[string]string // published path → Content-Type
+	// events hears a TV's UPnP event (GENA NOTIFY to /c/<token>/ev/<id>).
+	events func(id string, body []byte)
+}
+
+// OnEvent sets who hears TVs' UPnP events: a TV subscribed with the callback
+// EventURL gave sends each change there.
+func (g *Gateway) OnEvent(f func(id string, body []byte)) {
+	g.mu.Lock()
+	g.events = f
+	g.mu.Unlock()
+}
+
+// EventURL is where a TV sends its events for subscription id, under token
+// (live while the cast's token is); "" while not listening.
+func (g *Gateway) EventURL(token, id string) string {
+	base := g.Base()
+	if base == "" || token == "" {
+		return ""
+	}
+	return base + "/c/" + token + "/ev/" + url.PathEscape(id)
 }
 
 // Observe sets who hears the TVs' requests (nil: nobody).
@@ -432,9 +453,13 @@ func (g *Gateway) SetMediaSeed(seed string) {
 // ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
-	browser, media, observe := g.browser, g.media, g.observe
+	browser, media, observe, events := g.browser, g.media, g.observe, g.events
 	ctype := g.types[r.URL.EscapedPath()]
 	g.mu.Unlock()
+	if r.Method == "NOTIFY" {
+		g.serveEvent(w, r, events)
+		return
+	}
 	if observe != nil || ctype != "" {
 		o := &observed{ResponseWriter: w, ctype: ctype}
 		w = o
@@ -486,6 +511,26 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in.Header.Del("Origin")
 	in.Header.Del("Referer")
 	g.inner.ServeHTTP(w, in)
+}
+
+// serveEvent takes a TV's event (NOTIFY /c/<token>/ev/<id>) for a live token.
+func (g *Gateway) serveEvent(w http.ResponseWriter, r *http.Request, events func(string, []byte)) {
+	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/c/")
+	token, path, _ := strings.Cut(rest, "/")
+	id, isEvent := strings.CutPrefix(path, "ev/")
+	if !ok || !isEvent || events == nil || !g.use(token) {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if err != nil {
+		http.Error(w, "bad body", http.StatusBadRequest)
+		return
+	}
+	if p, err := url.PathUnescape(id); err == nil {
+		events(p, body)
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 // use reports whether token is live, and marks it used.

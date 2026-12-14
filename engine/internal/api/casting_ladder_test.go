@@ -8,8 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
 )
 
 func TestLadder_FromSinkList(t *testing.T) {
@@ -52,7 +55,7 @@ func TestDLNALoad_StepsDownTheLadder(t *testing.T) {
 	req := newCastingPlayerRequest(dev.ID, `{"source":"http://127.0.0.1:11470/`+ih+`/0","time":600000}`)
 	w := httptest.NewRecorder()
 	s.handlePlayerControl(w, req, castingSeg(req))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"format":"ts-remux"`) || !strings.Contains(w.Body.String(), `"stepped":true`) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"format":"ts-remux"`) || !strings.Contains(w.Body.String(), `"formatReason":"refused"`) {
 		t.Fatalf("load: %d %s", w.Code, w.Body.String())
 	}
 	rec.mu.Lock()
@@ -128,5 +131,34 @@ func TestLadder_SamsungMKVName(t *testing.T) {
 	got := ladder(sink, "video/x-matroska", []string{"ts-remux"})
 	if len(got) == 0 || got[0] != formatOriginal {
 		t.Fatalf("ladder = %v, want the original first", got)
+	}
+}
+
+// What the source's own streams rule out: DTS/TrueHD (TVs play it silent),
+// Dolby Vision 5 (wrong colours unless re-encoded). The TV's spelling of the
+// container goes in the DIDL and on the wire.
+func TestTVFormats_BySource(t *testing.T) {
+	sink := []string{"http-get:*:video/x-mkv:*", "http-get:*:video/mpeg:*"}
+	all := []string{"ts-remux", "ts-h264", "mpeg2-ps"}
+	got, why := tvFormats(sink, "video/x-matroska", all, cast.MediaInfo{Audio: "dts"})
+	if why != reasonAudio || slices.Contains(got, formatOriginal) || got[0] != "ts-remux" {
+		t.Errorf("dts: %v %q", got, why)
+	}
+	got, why = tvFormats(sink, "video/x-matroska", all, cast.MediaInfo{DolbyVision: 5})
+	if why != reasonDolbyVision || slices.Contains(got, "ts-remux") || slices.Contains(got, formatOriginal) {
+		t.Errorf("dv5: %v %q", got, why)
+	}
+	got, why = tvFormats(sink, "video/x-matroska", all, cast.MediaInfo{Audio: "eac3"})
+	if why != "" || got[0] != formatOriginal {
+		t.Errorf("eac3: %v %q", got, why)
+	}
+	if got, why = tvFormats(sink, "video/x-matroska", nil, cast.MediaInfo{Audio: "dts"}); why != "" || got[0] != formatOriginal {
+		t.Errorf("dts without converted copies: %v %q (the original after all)", got, why)
+	}
+	if sp := sinkSpelling(sink, "video/x-matroska"); sp != "video/x-mkv" {
+		t.Errorf("spelling %q", sp)
+	}
+	if sp := sinkSpelling(nil, "video/mp4"); sp != "video/mp4" {
+		t.Errorf("spelling without a list %q", sp)
 	}
 }

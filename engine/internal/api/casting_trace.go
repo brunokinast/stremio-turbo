@@ -85,9 +85,12 @@ func (t *castTrace) text() string {
 }
 
 // The gateway's per-device tokens are secrets for the LAN: never in a report.
-var tokenInPath = regexp.MustCompile(`^/c/[^/]+/`)
+// (also URL-encoded, in a published URL's ?subtitles=).
+var tokenInPath, tokenEncoded = regexp.MustCompile(`/c/[^/"<&\s]+/`), regexp.MustCompile(`(?i)%2Fc%2F[^%"<&\s]+%2F`)
 
-func redactToken(path string) string { return tokenInPath.ReplaceAllString(path, "/c/…/") }
+func redactToken(s string) string {
+	return tokenEncoded.ReplaceAllString(tokenInPath.ReplaceAllString(s, "/c/…/"), "%2Fc%2F…%2F")
+}
 
 // handleCastReport answers GET /cast/report: the last attempt, and the TVs known.
 func (s *server) handleCastReport(w http.ResponseWriter) {

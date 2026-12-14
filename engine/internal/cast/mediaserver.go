@@ -317,7 +317,7 @@ func (m *MediaServer) serve(w http.ResponseWriter, r *http.Request, mine bool, r
 	m.touch()
 	switch rest {
 	case "desc.xml":
-		writeXML(w, fmt.Sprintf(deviceXML, MediaServerName, m.uuid))
+		writeXML(w, fmt.Sprintf(deviceXML, MediaServerName, m.uuid, "/ms/"+m.uuid+"/"))
 	case "cds.xml":
 		writeXML(w, cdsSCPD)
 	case "cms.xml":
@@ -454,8 +454,10 @@ func soapFault(w http.ResponseWriter, code int, desc string) {
 	sendXML(w, http.StatusInternalServerError, fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>%d</errorCode><errorDescription>%s</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code, desc))
 }
 
-// Paths in the description are relative to it (…/ms/desc.xml).
-const deviceXML = `<root xmlns="urn:schemas-upnp-org:device-1-0" xmlns:dlna="urn:schemas-dlna-org:device-1-0" xmlns:sec="http://www.sec.co.kr/dlna"><specVersion><major>1</major><minor>0</minor></specVersion><device><deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType><friendlyName>%s</friendlyName><manufacturer>Stremio Turbo</manufacturer><modelName>Stremio Turbo</modelName><modelNumber>1</modelNumber><UDN>uuid:%s</UDN><dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC><sec:ProductCap>smi,DCM10,getMediaInfo.sec,getCaptionInfo.sec</sec:ProductCap><serviceList><service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType><serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId><SCPDURL>cds.xml</SCPDURL><controlURL>ctl/cds</controlURL><eventSubURL>evt/cds</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId><SCPDURL>cms.xml</SCPDURL><controlURL>ctl/cms</controlURL><eventSubURL>evt/cms</eventSubURL></service></serviceList></device></root>`
+// Paths in the description are absolute (/ms/<id>/…): a TV that resolves a
+// relative one from the host's root (no URLBase) gets 404 (measured,
+// Samsung AU7700 2026-12-13). %[1]s the name, %[2]s the uuid, %[3]s the prefix.
+const deviceXML = `<root xmlns="urn:schemas-upnp-org:device-1-0" xmlns:dlna="urn:schemas-dlna-org:device-1-0" xmlns:sec="http://www.sec.co.kr/dlna"><specVersion><major>1</major><minor>0</minor></specVersion><device><deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType><friendlyName>%[1]s</friendlyName><manufacturer>Stremio Turbo</manufacturer><modelName>Stremio Turbo</modelName><modelNumber>1</modelNumber><UDN>uuid:%[2]s</UDN><dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC><sec:ProductCap>smi,DCM10,getMediaInfo.sec,getCaptionInfo.sec</sec:ProductCap><serviceList><service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType><serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId><SCPDURL>%[3]scds.xml</SCPDURL><controlURL>%[3]sctl/cds</controlURL><eventSubURL>%[3]sevt/cds</eventSubURL></service><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId><SCPDURL>%[3]scms.xml</SCPDURL><controlURL>%[3]sctl/cms</controlURL><eventSubURL>%[3]sevt/cms</eventSubURL></service></serviceList></device></root>`
 
 const cdsSCPD = `<scpd xmlns="urn:schemas-upnp-org:service-1-0"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>` +
 	`<action><name>Browse</name><argumentList>` +

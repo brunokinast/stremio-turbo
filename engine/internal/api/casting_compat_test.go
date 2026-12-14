@@ -47,6 +47,8 @@ type soapRecorder struct {
 	// state, when set, is the transport state GetTransportInfo answers; Play
 	// and Pause change it like a renderer would
 	state string
+	// status is GetTransportInfo's CurrentTransportStatus ("" answers OK)
+	status string
 }
 
 func (r *soapRecorder) actionOf(soapAction string) string {
@@ -79,7 +81,11 @@ func (r *soapRecorder) handler() http.HandlerFunc {
 			case "Pause":
 				r.state = "PAUSED_PLAYBACK"
 			case "GetTransportInfo":
-				inner = "<CurrentTransportState>" + r.state + "</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>"
+				status := r.status
+				if status == "" {
+					status = "OK"
+				}
+				inner = "<CurrentTransportState>" + r.state + "</CurrentTransportState><CurrentTransportStatus>" + status + "</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>"
 			}
 		}
 		r.mu.Unlock()

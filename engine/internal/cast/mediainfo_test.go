@@ -34,3 +34,19 @@ func TestMediaInfoPlaysDirect(t *testing.T) {
 		t.Fatal("junk plays direct")
 	}
 }
+
+// What TVs can't show of a source: DTS/TrueHD play silent, Dolby Vision 5
+// has no HDR10 base, HLG shows as SDR (Samsung AU7700, measured).
+func TestMediaInfo_TVLimits(t *testing.T) {
+	out := []byte(`{"format":{"format_name":"matroska,webm"},"streams":[
+		{"codec_type":"video","codec_name":"hevc","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5}]},
+		{"codec_type":"audio","codec_name":"truehd"}]}`)
+	m := parseMediaInfo(out)
+	if !m.SilentOnTVs() || !m.NoHDR10Base() || m.HLG() || m.Transfer != "smpte2084" {
+		t.Fatalf("got %+v", m)
+	}
+	hlg := parseMediaInfo([]byte(`{"format":{"format_name":"matroska,webm"},"streams":[{"codec_type":"video","codec_name":"hevc","color_transfer":"arib-std-b67"},{"codec_type":"audio","codec_name":"eac3"}]}`))
+	if !hlg.HLG() || hlg.SilentOnTVs() || hlg.NoHDR10Base() {
+		t.Fatalf("got %+v", hlg)
+	}
+}

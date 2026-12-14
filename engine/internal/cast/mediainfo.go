@@ -20,6 +20,8 @@ type MediaInfo struct {
 	JSON         []byte  // ffprobe -show_format -show_streams
 	Format       string  // format_name, e.g. "mov,mp4,m4a,3gp,3g2,mj2"
 	Video, Audio string  // the first video and audio codec ("" for none)
+	Transfer     string  // the video's color_transfer: "smpte2084" (HDR10, PQ), "arib-std-b67" (HLG)
+	DolbyVision  int     // the Dolby Vision profile (0: none)
 	Size         int64   // bytes (0: unknown)
 	Duration     float64 // seconds (0: unknown)
 }
@@ -32,6 +34,20 @@ func (m MediaInfo) PlaysDirect() bool {
 		slices.Contains([]string{"h264", "vp9", "av1"}, m.Video) &&
 		slices.Contains([]string{"", "aac", "mp3", "opus"}, m.Audio)
 }
+
+// SilentOnTVs reports audio TVs' own players play without sound while
+// saying they play (Samsung AU7700, 2026-12-13: DTS and TrueHD give "Audio
+// data not supported" and transport PLAYING): the original can't go as is.
+func (m MediaInfo) SilentOnTVs() bool {
+	return slices.Contains([]string{"dts", "truehd", "mlp"}, m.Audio)
+}
+
+// NoHDR10Base reports Dolby Vision without an HDR10 base layer (profile 5):
+// a TV without Dolby Vision shows it in wrong colours, as is or remuxed.
+func (m MediaInfo) NoHDR10Base() bool { return m.DolbyVision == 5 }
+
+// HLG reports HLG video: the AU7700 plays it over DLNA without HDR.
+func (m MediaInfo) HLG() bool { return m.Transfer == "arib-std-b67" }
 
 // Mime is the container's MIME type, as DLNA TVs match it ("" if unknown).
 func (m MediaInfo) Mime() string {
@@ -56,8 +72,13 @@ func parseMediaInfo(out []byte) MediaInfo {
 			Duration   string `json:"duration"`
 		} `json:"format"`
 		Streams []struct {
-			CodecType   string `json:"codec_type"`
-			CodecName   string `json:"codec_name"`
+			CodecType     string `json:"codec_type"`
+			CodecName     string `json:"codec_name"`
+			ColorTransfer string `json:"color_transfer"`
+			SideData      []struct {
+				Type      string `json:"side_data_type"`
+				DVProfile int    `json:"dv_profile"`
+			} `json:"side_data_list"`
 			Disposition struct {
 				AttachedPic int `json:"attached_pic"`
 			} `json:"disposition"`
@@ -73,7 +94,12 @@ func parseMediaInfo(out []byte) MediaInfo {
 	for _, s := range r.Streams {
 		switch {
 		case s.CodecType == "video" && m.Video == "" && s.Disposition.AttachedPic == 0:
-			m.Video = s.CodecName
+			m.Video, m.Transfer = s.CodecName, s.ColorTransfer
+			for _, sd := range s.SideData {
+				if strings.Contains(sd.Type, "DOVI") {
+					m.DolbyVision = sd.DVProfile
+				}
+			}
 		case s.CodecType == "audio" && m.Audio == "":
 			m.Audio = s.CodecName
 		}
