@@ -208,6 +208,8 @@ type DownloadJob = {
     id: string,
     kind: JobKind,
     metaId: string,
+    // Type is the show's: "series", or "movie" (one video, no season).
+    type?: string,
     season: number,
     tier: string,
     quality: string,

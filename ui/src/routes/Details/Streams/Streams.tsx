@@ -25,6 +25,8 @@ type Props = {
     streams: MetaDetails['streams'],
     video: Video | null,
     type: string,
+    // the title's name (the show's, the movie's): what its downloads are named
+    name?: string,
     canMarkWatched: boolean,
     title?: string,
     metaId?: string | null,
@@ -38,7 +40,7 @@ type Props = {
 
 const ALL_ADDONS_KEY = 'ALL';
 
-const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, videoId = null, libraryItem = null, runtime = null, onBack, onEpisodeSearch }: Props) => {
+const Streams = ({ streams, video, type, canMarkWatched, title, name, metaId = null, videoId = null, libraryItem = null, runtime = null, onBack, onEpisodeSearch }: Props) => {
     const { t } = useTranslation();
     const profile = useProfile();
     const isTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
@@ -46,7 +48,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     const { openVideos, fromVideos, direct } = useEpisodeNavigation();
     const { groups, loadingCount, total } = useStreamsByAddon(streams);
     // The show and episode, named on the records its downloads keep.
-    const episode = useMemo(() => ({ type, name: title, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, video]);
+    const episode = useMemo(() => ({ type, name: title ?? name, season: video?.season, episode: video?.episode, title: video?.title || undefined }), [type, title, name, video]);
     const smartPlay = useSmartPlay({
         groups,
         streamsLoading: loadingCount > 0,
@@ -61,6 +63,10 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
     // Manual downloads: the quality rows' ⬇.
     // The episode's download (the engine's reading of it) and its commands.
     const episodeDownload = useEpisode(smartPlay.session, metaId, videoId);
+    // A movie downloads as an episode does (its video id is its own id); an
+    // episode needs its season and number, which its record is named by.
+    const downloadable = metaId !== null && videoId !== null &&
+        (type === 'movie' || (video !== null && typeof video.season === 'number' && typeof video.episode === 'number'));
     const [allStreamsOpen, setAllStreamsOpen] = useState(false);
     const [selectedAddon, setSelectedAddon] = useState(ALL_ADDONS_KEY);
     const effectiveSelectedAddon = groups.some(({ addon }) => addon.transportUrl === selectedAddon) ? selectedAddon : ALL_ADDONS_KEY;
@@ -213,7 +219,7 @@ const Streams = ({ streams, video, type, canMarkWatched, title, metaId = null, v
                                                 onPlay={smartPlay.play}
                                                 onPlayLeader={smartPlay.playLeader}
                                                 onCancel={smartPlay.cancel}
-                                                episode={metaId !== null && video && typeof video.season === 'number' && typeof video.episode === 'number' ? episodeDownload : null}
+                                                episode={downloadable ? episodeDownload : null}
                                             />
                                             <Button
                                                 className={styles['all-streams']}

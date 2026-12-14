@@ -64,7 +64,7 @@ func (s *Service) downloadLocked(ss *session, id, tier string, file *types.FileR
 	label := labelOf(tiers, tier)
 	video := types.JobVideo{ID: ss.req.VideoID, Season: m.Season, Episode: m.Episode, Title: m.Title}
 	j := &job{cancel: func() {}, show: types.JobShow{MetaID: m.MetaID, Type: m.Type, Name: m.Name, Poster: m.Poster}, video: video,
-		view: types.DownloadJob{ID: id, Kind: kind, MetaID: m.MetaID, Season: m.Season, Tier: tier, Quality: label, State: types.JobRacing,
+		view: types.DownloadJob{ID: id, Kind: kind, MetaID: m.MetaID, Type: m.Type, Season: m.Season, Tier: tier, Quality: label, State: types.JobRacing,
 			Episodes: []types.JobEpisode{{VideoID: video.ID, Season: video.Season, Episode: video.Episode, Label: label, State: types.JobRacing}}}}
 	s.jobs[id] = j
 	plog().Info("download started", "job", id, "kind", kind, "page", ss.id, "video", video.ID, "tier", tier)

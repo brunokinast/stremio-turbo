@@ -474,9 +474,11 @@ const (
 // DownloadJob is a job as published (kept a while after it ends, for its
 // toast).
 type DownloadJob struct {
-	ID       string       `json:"id"`
-	Kind     JobKind      `json:"kind"`
-	MetaID   string       `json:"metaId"`
+	ID     string  `json:"id"`
+	Kind   JobKind `json:"kind"`
+	MetaID string  `json:"metaId"`
+	// Type is the show's: "series", or "movie" (one video, no season).
+	Type     string       `json:"type,omitempty"`
 	Season   int          `json:"season"`
 	Tier     string       `json:"tier"`
 	Quality  string       `json:"quality"`
