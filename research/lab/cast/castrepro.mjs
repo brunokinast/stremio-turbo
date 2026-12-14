@@ -168,12 +168,16 @@ try {
                 await evaluate(c, `location.hash = '#/'; true`);
                 const bar = await until(async () => (await evaluate(c, miniBarText)) || null, 10000);
                 const kept = await evaluate(c, `window.core.getState('player').then((p) => !!p.selected)`);
+                // the player stays mounted, hidden (parked): the same one opens again
+                await evaluate(c, `(() => { const p = document.querySelector('[class*="player-container"]'); if (p) p.dataset.castrepro = 'parked'; return !!p; })()`);
+                const parked = await evaluate(c, `(() => { const p = document.querySelector('[class*="player-container"]'); return p ? getComputedStyle(p.closest('.route-container')).display : 'unmounted'; })()`);
                 const live = await session(c);
                 await evaluate(c, clickSelector('[class*="cast-mini-bar"]'));
                 const back = await until(async () => (await evaluate(c, controllerText))?.includes(tv.name), 15000, 500);
+                const same = await evaluate(c, `document.querySelector('[class*="player-container"]')?.dataset.castrepro === 'parked'`);
                 if (!back) console.log('after the bar tap:', await evaluate(c, 'location.hash.slice(0, 30)'), await evaluate(c, miniBarText));
-                record('leave', !!bar && kept === true && ['playing', 'paused', 'buffering'].includes(live?.status) && !!back, {
-                    bar: bar?.replace(/\n+/g, ' | '), playerModelKept: kept, sessionAfterLeaving: live?.status, backInPlayer: !!back, href: href.slice(0, 60),
+                record('leave', !!bar && kept === true && parked === 'none' && same === true && ['playing', 'paused', 'buffering'].includes(live?.status) && !!back, {
+                    bar: bar?.replace(/\n+/g, ' | '), playerModelKept: kept, parkedPlayer: parked, samePlayerBack: same, sessionAfterLeaving: live?.status, backInPlayer: !!back, href: href.slice(0, 60),
                 });
             }
             await stopCasting(c);
