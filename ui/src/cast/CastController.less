@@ -74,19 +74,34 @@
         }
     }
 
+    // Centred, but scrolls from the top when it doesn't fit (safe): no row shrinks or is cut off.
     .body {
         position: relative;
-        flex: 1;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
+        justify-content: safe center;
         gap: 0.6rem;
         width: 100%;
         max-width: 34rem;
         margin: 0 auto;
-        padding: 1rem 1.5rem calc(1.5rem + var(--safe-area-inset-bottom));
+        padding: 1rem calc(1.5rem + var(--safe-area-inset-right)) calc(1.5rem + var(--safe-area-inset-bottom)) calc(1.5rem + var(--safe-area-inset-left));
         text-align: center;
+    }
+
+    .body > *, .panel > * {
+        flex-shrink: 0;
+    }
+
+    .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.6rem;
+        width: 100%;
     }
 
     .artwork {
@@ -305,5 +320,65 @@
 @keyframes spin {
     to {
         transform: rotate(360deg);
+    }
+}
+
+// A short landscape screen (a phone turned sideways): the poster beside the
+// controls, tighter spacing, so the whole remote fits without scrolling.
+@media (orientation: landscape) and (max-height: 34rem) {
+    .cast-controller {
+        .top {
+            padding-top: calc(0.25rem + var(--safe-area-inset-top));
+            padding-bottom: 0.25rem;
+        }
+
+        .body {
+            flex-direction: row;
+            align-items: center;
+            gap: 2rem;
+            max-width: 52rem;
+            padding-top: 0.25rem;
+            padding-bottom: calc(0.75rem + var(--safe-area-inset-bottom));
+        }
+
+        .artwork {
+            flex: none;
+            width: auto;
+            height: min(15rem, 62vh);
+            max-height: none;
+            margin-bottom: 0;
+        }
+
+        .panel {
+            flex: 1;
+            min-width: 0;
+            gap: 0.4rem;
+        }
+
+        .address {
+            margin: 0.25rem 0;
+        }
+
+        .progress {
+            margin-top: 0.25rem;
+        }
+
+        .buttons {
+            margin: 0;
+
+            .play {
+                width: 3.75rem;
+                height: 3.75rem;
+            }
+        }
+
+        .actions {
+            margin-top: 0.25rem;
+        }
+
+        .another {
+            margin-top: 0;
+            padding: 0.25rem;
+        }
     }
 }

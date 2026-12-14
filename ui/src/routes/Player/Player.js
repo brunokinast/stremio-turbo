@@ -93,7 +93,6 @@ const Player = () => {
     const setImmersedDebounced = React.useCallback(debounce(setImmersed, 3000), []);
     const barPressed = React.useRef(false);
     const [fullscreen, , , toggleFullscreen, , setVideoElement] = useFullscreen();
-    const fullscreenPlayer = useFullscreenPlayer();
     useSoftwareDecodingNotice();
     // Turbo: the app's own second screen (Smart View, HDMI) has the video.
     const { screen: externalDisplay, release: releaseExternalDisplay } = useExternalDisplay();
@@ -200,6 +199,9 @@ const Player = () => {
         onTVEnded: React.useCallback((deviceId) => onTVEnded.current?.(deviceId), []),
     });
     playingOnExternalDevice.current = tvCast.casting;
+    // Turbo: fullscreen (landscape on a phone) only while this phone shows the picture; the
+    // cast controller is a portrait remote that follows the phone's own rotation.
+    const fullscreenPlayer = useFullscreenPlayer(tvCast.session === null && externalDisplay === null);
     const castRef = React.useRef(tvCast);
     castRef.current = tvCast;
     // Turbo: on a second screen (Smart View, HDMI) mpv takes the add-on subtitle too, for the TV.

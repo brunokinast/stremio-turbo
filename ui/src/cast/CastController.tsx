@@ -85,68 +85,70 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
             </div>
             <div className={styles['body']}>
                 {artwork ? <img className={styles['artwork']} src={artwork} alt={''} /> : null}
-                <div className={classNames(styles['status'], { [styles['failed']]: failed })}>{view.heading}</div>
-                {connecting && view.address ? <div className={styles['address']}>{view.address}</div> : null}
-                <div className={styles['line']}>{connecting ? <span className={styles['spinner']} /> : null}{view.line}</div>
-                {view.note ? <div className={styles['format']}>{view.note}</div> : null}
-                {
-                    !connecting && !failed ?
-                        <>
-                            <div className={styles['progress']}>
-                                <span className={styles['time']}>{formatTime(position)}</span>
-                                <input
-                                    className={styles['bar']}
-                                    type={'range'}
-                                    min={0}
-                                    max={max}
-                                    step={1}
-                                    value={Math.min(position, max)}
-                                    disabled={view.duration <= 0}
-                                    style={{ '--fill': `${view.duration > 0 ? position / view.duration * 100 : 0}%` } as React.CSSProperties}
-                                    onChange={(e) => setDrag(Number(e.target.value))}
-                                    onPointerUp={commitSeek}
-                                    onKeyUp={commitSeek}
-                                />
-                                <span className={styles['time']}>{view.duration > 0 ? formatTime(view.duration) : '--:--'}</span>
-                            </div>
-                            <div className={styles['buttons']}>
-                                <button className={styles['seek']} aria-label={`-${seconds} s`} onClick={() => onSeek(Math.max(0, view.position - seconds))}>
-                                    <Icon className={styles['icon']} name={'skip-back'} />
-                                    <span className={styles['seconds']}>{seconds}</span>
-                                </button>
-                                <button className={styles['play']} onClick={onPlayPause}>
-                                    <Icon className={styles['icon']} name={view.state === 'paused' ? 'play' : 'pause'} />
-                                </button>
-                                <button className={styles['seek']} aria-label={`+${seconds} s`} onClick={() => onSeek(view.position + seconds)}>
-                                    <Icon className={styles['icon']} name={'skip-forward'} />
-                                    <span className={styles['seconds']}>{seconds}</span>
-                                </button>
-                            </div>
-                        </>
-                        : null
-                }
-                {error ? <div className={styles['error']}>{error}</div> : null}
-                <div className={styles['actions']}>
+                <div className={styles['panel']}>
+                    <div className={classNames(styles['status'], { [styles['failed']]: failed })}>{view.heading}</div>
+                    {connecting && view.address ? <div className={styles['address']}>{view.address}</div> : null}
+                    <div className={styles['line']}>{connecting ? <span className={styles['spinner']} /> : null}{view.line}</div>
+                    {view.note ? <div className={styles['format']}>{view.note}</div> : null}
                     {
-                        connecting ?
-                            <button className={styles['action']} onClick={onStop}>{t('CAST_CANCEL')}</button>
-                            : failed ?
-                                <>
-                                    <button className={classNames(styles['action'], styles['primary'])} onMouseDown={keepSheet} onClick={onOpenSheet}>{t('CAST_NOT_RIGHT')}</button>
-                                    {onPlayHere ? <button className={styles['action']} onClick={onPlayHere}>{t('CAST_BACK_HERE_SHORT')}</button> : null}
-                                </>
-                                :
-                                <>
-                                    <button className={styles['action']} onMouseDown={keepSubtitles} onClick={onSubtitles}>
-                                        <Icon className={styles['icon']} name={'subtitles'} />{t('SUBTITLES')}
+                        !connecting && !failed ?
+                            <>
+                                <div className={styles['progress']}>
+                                    <span className={styles['time']}>{formatTime(position)}</span>
+                                    <input
+                                        className={styles['bar']}
+                                        type={'range'}
+                                        min={0}
+                                        max={max}
+                                        step={1}
+                                        value={view.duration > 0 ? Math.min(position, max) : 0}
+                                        disabled={view.duration <= 0}
+                                        style={{ '--fill': `${view.duration > 0 ? position / view.duration * 100 : 0}%` } as React.CSSProperties}
+                                        onChange={(e) => setDrag(Number(e.target.value))}
+                                        onPointerUp={commitSeek}
+                                        onKeyUp={commitSeek}
+                                    />
+                                    <span className={styles['time']}>{view.duration > 0 ? formatTime(view.duration) : '--:--'}</span>
+                                </div>
+                                <div className={styles['buttons']}>
+                                    <button className={styles['seek']} aria-label={`-${seconds} s`} onClick={() => onSeek(Math.max(0, view.position - seconds))}>
+                                        <Icon className={styles['icon']} name={'skip-back'} />
+                                        <span className={styles['seconds']}>{seconds}</span>
                                     </button>
-                                    <button className={styles['action']} onClick={onStop}>
-                                        <span className={styles['square']} />{view.stopLabel}
+                                    <button className={styles['play']} onClick={onPlayPause}>
+                                        <Icon className={styles['icon']} name={view.state === 'paused' ? 'play' : 'pause'} />
                                     </button>
-                                </>
+                                    <button className={styles['seek']} aria-label={`+${seconds} s`} onClick={() => onSeek(view.position + seconds)}>
+                                        <Icon className={styles['icon']} name={'skip-forward'} />
+                                        <span className={styles['seconds']}>{seconds}</span>
+                                    </button>
+                                </div>
+                            </>
+                            : null
                     }
+                    {error ? <div className={styles['error']}>{error}</div> : null}
+                    <div className={styles['actions']}>
+                        {
+                            connecting ?
+                                <button className={styles['action']} onClick={onStop}>{t('CAST_CANCEL')}</button>
+                                : failed ?
+                                    <>
+                                        <button className={classNames(styles['action'], styles['primary'])} onMouseDown={keepSheet} onClick={onOpenSheet}>{t('CAST_NOT_RIGHT')}</button>
+                                        {onPlayHere ? <button className={styles['action']} onClick={onPlayHere}>{t('CAST_BACK_HERE_SHORT')}</button> : null}
+                                    </>
+                                    :
+                                    <>
+                                        <button className={styles['action']} onMouseDown={keepSubtitles} onClick={onSubtitles}>
+                                            <Icon className={styles['icon']} name={'subtitles'} />{t('SUBTITLES')}
+                                        </button>
+                                        <button className={styles['action']} onClick={onStop}>
+                                            <span className={styles['square']} />{view.stopLabel}
+                                        </button>
+                                    </>
+                        }
+                    </div>
+                    {!connecting && !failed ? <button className={styles['another']} onMouseDown={keepSheet} onClick={onOpenSheet}>{t('CAST_NOT_RIGHT')}</button> : null}
                 </div>
-                {!connecting && !failed ? <button className={styles['another']} onMouseDown={keepSheet} onClick={onOpenSheet}>{t('CAST_NOT_RIGHT')}</button> : null}
             </div>
         </div>
     );

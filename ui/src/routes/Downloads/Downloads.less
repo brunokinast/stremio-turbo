@@ -782,6 +782,38 @@
     display: none;
 }
 
+// ---- short screens (a phone turned sideways) -------------------------------------
+// The header alone fills most of the height, so the whole page scrolls rather
+// than only the list (which would be left a sliver).
+
+@media only screen and (max-height: 32rem) {
+    .downloads-container .downloads-content {
+        overflow-y: auto;
+    }
+
+    .header {
+        padding-top: 1rem;
+    }
+
+    .list {
+        flex: none;
+        overflow: visible;
+    }
+
+    .bulk {
+        position: sticky;
+        flex: none;
+        left: auto;
+        right: auto;
+        bottom: 0.75rem;
+        margin: 0 2rem;
+    }
+
+    .list.with-bulk {
+        padding-bottom: 1rem;
+    }
+}
+
 // ---- phones -------------------------------------------------------------------
 // Touch-first: the whole page scrolls; checkboxes and delete buttons appear
 // only while selecting (a long press starts it, the bulk bar deletes); a row

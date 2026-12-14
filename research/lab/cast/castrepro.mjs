@@ -98,6 +98,19 @@ async function stopCasting(c) {
     await until(async () => !['connecting', 'playing', 'paused', 'buffering'].includes((await session(c))?.status), 10000);
 }
 
+// CASTREPRO_SHOTS=<folder>: the screen as a phone shows it, upright and turned (S25 sizes), to
+// check a layout fits both ways.
+async function shots(c, dir, name) {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [label, width, height] of [['portrait', 384, 832], ['landscape', 832, 384]]) {
+        await c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: label === 'portrait' ? 'portraitPrimary' : 'landscapePrimary', angle: label === 'portrait' ? 0 : 90 } });
+        await sleep(700);
+        const { data } = await c.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+        fs.writeFileSync(path.join(dir, `${name}-${label}.png`), Buffer.from(data, 'base64'));
+    }
+    await c.send('Emulation.clearDeviceMetricsOverride');
+}
+
 const results = [];
 const record = (path, ok, detail) => {
     results.push({ path, ok, ...detail });
@@ -133,6 +146,7 @@ try {
         } else {
             const listedAfter = Date.now() - t0;
             const opened = await openTV(c, tv.name);
+            if (process.env.CASTREPRO_SHOTS) await shots(c, process.env.CASTREPRO_SHOTS, 'sheet');
             const t1 = Date.now();
             await evaluate(c, clickSelector(`[aria-label="Play on ${tv.name}"]`));
             const played = await until(() => tv.events.find((e) => e.what === 'fetched'), 30000);
@@ -140,6 +154,7 @@ try {
                 const text = await evaluate(c, controllerText);
                 return text?.includes(`Playing on ${tv.name}`) ? text : null;
             }, 15000, 500);
+            if (process.env.CASTREPRO_SHOTS && controller) await shots(c, process.env.CASTREPRO_SHOTS, 'controller');
             const s = await session(c);
             record('dlna', !!played && played.status < 300 && !!controller, {
                 listedAfterMs: listedAfter, openedTV: !!opened, bytesAfterMs: played ? Date.now() - t1 : null, fetch: played ?? tv.state.fetchStatus,
