@@ -22,6 +22,7 @@ import (
 // torrent unloaded again, and its unkept file listed with its size. One that
 // nobody answers for reads "missing".
 func TestFetchMetainfo(t *testing.T) {
+	realVideos(t)
 	const pieceLen = 256 << 10
 	src := t.TempDir()
 	pack := filepath.Join(src, "pack")

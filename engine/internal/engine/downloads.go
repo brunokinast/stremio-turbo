@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -862,7 +863,10 @@ func lowDisk(free, total int64) bool {
 
 // scanLeftovers records every torrent cache folder that has no record and no
 // loaded torrent as a leftover, and drops leftover records whose folder is
-// gone. Runs at start.
+// gone. A folder whose videos hold less than testResidueBytes is what a source
+// test left (with the extras its pieces wrote): it's deleted, not kept under a
+// marker for the user to find (ten such rows on the owner's PC, 2026-12-14).
+// Runs at start.
 func (m *manager) scanLeftovers() {
 	if m.mem != nil || m.cfg.CacheRoot == "" {
 		return
@@ -883,23 +887,49 @@ func (m *manager) scanLeftovers() {
 		loaded[ih] = true
 	}
 	m.mu.RUnlock()
+	// The videos each unloaded folder holds (walked before taking the lock).
+	videos := map[string]int64{}
+	for ih := range present {
+		if !loaded[ih] {
+			videos[ih] = m.videoBytes(ih)
+		}
+	}
+	var residue []string
+	defer func() {
+		for _, ih := range residue {
+			_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, ih))
+			m.forgetMetainfo(ih)
+			logging.For("engine").Info("deleted a source test's leftovers", "info_hash", ih)
+		}
+	}()
 	m.dl.mu.Lock()
 	defer m.dl.mu.Unlock()
 	recorded := map[string]bool{}
 	changed := false
 	for k, en := range m.dl.entries {
+		if en.kind() != downloadLeftover {
+			recorded[k.ih] = true
+		}
+	}
+	for k, en := range m.dl.entries {
 		if en.kind() == downloadLeftover {
 			if _, ok := present[k.ih]; !ok {
 				delete(m.dl.entries, k)
 				changed = true
+			} else if v, walked := videos[k.ih]; walked && !recorded[k.ih] && v < testResidueBytes {
+				delete(m.dl.entries, k)
+				residue = append(residue, k.ih)
+				changed = true
 			}
-			continue
 		}
-		recorded[k.ih] = true
 	}
 	for ih, d := range present {
 		key := downloadKey{ih, leftoverIdx}
-		if _, ok := m.dl.entries[key]; ok || recorded[ih] || loaded[ih] {
+		if _, ok := m.dl.entries[key]; ok || recorded[ih] || loaded[ih] || slices.Contains(residue, ih) {
+			continue
+		}
+		if videos[ih] < testResidueBytes {
+			residue = append(residue, ih)
 			continue
 		}
 		added := time.Now()
@@ -937,9 +967,10 @@ func (m *manager) deleteDownload(k downloadKey) bool {
 	m.dl.saveLocked()
 	m.dl.mu.Unlock()
 	others := m.dl.hasTorrent(k.ih)
-	// Unkept files beside it stay (deleted only on request): the folder
-	// keeps them under a marker instead of going whole.
-	if !others && m.folderHasOtherData(k.ih, gone.Path) {
+	// Videos beside it with data of their own stay (deleted only on request):
+	// the folder keeps them under a marker instead of going whole. Extras and
+	// a test's residue don't keep it (scanLeftovers' rule).
+	if !others && m.folderHasOtherData(k.ih, gone.Path) && m.videoBytes(k.ih) >= testResidueBytes {
 		m.markFolder(k.ih)
 		others = true
 	}

@@ -194,6 +194,7 @@ func TestTemporaryLapsedAfterRestart(t *testing.T) {
 // toward the disk used, and deleting the last one removes the folder and the
 // marker; recording its torrent drops the marker.
 func TestUnrecordedFolder(t *testing.T) {
+	realVideos(t)
 	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
 	if _, err := m.AddDownload(e.infoHash, fileIndex(t, e, "Show.S01E01.mkv"), types.AddOptions{}, types.DownloadRequest{}); err != nil {
 		t.Fatal(err)
@@ -405,6 +406,7 @@ func TestUnkeptFiles(t *testing.T) {
 // torrent's last record keeps the unkept files beside it under a marker, and
 // deleting the last of those removes the folder, marker and saved list.
 func TestUnkeptDelete(t *testing.T) {
+	realVideos(t)
 	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
 	e1 := fileIndex(t, e, "Show.S01E01.mkv")
 	if _, err := m.AddDownload(e.infoHash, e1, types.AddOptions{}, types.DownloadRequest{}); err != nil {
@@ -721,4 +723,51 @@ func newUnalignedPackTorrent(t *testing.T, pieceLen int64) *metainfo.MetaInfo {
 		t.Fatal(err)
 	}
 	return &metainfo.MetaInfo{InfoBytes: infoBytes}
+}
+
+// realVideos makes the small fake videos of a test count as videos someone
+// streamed, not a source test's residue (testResidueBytes).
+func realVideos(t *testing.T) {
+	t.Helper()
+	old := testResidueBytes
+	testResidueBytes = 0
+	t.Cleanup(func() { testResidueBytes = old })
+}
+
+// A torrent's extras (art, NFO, a sample) are never listed and never keep a
+// folder; a folder of a source test's residue is deleted at start, not kept
+// under a marker (docs/roadmap/downloads-round-2.md).
+func TestExtrasAndTestResidue(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	if _, err := m.AddDownload(e.infoHash, fileIndex(t, e, "Show.S01E01.mkv"), types.AddOptions{}, types.DownloadRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(m.cfg.CacheRoot, e.infoHash, "pack")
+	_ = os.MkdirAll(dir, 0o700)
+	for _, name := range []string{"folder.jpg", "discart.png", "Show.S01E01-sample.mkv"} {
+		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, 2<<20), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range m.unkeptViews() {
+		if d.InfoHash == e.infoHash {
+			t.Fatalf("an extra is listed: %s", d.Path)
+		}
+	}
+	if m.folderHasOtherData(e.infoHash, "") {
+		t.Fatal("extras keep the folder")
+	}
+
+	residue := filepath.Join(m.cfg.CacheRoot, scanIhOld)
+	_ = os.MkdirAll(residue, 0o700)
+	if err := os.WriteFile(filepath.Join(residue, "Movie.2023.2160p.mkv.part"), make([]byte, 8<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.scanLeftovers()
+	if _, ok := m.dl.entries[downloadKey{scanIhOld, leftoverIdx}]; ok {
+		t.Fatal("a test's residue kept under a marker")
+	}
+	if _, err := os.Stat(residue); !os.IsNotExist(err) {
+		t.Fatalf("a test's residue kept on disk: %v", err)
+	}
 }

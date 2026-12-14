@@ -127,16 +127,30 @@ func (s *Service) keepDownload(j *job, src *RankedSource, rate *float64, weak bo
 		return
 	}
 	plog().Info("download kept", "job", j.view.ID, "video", j.video.ID, "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "measured", measured, "weak", weak, "rate", logRate(rate))
+	size := keptSize(s.host.Records(), src)
 	s.endJob(j, func(v *types.DownloadJob) {
 		e := &v.Episodes[0]
 		e.State, e.Winner, e.Rate = types.JobQueued, jobSource(src), finite(rate)
 		// A chosen source isn't a race's pick: only a race's unmeasured
 		// winner is blind.
 		e.Blind = v.Kind == types.JobKindEpisode && !measured
-		if src.Size != nil {
-			v.Bytes += *src.Size
-		}
+		v.Bytes += size
 	})
+}
+
+// keptSize is a kept source's size: its record's (the torrent's own figure,
+// once its metadata is in), else the add-on's estimate from the stream's
+// title (1.6 GB told for a 1.7 GB file: the toast and the banner disagreed).
+func keptSize(records []types.Download, src *RankedSource) float64 {
+	for _, r := range records {
+		if r.InfoHash == src.InfoHash && src.FileIdx != nil && r.FileIdx == *src.FileIdx && r.Size > 0 {
+			return float64(r.Size)
+		}
+	}
+	if src.Size != nil {
+		return *src.Size
+	}
+	return 0
 }
 
 func (s *Service) jobCancelled(j *job) bool {

@@ -16,8 +16,10 @@ import { appPage, cdp, evaluate } from '../../../scripts/cdp.mjs';
 import { browseMediaServer, lanAddress, startTV } from './faketv.mjs';
 
 const [file, which = 'dlna,browser,mediaserver'] = process.argv.slice(2);
-if (!file || !fs.existsSync(file)) {
-    console.error('usage: node castrepro.mjs <video file> [dlna,leave,browser,mediaserver]');
+// A file is served from this PC; an http URL (an engine torrent URL: /<infoHash>/<fileIdx>) is cast as is.
+const isUrl = /^https?:\/\//.test(file ?? '');
+if (!file || (!isUrl && !fs.existsSync(file))) {
+    console.error('usage: node castrepro.mjs <video file | engine URL> [dlna,leave,browser,mediaserver]');
     process.exit(2);
 }
 const paths = which.split(',');
@@ -118,7 +120,7 @@ const record = (path, ok, detail) => {
 };
 
 const tv = await startTV();
-const media = await serveFile(file);
+const media = isUrl ? { url: file, close: () => {} } : await serveFile(file);
 const page = await appPage(process.env.CDP_PORT || 9222, ['http://127.0.0.1:11470/web/', 'http://127.0.0.1:8080/']);
 const c = await cdp(page.webSocketDebuggerUrl);
 await c.send('Runtime.enable');

@@ -30,6 +30,30 @@ import (
 // nothing worth deleting on its own, unless they're all a folder holds.
 const unkeptMinBytes = 1 << 20
 
+// A torrent's extras: the posters, NFOs, screenshots and samples a release
+// carries beside its video. Their bytes share the video's first and last
+// pieces, so fetching the video writes them whole. They belong to the video:
+// never listed on their own, never a reason to keep a folder, deleted with
+// it (docs/roadmap/downloads-round-2.md; kept while the video stays, or its
+// first and last pieces would have to come from the swarm again). Videos are
+// upstream's videoExts (engine.go), the same that pick a torrent's file.
+
+// playableVideo reports whether a torrent file (its path, with or without
+// .part) is a video someone would watch: a video type, not a release's sample.
+func playableVideo(path string) bool {
+	p := strings.ToLower(strings.TrimSuffix(filepath.ToSlash(path), ".part"))
+	if !videoExts[filepath.Ext(p)] {
+		return false
+	}
+	name := p[strings.LastIndex(p, "/")+1:]
+	return !strings.Contains(name, "sample") && !strings.Contains(p, "/sample/")
+}
+
+// testResidueBytes: an unrecorded folder whose videos hold less than this on
+// disk is what a source test left (its start, end and resume window: 10-40 MB
+// measured, 2026-12-14), not a video someone streamed (streaming keeps it).
+var testResidueBytes int64 = 256 << 20 // tests with small fake videos lower it
+
 // progressKey and progressEntry cache an unloaded unkept file's progress by
 // its modification time and size (the piece database is read once per change).
 type progressKey struct{ ih, path string }
@@ -164,8 +188,8 @@ func (m *manager) unkeptViews() []types.Download {
 			}
 			rel = filepath.ToSlash(rel)
 			base := strings.TrimSuffix(rel, ".part")
-			if f.paths[base] {
-				return nil
+			if f.paths[base] || !playableVideo(base) {
+				return nil // a record's own file, or an extra (it goes with its video)
 			}
 			info, err := d.Info()
 			if err != nil {
@@ -393,9 +417,9 @@ func (m *manager) hasRecords(ih string) bool {
 	return false
 }
 
-// folderHasOtherData reports whether ih's folder holds data (a file of at
-// least unkeptMinBytes: a release's .txt alone doesn't keep a folder) other
-// than path (a record's path, with or without .part; "" matches none).
+// folderHasOtherData reports whether ih's folder holds video data (a video
+// of at least unkeptMinBytes with pieces of its own; extras don't count)
+// other than path (a record's path, with or without .part; "" matches none).
 func (m *manager) folderHasOtherData(ih, path string) bool {
 	if m.cfg.CacheRoot == "" {
 		return false
@@ -417,8 +441,8 @@ func (m *manager) folderHasOtherData(ih, path string) bool {
 			return nil
 		}
 		base := strings.TrimSuffix(filepath.ToSlash(rel), ".part")
-		if path != "" && base == path {
-			return nil
+		if (path != "" && base == path) || !playableVideo(base) {
+			return nil // extras never keep a folder: they go with their video
 		}
 		info, err := d.Info()
 		if err != nil || allocatedSize(p, info) < unkeptMinBytes {
@@ -464,4 +488,21 @@ func (m *manager) dropEmptyFolder(ih string) bool {
 	m.forgetMetainfo(ih)
 	logging.For("engine").Info("removed emptied torrent folder", "info_hash", ih)
 	return true
+}
+
+// videoBytes is how much video data ih's folder holds on disk (extras left
+// out): what tells a test's residue from a video someone streamed.
+func (m *manager) videoBytes(ih string) int64 {
+	var n int64
+	dir := filepath.Join(m.cfg.CacheRoot, ih)
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !playableVideo(p) {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			n += allocatedSize(p, info)
+		}
+		return nil
+	})
+	return n
 }

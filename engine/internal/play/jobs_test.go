@@ -39,7 +39,7 @@ func newJobHost(speeds map[string]float64, seeders map[string]int, records ...ty
 	return h
 }
 
-func (h *jobHost) add(ih string, idx int, kind types.DownloadKind, meta *types.DownloadMeta) {
+func (h *jobHost) add(ih string, idx int, kind types.DownloadKind, meta *types.DownloadMeta, size *float64) {
 	k := fileRef{ih, idx}.key()
 	old, ok := h.records[k]
 	op := "add"
@@ -50,7 +50,12 @@ func (h *jobHost) add(ih string, idx int, kind types.DownloadKind, meta *types.D
 		}
 	}
 	h.log = append(h.log, fmt.Sprintf("%s %s %s", op, k, kind))
-	h.records[k] = types.Download{InfoHash: ih, FileIdx: idx, Kind: kind, Meta: meta, Size: 10e9}
+	// the torrent's own size: the add-on's figure when it told one
+	n := int64(10e9)
+	if size != nil {
+		n = int64(*size)
+	}
+	h.records[k] = types.Download{InfoHash: ih, FileIdx: idx, Kind: kind, Meta: meta, Size: n}
 	if _, ok := h.since[ih]; !ok {
 		h.since[ih] = h.clock.Now()
 	}
@@ -62,7 +67,7 @@ func (h *jobHost) Test(s *RankedSource, _ float64) {
 	if _, ok := h.records[fileRef{s.InfoHash, *s.FileIdx}.key()]; ok {
 		return // a test of an existing record changes nothing
 	}
-	h.add(s.InfoHash, *s.FileIdx, types.DownloadTemporary, nil)
+	h.add(s.InfoHash, *s.FileIdx, types.DownloadTemporary, nil, s.Size)
 }
 
 func (h *jobHost) Drop(s *RankedSource) {
@@ -127,7 +132,7 @@ func (h *jobHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string, 
 	if h.keepErr != nil {
 		return h.keepErr
 	}
-	h.add(s.InfoHash, *s.FileIdx, types.DownloadKept, &meta)
+	h.add(s.InfoHash, *s.FileIdx, types.DownloadKept, &meta, s.Size)
 	h.log[len(h.log)-1] += fmt.Sprintf(" %s %d", origin, order)
 	return nil
 }

@@ -505,6 +505,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 		}
 	}
 	queued := false
+	records := s.host.Records()
 	s.endJob(j, func(v *types.DownloadJob) {
 		for i, w := range results {
 			if w == nil {
@@ -516,9 +517,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 			}
 			queued = true
 			v.Episodes[i].State, v.Episodes[i].Winner = types.JobQueued, jobSource(w)
-			if w.Size != nil {
-				v.Bytes += *w.Size
-			}
+			v.Bytes += keptSize(records, w)
 		}
 	})
 	// A retry that kept a replacement deletes the stalled file (unless it

@@ -35,6 +35,8 @@ func TestPhaseOf(t *testing.T) {
 		{"stalled while unloaded", kept(func(en *downloadEntry) { en.lastProgressAt = now.Add(-stallAfter) }), fileProgress{}, false, types.DownloadPhaseStalled},
 		{"moving", kept(func(en *downloadEntry) { en.lastProgressAt = now.Add(-time.Minute) }), fetching, false, types.DownloadPhaseFetching},
 		{"not loaded", kept(nil), fileProgress{}, false, types.DownloadPhaseQueued},
+		{"no byte yet, active", kept(func(en *downloadEntry) { en.lastProgressAt = now.Add(-noBytesAfter) }), fileProgress{loaded: true}, false, types.DownloadPhaseStalled},
+		{"no byte yet, waiting its turn", kept(func(en *downloadEntry) { en.lastProgressAt = now.Add(-noBytesAfter) }), fileProgress{}, false, types.DownloadPhaseQueued},
 		{"no file list yet", kept(nil), fileProgress{loaded: true}, false, types.DownloadPhaseQueued},
 	}
 	for _, c := range cases {

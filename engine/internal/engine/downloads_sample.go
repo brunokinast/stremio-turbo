@@ -19,8 +19,12 @@ const (
 	rateWindow  = 5 * time.Second
 	onDiskEvery = 10 * time.Second
 	stallAfter  = 10 * time.Minute
-	rateSamples = 6
-	minRateSpan = time.Second
+	// A kept file that hasn't had a single byte (no metadata, no peer: a
+	// blind pick of a dead source, trip-11's 480p) says so sooner, once its
+	// torrent is active (one waiting for its turn isn't stuck).
+	noBytesAfter = 3 * time.Minute
+	rateSamples  = 6
+	minRateSpan  = time.Second
 )
 
 type progressSample struct {
@@ -167,7 +171,8 @@ func phaseOf(en *downloadEntry, p fileProgress, waiting bool, now time.Time) typ
 		return types.DownloadPhaseTesting
 	case waiting:
 		return types.DownloadPhaseWaiting
-	case !en.lastProgressAt.IsZero() && now.Sub(en.lastProgressAt) >= stallAfter:
+	case !en.lastProgressAt.IsZero() && now.Sub(en.lastProgressAt) >= stallAfter,
+		!en.lastProgressAt.IsZero() && p.loaded && p.done == 0 && now.Sub(en.lastProgressAt) >= noBytesAfter:
 		return types.DownloadPhaseStalled
 	case p.loaded && p.known:
 		return types.DownloadPhaseFetching

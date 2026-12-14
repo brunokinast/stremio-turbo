@@ -318,3 +318,16 @@ func TestPageBackAfterAnUnopenedHandoff(t *testing.T) {
 		t.Fatalf("came back to %q %+v", p.State, p.Result)
 	}
 }
+
+// A kept download counts its file's real size (the torrent's), not the
+// add-on's estimate (1.6 GB told for a 1.7 GB file, trip-11).
+func TestKeptSizeIsTheFiles(t *testing.T) {
+	idx, told := 0, 1.6e9
+	src := &RankedSource{InfoHash: "a", FileIdx: &idx, Size: &told}
+	if got := keptSize([]types.Download{{InfoHash: "a", FileIdx: 0, Size: 1_700_000_000}}, src); got != 1.7e9 {
+		t.Fatalf("got %v", got)
+	}
+	if got := keptSize(nil, src); got != told {
+		t.Fatalf("without a record: %v", got)
+	}
+}
