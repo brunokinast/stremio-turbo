@@ -8,7 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { languages, useToast } from 'stremio/common';
+import { languages, usePlatform, useToast } from 'stremio/common';
+import { showLocalPicture } from 'stremio/player/target';
 import type { CastSession } from 'stremio/engine';
 import { castErrorKey, castReport, CastError } from './castHelp';
 import { clearFollow, followCast, takeFollow } from './parking';
@@ -116,6 +117,16 @@ const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) =>
         if (shown) setDismissed(shown.id);
         video.setPaused(false);
     }, [shown, video]);
+
+    // While a TV plays it, this player decodes and shows no picture (it stays
+    // loaded and paused, so core's progress follows the TV).
+    const { shell } = usePlatform();
+    const onTV = live !== null;
+    useEffect(() => {
+        if (!onTV) return;
+        showLocalPicture(shell, false);
+        return () => showLocalPicture(shell, true);
+    }, [onTV, shell]);
 
     // The local player waits at the TV's position (core's progress follows it).
     const lastPosition = useRef(0);

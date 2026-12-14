@@ -30,24 +30,34 @@ type castTrace struct {
 	started  time.Time
 	lines    []string
 	requests int // gateway requests since begin
+	// a run of alike requests (a TV scanning the file: range GETs 2 KB
+	// apart) is one line with a count
+	lastKey string
+	repeats int
+	shown   int // request lines written
+	hidden  int // requests past castTraceRequests lines
 }
 
 // begin starts a new report (a cast attempt).
 func (t *castTrace) begin(what string, attrs ...any) {
 	t.mu.Lock()
-	t.started, t.lines, t.requests = time.Now(), nil, 0
+	t.started, t.lines, t.requests, t.lastKey, t.repeats, t.shown, t.hidden = time.Now(), nil, 0, "", 0, 0, 0
 	t.mu.Unlock()
 	t.note(what, attrs...)
 }
 
 // note adds a line (and logs it).
 func (t *castTrace) note(what string, attrs ...any) {
-	logging.For("casting").Info(what, attrs...)
 	var b strings.Builder
 	b.WriteString(what)
 	for i := 0; i+1 < len(attrs); i += 2 {
 		fmt.Fprintf(&b, " %v=%v", attrs[i], attrs[i+1])
 	}
+	// the gateway's tokens stay out of the report and the log
+	line := redactToken(b.String())
+	logging.For("casting").Info(line)
+	b.Reset()
+	b.WriteString(line)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.started.IsZero() {
@@ -58,13 +68,28 @@ func (t *castTrace) note(what string, attrs ...any) {
 
 // request records one request a TV made to the gateway.
 func (t *castTrace) request(r *http.Request, status int, bytes int64, took time.Duration) {
+	key := r.Method + " " + r.URL.Path + " " + fmt.Sprint(status)
 	t.mu.Lock()
 	t.requests++
-	n := t.requests
-	t.mu.Unlock()
-	if n > castTraceRequests {
+	if key == t.lastKey && len(t.lines) > 0 {
+		// the same request again: count it on the line already there
+		t.repeats++
+		last := t.lines[len(t.lines)-1]
+		if i := strings.LastIndex(last, " (×"); i >= 0 {
+			last = last[:i]
+		}
+		t.lines[len(t.lines)-1] = fmt.Sprintf("%s (×%d, last range %s)", last, t.repeats+1, r.Header.Get("Range"))
+		t.mu.Unlock()
 		return
 	}
+	t.lastKey, t.repeats = key, 0
+	if t.shown >= castTraceRequests {
+		t.hidden++
+		t.mu.Unlock()
+		return
+	}
+	t.shown++
+	t.mu.Unlock()
 	attrs := []any{"method", r.Method, "path", redactToken(r.URL.Path), "status", status, "bytes", bytes, "took", took.Round(time.Millisecond)}
 	for _, h := range []string{"Range", "User-Agent", "getcontentFeatures.dlna.org", "getCaptionInfo.sec", "transferMode.dlna.org", "SOAPAction"} {
 		if v := r.Header.Get(h); v != "" {
@@ -78,8 +103,8 @@ func (t *castTrace) text() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := strings.Join(t.lines, "\n")
-	if t.requests > castTraceRequests {
-		out += fmt.Sprintf("\n(and %d more TV requests)", t.requests-castTraceRequests)
+	if t.hidden > 0 {
+		out += fmt.Sprintf("\n(and %d more TV requests)", t.hidden)
 	}
 	return out
 }
@@ -110,6 +135,14 @@ func (s *server) handleCastReport(w http.ResponseWriter) {
 				fmt.Fprintf(&b, ", error %s", cs.Error)
 			}
 			b.WriteString("\n")
+		}
+	}
+	if st, _ := s.castState(); st != nil && st.Session != nil {
+		s.cast.mu.Lock()
+		sink := s.cast.sinks[st.Session.DeviceID]
+		s.cast.mu.Unlock()
+		if len(sink) > 0 {
+			fmt.Fprintf(&b, "The TV's format list (%d): %s\n", len(sink), strings.Join(sink, ","))
 		}
 	}
 	b.WriteString("\n")

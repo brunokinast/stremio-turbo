@@ -64,4 +64,14 @@ const replaceFile = (shell: Shell, url: string, seconds: number) => {
 
 const canReplace = (shell: Shell) => shell.active;
 
-export { START_HOLD_SECONDS, holdNextStart, takeHoldPending, releaseHold, endHold, replaceFile, canReplace };
+// No picture here while a TV plays the video: the local player stays loaded,
+// paused at the TV's position (core's progress follows it), but decodes and
+// shows nothing (battery; on Android its picture showed through every other
+// screen while the player was parked, trip-8).
+const showLocalPicture = (shell: Shell, show: boolean) => {
+    if (shell.active) {
+        shell.send('mpv-set-prop', ['vid', show ? 'auto' : 'no']);
+    }
+};
+
+export { START_HOLD_SECONDS, holdNextStart, takeHoldPending, releaseHold, endHold, replaceFile, canReplace, showLocalPicture };

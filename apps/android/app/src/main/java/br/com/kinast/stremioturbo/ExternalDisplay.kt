@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Presentation
 import android.graphics.Color
 import android.hardware.display.DisplayManager
+import android.media.MediaRouter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -64,10 +65,21 @@ class ExternalDisplay(private val activity: Activity, private val listener: List
         update()
     }
 
-    /** The video goes back to the phone while this TV stays connected. */
+    /**
+     * "Play on this phone": the video goes back to the phone, and the mirroring ends (left on, the
+     * TV showed the phone's player, trip-8). Selecting the system's default video route makes
+     * MediaRouter disconnect the active Wi-Fi display, which needs no permission; if the system
+     * keeps it anyway, this TV stays released (no video) until it reconnects.
+     */
     fun release() {
         released = presentation?.display?.displayId ?: return
         update()
+        try {
+            val router = activity.getSystemService(MediaRouter::class.java)
+            router.selectRoute(MediaRouter.ROUTE_TYPE_LIVE_VIDEO, router.defaultRoute)
+        } catch (e: RuntimeException) {
+            Log.w("ExternalDisplay", "couldn't end the mirroring", e)
+        }
     }
 
     /** The user asked for a TV again (the mirroring picker): a released one takes the video again. */

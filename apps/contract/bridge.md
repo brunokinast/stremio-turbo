@@ -83,7 +83,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `pick-cache-directory` | {requestId} |  | `cacheDirectoryPicker` | answered by cache-directory-selected |
 | `pick-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `quit` | none | yes |  |  |
-| `release-external-display` | none |  | `externalDisplay` | "Back to this phone": the video leaves the second screen, which stays connected (mirroring the phone); open-cast-picker or the screen reconnecting takes it again |
+| `release-external-display` | none |  | `externalDisplay` | "Play on this phone": the video leaves the second screen, and the app ends the mirroring where the system lets it (Android: MediaRouter's default route); a screen that stays connected mirrors the phone until open-cast-picker or a reconnection takes it again |
 | `reset-mpv-config` | {requestId} |  | `mpvConfig` | answered by mpv-config-selected |
 | `screen-subtitles` | {url: string \| null} |  | `externalDisplay` | while the video is on a second screen (external-display): the add-on subtitle for the app's player to draw there (the WebView's HTML subtitles stay on the phone); null removes it |
 | `win-set-interface-scale` | number |  | `nativeInterfaceScale` |  |
@@ -148,7 +148,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `sub-scale` | double | yes | yes | yes |  |
 | `time-pos` | double | yes | yes | yes | set seeks (seconds) |
 | `track-list` | json | yes |  | yes |  |
-| `vid` | int | yes |  | yes |  |
+| `vid` | int | yes | yes | yes | set also takes 'no' (no video decoded or shown, e.g. while a TV plays the video) and 'auto' (back) |
 | `video-margin-ratio-bottom` | double |  | yes |  | as video-margin-ratio-left |
 | `video-margin-ratio-left` | double |  | yes |  | sent only with fullscreenPlayer: the share of the screen kept clear on the left (the camera area); Android lays the video view out inside the margins |
 | `video-margin-ratio-right` | double |  | yes |  | as video-margin-ratio-left |

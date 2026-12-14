@@ -402,6 +402,8 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 	rec := &castOutcome{ResponseWriter: w}
 	started := time.Now()
 	if cmd == "load" || cmd == "seturl" {
+		// A new attempt: the cast report starts here (casting_trace.go).
+		s.cast.sessions.trace.begin("cast", "device", dev.Name, "model", dev.Model, "kind", dev.Kind, "title", castTitle(params))
 		dev = s.castLoadOnce(rec, dev, cmd, params)
 	} else {
 		s.playerCommand(rec, dev, cmd, params)

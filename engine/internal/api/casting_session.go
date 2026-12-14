@@ -208,7 +208,6 @@ func (ss *castSessions) start(s *server, dev *CastingDevice, params url.Values) 
 	if dev.Kind == "dlna" {
 		go ss.readVolume(s, *dev, cs.ID)
 	}
-	ss.trace.begin("cast", "device", dev.Name, "model", dev.Model, "kind", dev.Kind, "title", cs.Title)
 	go ss.poll(s, *dev, cs.ID, stop)
 }
 
