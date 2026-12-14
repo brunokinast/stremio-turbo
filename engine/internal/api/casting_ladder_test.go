@@ -120,3 +120,13 @@ func TestDLNALoad_FormatSurvivesTheLadderGrowing(t *testing.T) {
 		t.Fatalf("seek switched format: %s", body)
 	}
 }
+
+// A Samsung lists MKV as video/x-mkv only: the original still comes first
+// (it plays; the converted copy was what failed, 2026-12-13).
+func TestLadder_SamsungMKVName(t *testing.T) {
+	sink := []string{"http-get:*:video/mpeg:*", "http-get:*:video/x-mkv:*", "http-get:*:video/mp4:*"}
+	got := ladder(sink, "video/x-matroska", []string{"ts-remux"})
+	if len(got) == 0 || got[0] != formatOriginal {
+		t.Fatalf("ladder = %v, want the original first", got)
+	}
+}

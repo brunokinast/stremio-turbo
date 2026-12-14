@@ -28,6 +28,26 @@ const formatOriginal = "original"
 // tsMimes are the names TVs give MPEG-TS/PS in their Sink lists.
 var tsMimes = []string{"video/mpeg", "video/mp2t", "video/vnd.dlna.mpeg-tts", "video/x-mpeg"}
 
+// mimeAliases are the names TVs give one container in their Sink lists:
+// Samsung lists MKV only as video/x-mkv (AU7700, 2021), and plays it.
+var mimeAliases = [][]string{
+	{"video/x-matroska", "video/x-mkv", "video/mkv"},
+	{"video/mp4", "video/mpeg4"},
+	{"video/x-msvideo", "video/avi", "video/x-avi"},
+}
+
+// aliasesOf is m and its other names.
+func aliasesOf(m string) []string {
+	for _, names := range mimeAliases {
+		for _, n := range names {
+			if strings.EqualFold(n, m) {
+				return names
+			}
+		}
+	}
+	return []string{m}
+}
+
 // ladder is the formats to try, best first, for a source of srcMime on a
 // TV whose Sink list is sink (nil when unknown: try everything), with the
 // variants the gateway can serve.
@@ -53,7 +73,7 @@ func ladder(sink []string, srcMime string, variants []string) []string {
 	var out []string
 	for _, rung := range all {
 		switch {
-		case rung == formatOriginal && takes(srcMime):
+		case rung == formatOriginal && takes(aliasesOf(srcMime)...):
 		case rung != formatOriginal && takes(tsMimes...):
 		default:
 			continue

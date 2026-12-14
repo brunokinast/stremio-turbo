@@ -55,6 +55,71 @@ type Gateway struct {
 	tonemap string               // HDR to SDR tone mapping in re-encoded variants ("" off)
 	probes  map[string]MediaInfo // file path → its probe (Probe)
 	media   *MediaServer
+	// observe hears every request a TV makes (the cast report), and types
+	// overrides a token's media Content-Type: the TV's own name for it.
+	observe func(r *http.Request, status int, bytes int64, took time.Duration)
+	types   map[string]string // published path → Content-Type
+}
+
+// Observe sets who hears the TVs' requests (nil: nobody).
+func (g *Gateway) Observe(f func(r *http.Request, status int, bytes int64, took time.Duration)) {
+	g.mu.Lock()
+	g.observe = f
+	g.mu.Unlock()
+}
+
+// SetType makes a published URL (Publish) answer with this Content-Type
+// ("" resets): a TV vets the type against the one it was told, its own Sink
+// list's name for it (Samsung: video/x-mkv, where the engine says
+// video/x-matroska).
+func (g *Gateway) SetType(published, contentType string) {
+	u, err := url.Parse(published)
+	if err != nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.types == nil {
+		g.types = map[string]string{}
+	}
+	if contentType == "" {
+		delete(g.types, u.EscapedPath())
+	} else {
+		g.types[u.EscapedPath()] = contentType
+	}
+}
+
+// observed counts what a handler wrote, for the observer.
+type observed struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+	ctype  string // replaces the Content-Type the handler sets ("" keeps it)
+}
+
+func (o *observed) WriteHeader(code int) {
+	if o.status == 0 {
+		o.status = code
+		if o.ctype != "" && code < 300 {
+			o.ResponseWriter.Header().Set("Content-Type", o.ctype)
+		}
+	}
+	o.ResponseWriter.WriteHeader(code)
+}
+
+func (o *observed) Write(p []byte) (int, error) {
+	if o.status == 0 {
+		o.WriteHeader(http.StatusOK)
+	}
+	n, err := o.ResponseWriter.Write(p)
+	o.bytes += int64(n)
+	return n, err
+}
+
+func (o *observed) Flush() {
+	if f, ok := o.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // NewGateway serves inner's media paths on the LAN. selfURL is the engine's
@@ -367,8 +432,17 @@ func (g *Gateway) SetMediaSeed(seed string) {
 // ServeHTTP answers a TV: /c/<token>/<media path>, or 404.
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
-	browser, media := g.browser, g.media
+	browser, media, observe := g.browser, g.media, g.observe
+	ctype := g.types[r.URL.EscapedPath()]
 	g.mu.Unlock()
+	if observe != nil || ctype != "" {
+		o := &observed{ResponseWriter: w, ctype: ctype}
+		w = o
+		if observe != nil && !strings.HasSuffix(r.URL.Path, "/tv/poll") { // the TV page polls every second
+			start := time.Now()
+			defer func() { observe(r, o.status, o.bytes, time.Since(start)) }()
+		}
+	}
 	if browser != nil && r.URL.EscapedPath() == "/" && browser.route(w, r, "", "/") {
 		return
 	}

@@ -56,6 +56,7 @@ var ( // tests shorten them
 
 // castSessions holds the one cast in progress (one person, one TV at a time).
 type castSessions struct {
+	trace  castTrace // the last attempt, for GET /cast/report
 	mu     sync.Mutex
 	cur    *types.CastSession
 	ended  time.Time     // when cur stopped being live

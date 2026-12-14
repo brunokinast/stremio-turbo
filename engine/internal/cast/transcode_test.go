@@ -77,3 +77,12 @@ func TestPublishVariant(t *testing.T) {
 		t.Fatalf("HEAD: %d %v", w.Code, w.Header())
 	}
 }
+
+// The TV's TimeSeekRange answer: end and total, or nothing.
+func TestVariantLength_NoProbeNoAnswer(t *testing.T) {
+	g := &Gateway{probes: map[string]MediaInfo{}}
+	r := httptest.NewRequest(http.MethodHead, "/x?t=38", nil)
+	if got := g.variantLength(r, "/nothing"); got != 0 {
+		t.Fatalf("variantLength without a probe = %v, want 0", got)
+	}
+}

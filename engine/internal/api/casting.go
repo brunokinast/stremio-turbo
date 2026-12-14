@@ -1188,6 +1188,10 @@ func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string
 		s.handleCastRetry(w, r)
 		return
 	}
+	if len(seg) == 2 && seg[1] == "report" && r.Method == http.MethodGet {
+		s.handleCastReport(w)
+		return
+	}
 	if len(seg) == 2 && seg[1] == "search" && r.Method == http.MethodPost {
 		// A discovery round now (the cast sheet is open); the result comes
 		// through the state document's cast.devices.

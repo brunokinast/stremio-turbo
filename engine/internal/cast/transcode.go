@@ -277,6 +277,17 @@ func variantStart(r *http.Request) float64 {
 	return start
 }
 
+// variantLength is the copy's length in seconds: the file's, less where the
+// copy starts (the URL's ?t=); 0 when unknown.
+func (g *Gateway) variantLength(r *http.Request, filePath string) float64 {
+	info, ok := g.Probe(r.Context(), filePath)
+	if !ok || info.Duration <= 0 {
+		return 0
+	}
+	start, _ := strconv.ParseFloat(r.URL.Query().Get("t"), 64)
+	return max(info.Duration-start, 0)
+}
+
 // serveVariant streams variant name of the file at path (after the token).
 // The TV may ask for another start with DLNA's TimeSeekRange header; ffmpeg
 // restarts there.
@@ -292,8 +303,15 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 	start := variantStart(r)
 	h := w.Header()
 	if m := nptStart.FindStringSubmatch(r.Header.Get("TimeSeekRange.dlna.org")); m != nil {
+		// DLNA's answer carries the end and the total: "npt=0.000-" alone
+		// makes a Samsung (AU7700, 2021) give up before it asks for the
+		// stream (TimeSeekRange; measured 2026-12-13). Unknown length: no
+		// answer at all, which it also accepts.
 		if s, ok := parseNPT(m[1]); ok {
-			h.Set("TimeSeekRange.dlna.org", "npt="+strconv.FormatFloat(s, 'f', 3, 64)+"-")
+			if total := g.variantLength(r, filePath); total > 0 {
+				f := func(x float64) string { return strconv.FormatFloat(x, 'f', 3, 64) }
+				h.Set("TimeSeekRange.dlna.org", "npt="+f(min(s, total))+"-"+f(total)+"/"+f(total))
+			}
 		}
 	}
 	h.Set("Content-Type", v.Mime)
