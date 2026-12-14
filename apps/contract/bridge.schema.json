@@ -63,7 +63,7 @@
     "autoupdater-show-notif": { "arg": "none", "required": false },
     "player-software-decoding": { "arg": "{reason: 'dolby-vision-5' | 'no-hardware-decoder' | 'decoder-refused', detail?: codec and profile}", "required": false, "description": "the app plays this video with software decoding (more battery, more heat); the UI tells the user" },
     "nearby-screens": { "arg": "{screens: {name: string, address: string}[], searching: boolean, denied?: boolean}", "required": false, "description": "the screens found so far (searching false: the search ended; denied: the permission was refused); the cast sheet lists them, a tap opens open-cast-picker" },
-    "external-display": { "arg": "{name: string | null, width?: number, height?: number, hdr?: boolean}", "required": false, "description": "the video now plays on this second screen (name null: back on the app's own screen); hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller" }
+    "external-display": { "arg": "{name: string | null, width?: number, height?: number, hdr?: boolean}", "required": false, "description": "state: the video now plays on this second screen (name null: back on the app's own screen); sent on every change and again after app-ready while a screen has it, so a UI that (re)starts knows; hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller" }
   },
   "mpv": {
     "properties": {

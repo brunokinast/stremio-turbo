@@ -24,12 +24,20 @@ const castView = (session: CastSession, t: T): CastView => {
             : failed ? t(castErrorKey(session.error ?? 'failed'))
                 : state === 'buffering' ? `${way} · ${t('CAST_BUFFERING')}`
                     : way;
-    const note = !failed && session.format && session.format !== 'original' ? t(`CAST_FORMAT_${session.format.toUpperCase().replace(/-/g, '_')}`) : null;
+    // What the TV gets, and why when it isn't the original (named: an
+    // automatic choice), and what it won't show (HLG's HDR).
+    const format = !failed && session.format && session.format !== 'original' ?
+        t(session.formatReason ? `CAST_REASON_${session.formatReason.toUpperCase()}` : `CAST_FORMAT_${session.format.toUpperCase().replace(/-/g, '_')}`)
+        : null;
+    const notice = !failed && session.notice ? t(`CAST_NOTICE_${session.notice.toUpperCase()}`) : null;
+    const note = [format, notice].filter(Boolean).join(' ') || null;
     return {
         state, heading, line, note,
         address: session.address ? session.address.replace(/^https?:\/\//, '').replace(/\/$/, '') : null,
         position: session.position, duration: session.duration,
         stopLabel: t('CAST_STOP'),
+        volume: session.volume ?? null,
+        muted: session.muted ?? false,
     };
 };
 

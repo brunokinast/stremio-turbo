@@ -27,6 +27,9 @@ type View = {
     position: number,
     duration: number,
     stopLabel: string,
+    // the TV's own volume, 0-100 (null: the TV doesn't take it from the app)
+    volume?: number | null,
+    muted?: boolean,
 };
 
 type Props = {
@@ -48,7 +51,16 @@ type Props = {
     onStop: () => void,
     // a failed cast: play here instead
     onPlayHere?: () => void,
+    // what the TV shows of the subtitle picked here, when not that one
+    subtitlesNote?: string | null,
+    // the TV's volume and mute (DLNA TVs)
+    onVolume?: (volume: number) => void,
+    onMute?: (muted: boolean) => void,
+    // a failed cast: copy what the attempt did, to paste in a message
+    onCopyReport?: () => void,
 };
+
+const VOLUME_STEP = 3;
 
 const stopEvent = (event: React.SyntheticEvent) => event.stopPropagation();
 // The player closes its menus on mousedown, except the one a button toggles.
@@ -59,7 +71,7 @@ const keepSubtitles = (event: React.MouseEvent) => {
     (event.nativeEvent as MouseEvent & { subtitlesMenuClosePrevented?: boolean }).subtitlesMenuClosePrevented = true;
 };
 
-const CastController = ({ className, view, title, artwork, background, seconds, error, onBack, onOpenSheet, onSubtitles, onPlayPause, onSeek, onStop, onPlayHere }: Props) => {
+const CastController = ({ className, view, title, artwork, background, seconds, error, onBack, onOpenSheet, onSubtitles, onPlayPause, onSeek, onStop, onPlayHere, subtitlesNote, onVolume, onMute, onCopyReport }: Props) => {
     const { t } = useTranslation();
     const [drag, setDrag] = useState<number | null>(null);
     const commitSeek = () => {
@@ -126,6 +138,23 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
                             </>
                             : null
                     }
+                    {!connecting && !failed && subtitlesNote ? <div className={styles['format']}>{subtitlesNote}</div> : null}
+                    {
+                        !connecting && !failed && typeof view.volume === 'number' && onVolume && onMute ?
+                            <div className={styles['volume']}>
+                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_DOWN')} onClick={() => onVolume((view.volume ?? 0) - VOLUME_STEP)}>
+                                    <Icon className={styles['icon']} name={'volume-low'} />
+                                </button>
+                                <button className={styles['volume-level']} aria-label={view.muted ? t('CAST_UNMUTE') : t('CAST_MUTE')} title={t('CAST_VOLUME')} onClick={() => onMute(!view.muted)}>
+                                    <Icon className={styles['icon']} name={view.muted ? 'volume-mute' : 'volume-medium'} />
+                                    <span>{view.muted ? '—' : view.volume}</span>
+                                </button>
+                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_UP')} onClick={() => onVolume((view.volume ?? 0) + VOLUME_STEP)}>
+                                    <Icon className={styles['icon']} name={'volume-high'} />
+                                </button>
+                            </div>
+                            : null
+                    }
                     {error ? <div className={styles['error']}>{error}</div> : null}
                     <div className={styles['actions']}>
                         {
@@ -135,6 +164,7 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
                                     <>
                                         <button className={classNames(styles['action'], styles['primary'])} onMouseDown={keepSheet} onClick={onOpenSheet}>{t('CAST_NOT_RIGHT')}</button>
                                         {onPlayHere ? <button className={styles['action']} onClick={onPlayHere}>{t('CAST_BACK_HERE_SHORT')}</button> : null}
+                                        {onCopyReport ? <button className={styles['action']} onClick={onCopyReport}>{t('CAST_COPY_REPORT')}</button> : null}
                                     </>
                                     :
                                     <>

@@ -92,3 +92,18 @@
         }
     }
 }
+// Turbo: an upright phone (the cast controller stays upright) has no room for
+// three columns side by side: they stack, each scrolling its own list.
+@media (orientation: portrait) and (max-width: 640px) {
+    .subtitles-menu-container {
+        height: auto;
+        max-height: 100%;
+        flex-direction: column;
+        overflow-y: auto;
+
+        .languages-container, .variants-container, .subtitles-settings-container {
+            width: auto;
+            max-height: 13rem;
+        }
+    }
+}

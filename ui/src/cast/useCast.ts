@@ -40,8 +40,11 @@ const castStop = (baseUrl: string, deviceId: string) => post(baseUrl, player(dev
 // Seek takes seconds (a load's time is ms, as core sends it).
 const castSeek = (baseUrl: string, deviceId: string, seconds: number) => post(baseUrl, player(deviceId, 'seek'), { time: Math.max(0, seconds) });
 const castSubtitles = (baseUrl: string, deviceId: string, subtitles: CastSubtitles) => post(baseUrl, player(deviceId, 'subtitles'), subtitles);
+// The TV's own volume (0-100) and mute (DLNA TVs: session.volume isn't null).
+const castVolume = (baseUrl: string, deviceId: string, volume: number) => post(baseUrl, `${player(deviceId, 'volume')}?volume=${Math.max(0, Math.min(100, Math.round(volume)))}`);
+const castMute = (baseUrl: string, deviceId: string, muted: boolean) => post(baseUrl, `${player(deviceId, 'mute')}?muted=${muted}`);
 // A search round now; the TVs come through the state.
 const searchTVs = (baseUrl: string) => fetch(new URL('cast/search', baseUrl), { method: 'POST' }).catch(() => undefined);
 
-export { useCast, useCastSession, isLive, listedTVs, castLoad, castPlay, castPause, castStop, castSeek, castSubtitles, searchTVs };
+export { useCast, useCastSession, isLive, listedTVs, castLoad, castPlay, castPause, castStop, castSeek, castSubtitles, castVolume, castMute, searchTVs };
 export type { CastLoad, CastSubtitles };

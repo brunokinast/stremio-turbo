@@ -9,7 +9,7 @@ const { Routes, useGoBack } = require('stremio-router');
 const { Chromecast, ServicesProvider, GamepadProvider } = require('stremio/services');
 const { SmartPlayServices } = require('stremio/smartPlay/notices');
 const { EngineConnector } = require('stremio/engine');
-const { CastKeeper, CastMiniBar } = require('stremio/cast');
+const { CastMiniBar, ScreensBridge } = require('stremio/cast');
 const { FullscreenProvider, ToastProvider, TooltipProvider, ShortcutsProvider, DiscordProvider, CONSTANTS, useBinaryState, useProfile, withCoreSuspender, usePlatform } = require('stremio/common');
 const ServicesToaster = require('./ServicesToaster');
 const SearchParamsHandler = require('./SearchParamsHandler');
@@ -182,7 +182,7 @@ const App = () => {
                                         gamepadModalOpen && <GamepadModal onClose={closeGamepadModal}/>
                                     }
                                     <ServicesToaster />
-                                    <CastKeeper />
+                                    <ScreensBridge />
                                     <CastMiniBar />
                                     <EngineConnector />
                                     <SmartPlayServices />

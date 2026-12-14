@@ -257,9 +257,15 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
     override fun appReady() {
         ready = true
+        queued.removeAll { it.first == "external-display" } // the current one follows
         queued.forEach { (name, arg) -> bridge.signal(name, arg) }
         queued.clear()
+        // external-display is state: a UI that (re)starts learns where the video is.
+        screen?.let { bridge.signal("external-display", screenSignal(it)) }
     }
+
+    private fun screenSignal(screen: ExternalDisplay.Screen) =
+        JSONObject().put("name", screen.name).put("width", screen.width).put("height", screen.height).put("hdr", screen.hdr)
 
     override fun setFullscreen(fullscreen: Boolean) {
         this.fullscreen = fullscreen
@@ -357,7 +363,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         video.visibility = View.GONE // its surface goes, and with it the phone's picture
         fit()
         orient()
-        send("external-display", JSONObject().put("name", screen.name).put("width", screen.width).put("height", screen.height).put("hdr", screen.hdr))
+        send("external-display", screenSignal(screen))
         onScreen(screen.name)
     }
 

@@ -1,7 +1,7 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 const React = require('react');
-const { useParams, useNavigate } = require('react-router');
+const { useParams, useNavigate, useLocation } = require('react-router');
 const { useSearchParams } = require('react-router-dom');
 const classnames = require('classnames');
 const debounce = require('lodash.debounce');
@@ -9,7 +9,7 @@ const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
 const { CenterControls, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
-const { CastSheet, CastController, castView, followCast, screenView, usePlayerCast } = require('stremio/cast');
+const { CastSheet, CastController, castView, followCast, screenView, setParked, usePlayerCast } = require('stremio/cast');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -193,12 +193,31 @@ const Player = () => {
         baseUrl: engineUrl,
         source: castStreamingUrl,
         title: player.title ?? '',
-        poster: metaItemContent?.poster ?? null,
-        selected: player.selected,
         video,
         onTVEnded: React.useCallback((deviceId) => onTVEnded.current?.(deviceId), []),
     });
     playingOnExternalDevice.current = tvCast.casting;
+    // Turbo: while the video plays on a TV or a second screen, the controller shows it, and
+    // leaving the player parks it (stremio/cast parking.ts): the cast goes on, the mini bar
+    // shows it, and it opens again here.
+    const controllerView = tvCast.session !== null ? castView(tvCast.session, t)
+        : externalDisplay !== null ? screenView(externalDisplay, video.state.paused, video.state.time, video.state.duration, t)
+            : null;
+    const routeLocation = useLocation();
+    const parkedHref = `#${routeLocation.pathname}${routeLocation.search}`;
+    const parkActions = React.useRef({});
+    const parkable = tvCast.casting || externalDisplay !== null;
+    React.useEffect(() => {
+        setParked(parkable && controllerView !== null ? {
+            href: parkedHref,
+            title: player.title ?? '',
+            poster: metaItemContent?.poster ?? null,
+            view: controllerView,
+            onPlayPause: () => parkActions.current.onPlayPause(),
+            onStop: () => parkActions.current.onStop(),
+        } : null);
+    });
+    React.useEffect(() => () => setParked(null), []);
     // Turbo: fullscreen (landscape on a phone) only while this phone shows the picture; the
     // cast controller is a portrait remote that follows the phone's own rotation.
     const fullscreenPlayer = useFullscreenPlayer(tvCast.session === null && externalDisplay === null);
@@ -314,6 +333,12 @@ const Player = () => {
         if (playingOnExternalDevice.current) castRef.current.pause();
         video.setPaused(true);
     }, []);
+
+    // Turbo: the mini bar's buttons while the player is parked.
+    parkActions.current = {
+        onPlayPause: tvCast.session !== null ? tvCast.playPause : () => (video.state.paused ? onPlayRequested() : onPauseRequested()),
+        onStop: tvCast.session !== null ? tvCast.stop : releaseExternalDisplay,
+    };
 
     const onPauseRequestedDebounced = React.useCallback(debounce(onPauseRequested, 200), []);
     const onMuteRequested = React.useCallback(() => {
@@ -1177,10 +1202,10 @@ const Player = () => {
                 disabled={subtitlesMenuOpen || speedMenuOpen}
             />
             {
-                tvCast.session !== null || externalDisplay !== null ?
+                controllerView !== null ?
                     <CastController
                         className={styles['layer']}
-                        view={tvCast.session !== null ? castView(tvCast.session, t) : screenView(externalDisplay, video.state.paused, video.state.time, video.state.duration, t)}
+                        view={controllerView}
                         title={player.title ?? ''}
                         artwork={metaItemContent?.poster ?? null}
                         background={metaItemContent?.background ?? null}
@@ -1193,6 +1218,10 @@ const Player = () => {
                         onSeek={tvCast.session !== null ? tvCast.seekTo : (seconds) => onSeekRequested(seconds * 1000)}
                         onStop={tvCast.session !== null ? tvCast.stop : releaseExternalDisplay}
                         onPlayHere={tvCast.playHere}
+                        subtitlesNote={tvCast.session !== null ? tvCast.subtitlesNote : null}
+                        onVolume={tvCast.setVolume}
+                        onMute={tvCast.setMuted}
+                        onCopyReport={tvCast.session !== null ? tvCast.copyReport : undefined}
                     />
                     :
                     null

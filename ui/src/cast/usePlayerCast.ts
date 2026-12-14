@@ -3,22 +3,22 @@
 // The player's side of casting. The engine owns the cast (state "cast"); this
 // starts it on the TV the sheet picked, keeps the local player paused and at
 // the TV's position while the TV plays (so core's progress follows the TV),
-// sends subtitle changes, takes the video back on Stop, and hands the cast
-// to CastKeeper when the player closes with the TV still playing.
+// sends subtitle changes and takes the video back on Stop. Leaving the player
+// while the TV plays parks it (parking.ts): it keeps all of this going.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useToast } from 'stremio/common';
+import { languages, useToast } from 'stremio/common';
 import type { CastSession } from 'stremio/engine';
-import { castErrorKey, CastError } from './castHelp';
-import { followCast, keepCast, setPlayerOpen, takeFollow, type PlayerSelected } from './castKeep';
-import { castLoad, castPause, castPlay, castSeek, castStop, castSubtitles, isLive, useCastSession, type CastSubtitles } from './useCast';
+import { castErrorKey, castReport, CastError } from './castHelp';
+import { clearFollow, followCast, takeFollow } from './parking';
+import { castLoad, castMute, castPause, castPlay, castSeek, castStop, castSubtitles, castVolume, isLive, useCastSession, type CastSubtitles } from './useCast';
 
 const SYNC_MS = 10000;
 // Load errors the TV never saw: the session doesn't say them, a toast does.
 const BEFORE_TV = ['device_gone', 'bad_source', 'no_lan', 'failed'];
 
-type Track = { id: string, url?: string | null, fallbackUrl?: string | null };
+type Track = { id: string, lang?: string, label?: string, origin?: string, url?: string | null, fallbackUrl?: string | null };
 type Video = {
     state: {
         paused: boolean | null,
@@ -38,28 +38,44 @@ type Options = {
     // what the TV plays (null: this stream can't go to a TV)
     source: string | null,
     title: string,
-    poster: string | null,
-    selected: PlayerSelected | null,
     video: Video,
     // the TV reached the end of this video
     onTVEnded?: (deviceId: string) => void,
 };
 
 // The selected subtitle as a TV takes it: an http(s) URL (add-on tracks are
-// shifted by their delay; embedded ones the TV reads from the file).
-const useCastSubtitles = (video: Video): CastSubtitles => {
-    const extraTrack = video.state.extraSubtitlesTracks.find(({ id }) => id === video.state.selectedExtraSubtitlesTrackId);
-    const track = extraTrack ?? video.state.subtitlesTracks.find(({ id }) => id === video.state.selectedSubtitlesTrackId);
-    const trackUrl = track?.fallbackUrl ?? track?.url;
-    const subtitlesSrc = trackUrl && /^https?:\/\//i.test(trackUrl) ? trackUrl : null;
-    const subtitlesDelay = extraTrack ? Math.round(video.state.extraSubtitlesDelay ?? 0) : 0;
-    return useMemo(() => ({ subtitlesSrc, subtitlesDelay }), [subtitlesSrc, subtitlesDelay]);
+// shifted by their delay). A file's own track has no URL: the TV shows the
+// file's text subtitles itself but not picture ones (PGS; Samsung AU7700,
+// measured), so an add-on track in the same language goes with it, named
+// (fallback). none: nothing to send for the track picked here.
+type CastSubs = { subtitles: CastSubtitles, fallback: string | null, none: boolean };
+
+const trackUrl = (track: Track | undefined) => {
+    const url = track?.fallbackUrl ?? track?.url;
+    return url && /^https?:\/\//i.test(url) ? url : null;
 };
 
-const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEnded }: Options) => {
+const useCastSubtitles = (video: Video): CastSubs => {
+    const { selectedExtraSubtitlesTrackId, selectedSubtitlesTrackId, extraSubtitlesTracks, subtitlesTracks, extraSubtitlesDelay } = video.state;
+    const extraTrack = extraSubtitlesTracks.find(({ id }) => id === selectedExtraSubtitlesTrackId);
+    const fileTrack = extraTrack ? undefined : subtitlesTracks.find(({ id }) => id === selectedSubtitlesTrackId);
+    const fileLang = fileTrack?.lang ? languages.toCode(fileTrack.lang) : null;
+    const stand = fileTrack && !trackUrl(fileTrack) && fileLang ?
+        extraSubtitlesTracks.find((track) => track.lang && languages.toCode(track.lang) === fileLang && trackUrl(track) !== null)
+        : undefined;
+    const track = extraTrack ?? (fileTrack && trackUrl(fileTrack) ? fileTrack : stand);
+    const subtitlesSrc = trackUrl(track);
+    const subtitlesDelay = extraTrack ? Math.round(extraSubtitlesDelay ?? 0) : 0;
+    const fallback = stand ? [stand.lang ? languages.label(stand.lang) : null, stand.origin ?? stand.label].filter(Boolean).join(', ') : null;
+    const none = fileTrack !== undefined && subtitlesSrc === null;
+    const subtitles = useMemo(() => ({ subtitlesSrc, subtitlesDelay }), [subtitlesSrc, subtitlesDelay]);
+    return { subtitles, fallback, none };
+};
+
+const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) => {
     const { t } = useTranslation();
     const toast = useToast();
-    const subtitles = useCastSubtitles(video);
+    const { subtitles, fallback: subtitlesFallback, none: noSubtitles } = useCastSubtitles(video);
     const current = useCastSession();
     const mine = current !== null && source !== null && current.source === source ? current : null;
     const live = isLive(mine) ? mine : null;
@@ -113,16 +129,22 @@ const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEn
     }, [live, video]);
 
     // The cast ended: back here, at the TV's position, with the reason.
-    const now = useRef({ live, mine, video, toast, t, onTVEnded });
-    now.current = { live, mine, video, toast, t, onTVEnded };
+    const now = useRef({ live, mine, current, video, toast, t, onTVEnded });
+    now.current = { live, mine, current, video, toast, t, onTVEnded };
     const wasLive = useRef<CastSession | null>(null);
     const over = live === null;
     useEffect(() => {
-        const { live, mine, video, toast, t, onTVEnded } = now.current;
+        const { live, mine, current, video, toast, t, onTVEnded } = now.current;
         const was = wasLive.current;
         wasLive.current = live;
         if (!was || live) return;
         synced.current = 0;
+        if (isLive(current) && current.id === was.id) {
+            // The TV still plays: this player moved to another video, which follows it there.
+            lastPosition.current = 0;
+            return;
+        }
+        clearFollow(); // a video opened now stays here (onTVEnded may follow again)
         if (lastPosition.current > 0) video.setTime(lastPosition.current * 1000);
         const status = mine?.id === was.id ? mine.status : 'stopped';
         if (resumeHere.current) {
@@ -146,33 +168,25 @@ const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEn
         sentSubtitles.current = subtitles;
     }, [subtitles, baseUrl, live]);
 
-    // Next episode while casting: it goes to the same TV.
+    // While a TV plays, the next video (Next episode, another one opened in
+    // this player) goes to the same TV, from where the player resumes it.
+    // (loaded: this source's own time, once the previous video's is gone)
+    const timeOf = useRef<{ source: string | null, cleared: boolean }>({ source: null, cleared: false });
+    if (timeOf.current.source !== source) timeOf.current = { source, cleared: false };
+    if (video.state.time === null) timeOf.current.cleared = true;
+    const loaded = timeOf.current.cleared && video.state.time !== null;
+    const liveDevice = live?.deviceId ?? null;
     useEffect(() => {
-        if (!source) return;
+        if (liveDevice && source) followCast(liveDevice, source);
+    }, [liveDevice, source]);
+    useEffect(() => {
+        if (!source || !loaded) return;
         const follow = takeFollow(source);
-        if (follow !== null) playOn(follow, 0);
-    }, [source, playOn]);
+        if (follow !== null) playOn(follow);
+    }, [source, loaded, playOn]);
     const followNext = useCallback(() => {
         if (live && source) followCast(live.deviceId, source);
     }, [live, source]);
-
-    // Closing the player with the TV playing: CastKeeper keeps it going.
-    const latest = useRef({ live, source, title, poster, selected, href: '' });
-    useEffect(() => {
-        // the player renders once more as it closes, with the next route's address
-        const href = window.location.hash.startsWith('#/player/') ? window.location.href : latest.current.href;
-        latest.current = { live, source, title, poster, selected, href };
-    });
-    useEffect(() => {
-        setPlayerOpen(true);
-        return () => {
-            const l = latest.current;
-            if (l.live && l.source && l.selected && l.href) {
-                keepCast({ source: l.source, href: l.href, selected: l.selected, title: l.title, poster: l.poster });
-            }
-            setPlayerOpen(false);
-        };
-    }, []);
 
     // The controller's commands to the TV; a failed one says why.
     const [error, setError] = useState<string | null>(null);
@@ -195,7 +209,30 @@ const usePlayerCast = ({ baseUrl, source, title, poster, selected, video, onTVEn
         if (baseUrl && live) castPause(baseUrl, live.deviceId).catch(() => undefined);
     }, [baseUrl, live]);
 
-    return { session: shown, casting: live !== null, error, playPause, seekTo, playOn, stop, stopAny, playHere, play, pause, followNext, subtitles };
+    // The TV's volume (DLNA TVs; the session says it when the TV takes it).
+    const setVolume = useCallback((volume: number) => {
+        if (baseUrl && live) run(castVolume(baseUrl, live.deviceId, volume));
+    }, [baseUrl, live, run]);
+    const setMuted = useCallback((muted: boolean) => {
+        if (baseUrl && live) run(castMute(baseUrl, live.deviceId, muted));
+    }, [baseUrl, live, run]);
+
+    // A failed cast: what the attempt did, on the clipboard.
+    const copyReport = useCallback(() => {
+        if (!baseUrl) return;
+        castReport(baseUrl)
+            .then((text) => navigator.clipboard.writeText(text))
+            .then(() => toast.show({ type: 'success', title: t('CAST_REPORT_COPIED'), timeout: 4000 }))
+            .catch((e: unknown) => toast.show({ type: 'error', title: t(castErrorKey(e)), timeout: 4000 }));
+    }, [baseUrl, toast, t]);
+
+    // What the TV shows of the subtitle picked here, when it isn't that one.
+    const subtitlesNote = subtitlesFallback ? t('CAST_SUBS_FALLBACK', { label: subtitlesFallback }) : noSubtitles ? t('CAST_SUBS_NONE') : null;
+
+    return {
+        session: shown, casting: live !== null, error, playPause, seekTo, playOn, stop, stopAny, playHere, play, pause, followNext, subtitles,
+        subtitlesNote, setVolume, setMuted, copyReport,
+    };
 };
 
 export default usePlayerCast;

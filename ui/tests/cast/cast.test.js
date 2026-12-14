@@ -4,7 +4,8 @@
 // live, where the next video goes, and the controller's clock.
 
 const { isLive, listedTVs } = require('../../src/cast/useCast');
-const { followCast, takeFollow, keepCast, castKeepSnapshot } = require('../../src/cast/castKeep');
+const { followCast, takeFollow, setParked, parkingSnapshot } = require('../../src/cast/parking');
+const { mergeScreens, sameMac } = require('../../src/cast/mergeScreens');
 const { formatTime } = require('../../src/cast/castHelp');
 
 const tv = (id, host, kinds) => ({ id, name: id, model: '', host, methods: kinds.map((kind, i) => ({ kind, deviceId: `${id}-${i}` })) });
@@ -34,13 +35,32 @@ describe('followCast', () => {
     });
 });
 
-describe('keepCast', () => {
-    it('keeps what the player left until it\'s cleared', () => {
-        const kept = { source: 's', href: '#/player/x', selected: { stream: {}, streamRequest: null, metaRequest: null, subtitlesPath: null }, title: 'T', poster: null };
-        keepCast(kept);
-        expect(castKeepSnapshot().kept).toBe(kept);
-        keepCast(null);
-        expect(castKeepSnapshot().kept).toBeNull();
+describe('setParked', () => {
+    it('holds what the player parks until it lets go', () => {
+        const parked = { href: '#/player/x', title: 'T', poster: null, view: {}, onPlayPause: () => {}, onStop: () => {} };
+        setParked(parked);
+        expect(parkingSnapshot().parked).toBe(parked);
+        setParked(null);
+        expect(parkingSnapshot().parked).toBeNull();
+    });
+});
+
+describe('mergeScreens', () => {
+    const samsung = { ...tv('Samsung AU7700 55 TV', '192.168.0.100', ['dlna']), mirrorMac: 'b2:99:d7:34:48:de' };
+    it('joins a nearby screen to the TV by its Wi-Fi Direct address, with or without the local bit', () => {
+        expect(sameMac('b2:99:d7:34:48:de', 'B2:99:D7:34:48:DE')).toBe(true);
+        expect(sameMac('b0:99:d7:34:48:de', 'b2:99:d7:34:48:de')).toBe(true);
+        expect(sameMac('b0:99:d7:34:48:df', 'b2:99:d7:34:48:de')).toBe(false);
+        const { tvs, nearby } = mergeScreens([samsung], [{ name: 'Some other name', address: 'b2:99:d7:34:48:de' }, { name: 'Bedroom', address: '02:00:00:00:00:01' }], null);
+        expect(tvs[0].mirror).toBe(true);
+        expect(nearby.map((n) => n.name)).toEqual(['Bedroom']);
+    });
+    it('falls back to the name, and marks the TV the phone mirrors to', () => {
+        const plain = tv('Samsung AU7700 55 TV', '192.168.0.100', ['dlna']);
+        const { tvs, nearby } = mergeScreens([plain], [{ name: '[TV] Samsung AU7700 55 TV', address: 'aa:bb:cc:dd:ee:ff' }], { name: 'Samsung AU7700 55 TV' });
+        expect(tvs[0].mirror).toBe(true);
+        expect(tvs[0].mirroring).toBe(true);
+        expect(nearby).toEqual([]);
     });
 });
 
@@ -73,8 +93,14 @@ describe('the controller\'s view', () => {
         expect(castView(session({ status: 'failed', error: 'tv_no_start' }), t).line).toBe('CAST_ERROR_TV_NO_START');
         expect(castView(session({ status: 'taken' }), t).state).toBe('failed');
     });
-    it('names a converted copy', () => {
+    it('names a converted copy, and why when the engine chose it', () => {
         expect(castView(session({ format: 'ts-h264' }), t).note).toBe('CAST_FORMAT_TS_H264');
+        expect(castView(session({ format: 'ts-remux', formatReason: 'audio' }), t).note).toBe('CAST_REASON_AUDIO');
+        expect(castView(session({ notice: 'hlg_sdr' }), t).note).toBe('CAST_NOTICE_HLG_SDR');
+    });
+    it('gives the TV\'s volume when it takes it from the app', () => {
+        expect(castView(session({ volume: 30, muted: false }), t).volume).toBe(30);
+        expect(castView(session({ volume: null }), t).volume).toBeNull();
     });
     it('on a second screen, follows the local player and warns about SDR', () => {
         const v = screenView({ name: 'Smart View', hdr: false }, false, 61000, 120000, t);

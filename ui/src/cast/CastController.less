@@ -269,6 +269,41 @@
         }
     }
 
+    .volume {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        .volume-button, .volume-level {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            height: 2.5rem;
+            border-radius: 1.25rem;
+
+            &:hover, &:focus-visible {
+                background-color: var(--overlay-color);
+            }
+
+            .icon {
+                width: 1.2rem;
+                height: 1.2rem;
+            }
+        }
+
+        .volume-button {
+            width: 2.5rem;
+        }
+
+        .volume-level {
+            min-width: 4.5rem;
+            padding: 0 0.75rem;
+            font-size: 0.9rem;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
     .actions {
         display: flex;
         flex-wrap: wrap;

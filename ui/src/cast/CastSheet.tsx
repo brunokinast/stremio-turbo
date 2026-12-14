@@ -11,11 +11,13 @@ import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
-import { usePlatform } from 'stremio/common';
+import { usePlatform, useToast } from 'stremio/common';
 import TextInput from 'stremio/components/TextInput';
 import type { CastTV } from 'stremio/engine';
 import useNearbyScreens from './useNearbyScreens';
-import { castErrorKey, checkNetwork, networkVerdict, openBrowserPage, probeFindings, probeHost, startMediaServer, type Verdict } from './castHelp';
+import { mergeScreens } from './mergeScreens';
+import { useScreen } from './screens';
+import { castErrorKey, castReport, checkNetwork, networkVerdict, openBrowserPage, probeFindings, probeHost, startMediaServer, type Verdict } from './castHelp';
 import { isLive, listedTVs, searchTVs, useCast, type CastLoad } from './useCast';
 import styles from './CastSheet.less';
 
@@ -67,6 +69,13 @@ const Help = ({ baseUrl, children }: { baseUrl: string, children: React.ReactNod
     const [host, setHost] = useState('');
     const [result, setResult] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const toast = useToast();
+    const copyReport = useCallback(() => {
+        castReport(baseUrl)
+            .then((text) => navigator.clipboard.writeText(text))
+            .then(() => toast.show({ type: 'success', title: t('CAST_REPORT_COPIED'), timeout: 4000 }))
+            .catch((e: unknown) => toast.show({ type: 'error', title: t(castErrorKey(e)), timeout: 4000 }));
+    }, [baseUrl, toast, t]);
 
     useEffect(() => {
         let active = true;
@@ -116,6 +125,7 @@ const Help = ({ baseUrl, children }: { baseUrl: string, children: React.ReactNod
             {children}
             <div className={styles['help-label']}>{t('CAST_HELP_HOTSPOT_TITLE')}</div>
             <div className={styles['note']}>{t('CAST_HELP_HOTSPOT_STEPS')}</div>
+            <button className={styles['check']} onClick={copyReport}>{t('CAST_COPY_REPORT')}</button>
         </div>
     );
 };
@@ -124,8 +134,10 @@ const CastSheet = React.forwardRef<HTMLDivElement, Props>(({ className, baseUrl,
     const { t } = useTranslation();
     const { shell } = usePlatform();
     const cast = useCast();
-    const nearby = useNearbyScreens();
-    const tvs = listedTVs(cast);
+    const found = useNearbyScreens();
+    const screen = useScreen();
+    // One row per TV: a screen the phone found, or mirrors to, that is a listed TV joins it.
+    const { tvs, nearby } = mergeScreens(listedTVs(cast), found.screens, screen);
     const session = cast?.session ?? null;
     const live = isLive(session) ? session : null;
     const [open, setOpen] = useState<string | null>(null);
@@ -214,7 +226,7 @@ const CastSheet = React.forwardRef<HTMLDivElement, Props>(({ className, baseUrl,
                 load !== null ? tvs.map((tv) => {
                     const methods = tv.methods ?? [];
                     const best = methods[0];
-                    const playing = live !== null && methods.some((m) => m.deviceId === live.deviceId);
+                    const playing = (live !== null && methods.some((m) => m.deviceId === live.deviceId)) || tv.mirroring;
                     const opened = open === tv.id;
                     return (
                         <div key={tv.id} className={classNames(styles['tv'], { [styles['open']]: opened, [styles['playing']]: playing })}>
@@ -222,7 +234,7 @@ const CastSheet = React.forwardRef<HTMLDivElement, Props>(({ className, baseUrl,
                                 <TVIcon />
                                 <span className={styles['text']}>
                                     <span className={styles['label']}>{tv.name}</span>
-                                    <span className={styles['detail']}>{playing ? t('CAST_PLAYING_ON_IT', { way: t(wayKey(live.kind)) }) : t('CAST_TV_ON_NETWORK')}</span>
+                                    <span className={styles['detail']}>{playing ? t('CAST_PLAYING_ON_IT', { way: t(tv.mirroring ? 'CAST_WAY_MIRROR' : wayKey(live?.kind ?? 'dlna')) }) : t('CAST_TV_ON_NETWORK')}</span>
                                 </span>
                                 {playing ? <Icon className={classNames(styles['icon'], styles['selected'])} name={'checkmark'} /> : null}
                                 <Icon className={classNames(styles['icon'], styles['chevron'])} name={'chevron-down'} />
@@ -252,7 +264,7 @@ const CastSheet = React.forwardRef<HTMLDivElement, Props>(({ className, baseUrl,
                 }) : null
             }
             {
-                nearby.screens.map((screen) => (
+                nearby.map((screen) => (
                     <button key={screen.address} className={styles['device']} onClick={onMirrorScreen}>
                         <MirrorIcon />
                         <span className={styles['text']}>
@@ -262,7 +274,7 @@ const CastSheet = React.forwardRef<HTMLDivElement, Props>(({ className, baseUrl,
                     </button>
                 ))
             }
-            {nearby.denied ? <div className={styles['note']}>{t('CAST_NEARBY_DENIED')}</div> : null}
+            {found.denied ? <div className={styles['note']}>{t('CAST_NEARBY_DENIED')}</div> : null}
             {none && load !== null && !help ? <div className={styles['note']}>{t('CAST_SEARCHING')}</div> : null}
             <button className={styles['help-toggle']} aria-expanded={help} onClick={() => setHelp((h) => !h)}>
                 {t('CAST_HELP')}

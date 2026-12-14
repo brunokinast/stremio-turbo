@@ -95,7 +95,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 | `autoupdater-show-notif` | none |  |  |
 | `cache-directory-selected` | {requestId, path, error} |  |  |
 | `discord-status` | {connected} |  |  |
-| `external-display` | {name: string \| null, width?: number, height?: number, hdr?: boolean} |  | the video now plays on this second screen (name null: back on the app's own screen); hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller |
+| `external-display` | {name: string \| null, width?: number, height?: number, hdr?: boolean} |  | state: the video now plays on this second screen (name null: back on the app's own screen); sent on every change and again after app-ready while a screen has it, so a UI that (re)starts knows; hdr: the screen gets HDR (Smart View / Miracast sends SDR); the UI shows the second screen's controller |
 | `interface-scale` | number |  |  |
 | `media-key` | action name |  |  |
 | `mpv-config-selected` | {requestId, path, error} |  |  |

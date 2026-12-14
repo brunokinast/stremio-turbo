@@ -30,7 +30,7 @@ const probeFindings = (probe: CastProbe): string[] => {
 };
 
 // The engine's casting errors carry a code; the sheet shows each one's own text.
-const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host', 'device_gone', 'bad_source', 'not_castable', 'tv_refused', 'tv_unreachable', 'tv_no_start'];
+const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host', 'device_gone', 'bad_source', 'not_castable', 'tv_refused', 'tv_unsupported', 'tv_unreachable', 'tv_no_start'];
 
 class CastError extends Error {
     code: string;
@@ -67,6 +67,14 @@ const startMediaServer = (baseUrl: string, item: MediaItem) => castRequest<{ nam
     body: JSON.stringify({ ...item, time: 0 }),
 });
 
+// What the last cast attempt did, step by step (GET /cast/report): the owner
+// pastes it when a TV misbehaves.
+const castReport = async (baseUrl: string): Promise<string> => {
+    const response = await fetch(new URL('cast/report', baseUrl));
+    if (!response.ok) throw new CastError('failed', `cast/report: ${response.status}`);
+    return response.text();
+};
+
 const checkNetwork = (baseUrl: string) => getJson<CastNetwork>(baseUrl, 'cast/network');
 const probeHost = (baseUrl: string, host: string) => getJson<CastProbe>(baseUrl, `cast/probe?host=${encodeURIComponent(host.trim())}`);
 
@@ -79,6 +87,6 @@ const formatTime = (seconds: number) => {
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 };
 
-export { formatTime, networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer, castRequest, castErrorKey, CastError };
+export { castReport, formatTime, networkVerdict, probeFindings, checkNetwork, probeHost, openBrowserPage, startMediaServer, castRequest, castErrorKey, CastError };
 export type { MediaItem };
 export type { CastNetwork, CastProbe, Verdict };
