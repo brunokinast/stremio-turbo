@@ -771,3 +771,28 @@ func TestExtrasAndTestResidue(t *testing.T) {
 		t.Fatalf("a test's residue kept on disk: %v", err)
 	}
 }
+
+// A deleted torrent's pieces are forgotten: kept, the same torrent added
+// again believed it had them all (it announced as a seeder, fetched nothing
+// and served 504s: the S25, delete, re-add, cast, 2026-12-14).
+func TestDeleteForgetsPieces(t *testing.T) {
+	m, e := newTestEngine(t, 0, newSeasonPackTorrent(t, 256<<10))
+	if m.completion == nil {
+		t.Skip("no completion database")
+	}
+	idx := fileIndex(t, e, "Show.S01E01.mkv")
+	if _, err := m.AddDownload(e.infoHash, idx, types.AddOptions{}, types.DownloadRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	pk := metainfo.PieceKey{InfoHash: metainfo.NewHashFromHex(e.infoHash), Index: 0}
+	if err := m.completion.Set(pk, g.Some(true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RemoveDownload(e.infoHash, idx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the torrent's pieces forgotten", func() bool {
+		c, err := m.completion.Get(pk)
+		return err == nil && !c.Complete
+	})
+}

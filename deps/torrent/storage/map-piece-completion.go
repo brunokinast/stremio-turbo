@@ -113,3 +113,9 @@ func (me *mapPieceCompletion) GetRange(ih infohash.T, begin, end int) iter.Seq[C
 		}
 	}
 }
+
+// ForgetTorrent forgets every piece of a torrent.
+func (me *mapPieceCompletion) ForgetTorrent(ih metainfo.Hash) error {
+	me.m.Delete(ih)
+	return nil
+}

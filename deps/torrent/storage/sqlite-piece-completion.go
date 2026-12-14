@@ -17,6 +17,7 @@ import (
 	"github.com/go-llsqlite/adapter/sqlitex"
 
 	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/types/infohash"
 )
 
 // sqlite is always the default when available.
@@ -94,6 +95,19 @@ func (me *sqlitePieceCompletion) Set(pk metainfo.PieceKey, complete g.Option[boo
 		pk.InfoHash.HexString(), pk.Index, complete.Value)
 	if err != nil {
 		return fmt.Errorf("setting completion for %v: %w", pk, err)
+	}
+	return nil
+}
+
+// ForgetTorrent forgets every piece of a torrent.
+func (me *sqlitePieceCompletion) ForgetTorrent(ih infohash.T) error {
+	me.mu.Lock()
+	defer me.mu.Unlock()
+	if me.closed {
+		return errors.New("closed")
+	}
+	if err := sqlitex.Exec(me.db, `delete from piece_completion where infohash=?`, nil, ih.HexString()); err != nil {
+		return fmt.Errorf("forgetting completion for %v: %w", ih, err)
 	}
 	return nil
 }

@@ -803,7 +803,7 @@ func (m *manager) beginPurge(ih string, e *engine) func() {
 	m.purging[ih] = done
 	return func() {
 		_ = os.RemoveAll(e.path)
-		m.forgetMetainfo(ih)
+		m.forgetTorrent(ih)
 		m.mu.Lock()
 		delete(m.purging, ih)
 		m.mu.Unlock()

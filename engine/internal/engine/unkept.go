@@ -485,7 +485,7 @@ func (m *manager) dropEmptyFolder(ih string) bool {
 	m.dl.mu.Unlock()
 	m.waitPurge(ih)
 	_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, ih))
-	m.forgetMetainfo(ih)
+	m.forgetTorrent(ih)
 	logging.For("engine").Info("removed emptied torrent folder", "info_hash", ih)
 	return true
 }

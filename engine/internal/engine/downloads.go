@@ -790,7 +790,7 @@ func (m *manager) RemoveTorrentData(infoHash string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
-	m.forgetMetainfo(ih)
+	m.forgetTorrent(ih)
 	logging.For("engine").Info("removed torrent data on request", "info_hash", ih)
 	return nil
 }
@@ -898,7 +898,7 @@ func (m *manager) scanLeftovers() {
 	defer func() {
 		for _, ih := range residue {
 			_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, ih))
-			m.forgetMetainfo(ih)
+			m.forgetTorrent(ih)
 			logging.For("engine").Info("deleted a source test's leftovers", "info_hash", ih)
 		}
 	}()
@@ -997,7 +997,7 @@ func (m *manager) deleteDownload(k downloadKey) bool {
 	if !others {
 		m.waitPurge(k.ih)
 		_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, k.ih))
-		m.forgetMetainfo(k.ih)
+		m.forgetTorrent(k.ih)
 		return true
 	}
 	m.deleteFileData(gone)

@@ -139,3 +139,23 @@ func (me *bufferedPieceCompletion) persistChanges(changes []PieceCompletionChang
 	}
 	return nil
 }
+
+// ForgetTorrent drops a torrent's buffered changes and forgets it in the underlying store.
+func (me *bufferedPieceCompletion) ForgetTorrent(ih metainfo.Hash) error {
+	me.mu.Lock()
+	for k := range me.overlay {
+		if k.InfoHash == ih {
+			delete(me.overlay, k)
+		}
+	}
+	for k := range me.dirty {
+		if k.InfoHash == ih {
+			delete(me.dirty, k)
+		}
+	}
+	me.mu.Unlock()
+	if f, ok := me.underlying.(PieceCompletionTorrentForgetter); ok {
+		return f.ForgetTorrent(ih)
+	}
+	return nil
+}

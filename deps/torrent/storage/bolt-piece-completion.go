@@ -14,6 +14,7 @@ import (
 	"go.etcd.io/bbolt"
 
 	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/types/infohash"
 )
 
 const (
@@ -136,6 +137,21 @@ func (me *boltPieceCompletion) delete(pk metainfo.PieceKey) error {
 	})
 	if err != nil {
 		return fmt.Errorf("deleting completion for %v: %w", pk, err)
+	}
+	return nil
+}
+
+// ForgetTorrent forgets every piece of a torrent, in one transaction.
+func (me *boltPieceCompletion) ForgetTorrent(ih infohash.T) error {
+	err := me.db.Update(func(tx *bbolt.Tx) error {
+		c := tx.Bucket(completionBucketKey)
+		if c == nil || c.Bucket(ih[:]) == nil {
+			return nil
+		}
+		return c.DeleteBucket(ih[:])
+	})
+	if err != nil {
+		return fmt.Errorf("forgetting completion for %v: %w", ih, err)
 	}
 	return nil
 }

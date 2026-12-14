@@ -46,6 +46,12 @@ type PieceCompletionBatchSetter interface {
 	SetBatch([]PieceCompletionChange) error
 }
 
+// Optional interface for piece completion implementations that can forget a whole torrent at once
+// (its data was deleted: a torrent added again must not believe it still has its pieces).
+type PieceCompletionTorrentForgetter interface {
+	ForgetTorrent(infohash.T) error
+}
+
 // Optional interface for piece completion implementations that buffer runtime updates and expose a
 // checkpoint hook to persist them later.
 type PieceCompletionCheckpointer interface {

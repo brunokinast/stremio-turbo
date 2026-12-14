@@ -6,6 +6,7 @@ package engine
 
 import (
 	"bytes"
+	"github.com/anacrolix/torrent/storage"
 	"github.com/rivulet-kodi/rivulet-engine/internal/fsutil"
 	"os"
 	"path/filepath"
@@ -77,6 +78,21 @@ func (m *manager) saveMetainfo(ih string, t *torrent.Torrent) {
 func (m *manager) forgetMetainfo(ih string) {
 	if p := m.metainfoPath(ih); p != "" {
 		_ = os.Remove(p)
+	}
+}
+
+// forgetTorrent forgets a torrent whose data was deleted: its saved metadata
+// and its pieces' completion. Kept, the completion made the same torrent
+// added again believe it had every piece: it announced itself as a seeder,
+// fetched nothing and served 504s (the S25, 2026-12-14: delete, re-add, cast).
+func (m *manager) forgetTorrent(ih string) {
+	m.forgetMetainfo(ih)
+	f, ok := m.completion.(storage.PieceCompletionTorrentForgetter)
+	if !ok || !isHexInfoHash(ih) {
+		return
+	}
+	if err := f.ForgetTorrent(metainfo.NewHashFromHex(ih)); err != nil {
+		logging.For("engine").Warn("forgetting a deleted torrent's pieces", "info_hash", ih, "err", err)
 	}
 }
 
