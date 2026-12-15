@@ -3,14 +3,16 @@
 </p>
 
 <p align="center">
-  <b>Stremio for Windows, rebuilt for speed.</b><br>
-  It races the sources and plays the fastest one that keeps up, on a faster open-source torrent engine.
+  <b>Stremio for Windows and Android, rebuilt for speed.</b><br>
+  It races the sources and plays the fastest one that keeps up, on a faster open-source torrent engine,<br>
+  and casts to the TV in the room with nothing to install on it.
 </p>
 
 <p align="center">
   <a href="https://github.com/brunokinast/stremio-turbo/releases/latest"><img src="https://img.shields.io/github/v/release/brunokinast/stremio-turbo?style=flat-square&label=release&color=6b5cf0" alt="Latest release"></a>
   <a href="https://github.com/brunokinast/stremio-turbo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/brunokinast/stremio-turbo/ci.yml?branch=main&style=flat-square&label=tests" alt="Tests status"></a>
   <img src="https://img.shields.io/badge/Windows%2010%20·%2011-x64-171a21?style=flat-square" alt="Windows 10 and 11, x64">
+  <img src="https://img.shields.io/badge/Android%2010+-arm64-171a21?style=flat-square" alt="Android 10 and later, arm64">
   <img src="https://img.shields.io/badge/licence-GPL--2.0%20·%20MIT%20·%20MPL--2.0-171a21?style=flat-square" alt="Licences: GPL-2.0, MIT, MPL-2.0">
 </p>
 
@@ -18,15 +20,18 @@
 
 <p align="center">
   <a href="https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-x64.exe"><img src="docs/readme/button-download.png" alt="Download for Windows" height="60"></a>
+  <a href="https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-android.apk"><img src="docs/readme/button-download-android.png" alt="Download for Android" height="60"></a>
 </p>
 
-<p align="center"><sub>Windows Defender may flag the installer: it isn't code-signed yet. The app updates itself, and every update is verified.<br><a href="#how-its-built">How it's built ↓</a></sub></p>
+<p align="center"><sub>Windows Defender may flag the installer: it isn't code-signed yet. The Windows app updates itself, and every update is verified.<br>On Android, install the APK (allow installs from your browser or files app); a newer APK installs over it, keeping your downloads.<br><a href="#how-its-built">How it's built ↓</a></sub></p>
 
 <hr>
 
 <br>
 
 ## Features
+
+The same app on both: every feature below works on Windows and on Android.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-race-dark.gif">
@@ -48,6 +53,28 @@
   <img src="docs/readme/card-downloads-light.gif" alt="Downloads: an episode or a whole season, each from its fastest source; the next episode downloads while you watch, and downloads finish after the app is closed. The clip scrolls the Downloads screen and switches its tabs." width="100%">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-android-dark.png">
+  <img src="docs/readme/card-android-light.png" alt="On your phone too: the same app on Android, with the same source race, downloads and resume, over mpv with HDR10 and Dolby Vision; downloads go on in the background on Wi-Fi. The picture shows the Android app's home and a show's page." width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-cast-dark.png">
+  <img src="docs/readme/card-cast-light.png" alt="Cast to the TV in the room: it finds the TVs on the Wi-Fi with nothing to install on them (the TV's own player, Google Cast, LG, its browser); a file the TV can't play goes as a converted copy, and the app says so. The picture shows a TV playing a film and the phone as its remote." width="100%">
+</picture>
+
+**Casting, in more detail.** The phone (or the PC) downloads and serves the video; the TV fetches it over the Wi-Fi.
+
+| | How | What it gets |
+|---|---|---|
+| **The TV's own player** | DLNA, on almost every smart TV (Samsung, LG, Sony, Philips, Hisense…) | The original file when the TV can play it (4K HDR included). Otherwise a converted copy, chosen from the formats the TV lists, and the controller says why. Subtitles, seeking, volume and the TV's remote follow. |
+| **Google Cast** | Chromecast, Google TV and Android TVs | The file when the receiver plays it, else an HLS copy |
+| **LG** and **the TV's browser** | an LG TV's browser opened by the app, or an address typed on any TV | The file, or an HLS copy for what a browser can't play |
+| **The TV's media app** | the app shows up as a media server, "Stremio Turbo" | the file, browsed from the TV |
+| **Mirroring** (Android) | Smart View or an HDMI adapter: the app's player draws on the TV | mpv's picture (SDR when mirroring) |
+
+Leave the player while the TV plays and a mini bar follows you through the app. If the TV finishes an episode with binge watching on, the next one starts on the TV. Only what you cast is reachable on the Wi-Fi, and only while it plays.
+
 <br>
 
 ## How fast
@@ -67,11 +94,11 @@ Every run, and how fair the test is: [BENCHMARK.md](BENCHMARK.md).
 
 ## How it's built
 
-Every layer of Stremio, forked, improved and bundled into one installer.
+Every layer of Stremio, forked, improved and shipped as one Windows installer and one Android app. Both apps host the same UI and engine; what differs is a capability in their bridge, never a fork of a feature.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/stack-dark.png">
-  <img src="docs/readme/stack-light.png" alt="Four layers in one installer. Windows app (fork of stremio-shell-ng): starts and adopts the server, mpv, ed25519-signed updates. Web UI (fork of stremio-web): races the sources, downloads, swaps a slow source mid-episode. Streaming server (rivulet-engine, replacing Stremio's closed server.js): open source, downloads API, live source tests. Torrent engine (fork of anacrolix/torrent and go-utp): 8× download speed, uTP acks the whole reorder buffer, the player's bytes first." width="100%">
+  <img src="docs/readme/stack-light.png" alt="Four layers, shipped as a Windows installer and an Android APK. Windows and Android apps (Windows a fork of stremio-shell-ng, Android new): mpv on both, one bridge contract, signed releases. Web UI (fork of stremio-web): races the sources, downloads, swaps a slow source mid-episode. Streaming server (rivulet-engine, replacing Stremio's closed server.js): live source tests, casts to TVs. Torrent engine (fork of anacrolix/torrent and go-utp): 8× download speed, uTP acks the whole reorder buffer, the player's bytes first." width="100%">
 </picture>
 
 **A few decisions worth a look**
@@ -79,13 +106,14 @@ Every layer of Stremio, forked, improved and bundled into one installer.
 - **Fix the cause in the layer that owns it.** No patch scripts or runtime workarounds: each change is a normal commit in its fork. ([UPSTREAMS.md](UPSTREAMS.md))
 - **Prove it in a lab first.** A 150 ms relay with a real libtorrent sender showed uTP's 30-packet selective ack freezing a stream once per lost packet; acking the whole reorder buffer removed it. ([lab](research/findings/10-lab-results.md), [fix](research/findings/12-transport-fixes.md))
 - **Only the player's bytes are urgent.** The chunks mpv needs are asked for first, by deadline, and taken from a slow peer once overdue. ([start-up reads](research/findings/14-startup-reads.md), [critical chunks](research/findings/15-critical-chunks.md))
+- **Measure the real TV.** Casting was built against a Samsung measured request by request: it spells MKV `video/x-mkv`, plays DTS silent while reporting PLAYING, and tells why a load stopped. The app follows the TV's own events and format list. ([finding 58](research/findings/58-samsung-au7700.md))
 - **One health rule for every choice.** 1.25× playback speed picks the source, prepares the next episode, triggers a switch and chooses download sources. ([the picker](research/findings/36-one-picker-next-slot-switching.md))
 
 **Always ahead of the official app.** A release can't be built until every original project's latest code is merged and CI has passed on that exact code ([release workflow](.github/workflows/release.yml)).
 
-**Quality.** About 2,200 tests (Jest, Go, Rust) on every change, run by CI for the folders it touches; 44 findings documents with before-and-after numbers.
+**Quality.** About 2,400 tests (Go, Jest, Rust, Kotlin) on every change, run by CI for the folders it touches, plus the race detector on the engine and a bridge conformance run inside each app; 57 findings documents with before-and-after numbers.
 
-**Stack.** Go · Rust · React · TypeScript · WebView2 · mpv · anacrolix/torrent · Inno Setup · GitHub Actions
+**Stack.** Go · Rust · Kotlin · React · TypeScript · WebView2 · Android WebView · mpv · FFmpeg · anacrolix/torrent · Inno Setup · GitHub Actions
 
 <br>
 
@@ -98,6 +126,7 @@ mise install         # the pinned toolchains
 mise run test        # every folder's checks (test:ui, test:go, test:windows, test:android)
 mise run test:contract windows  # the bridge, run inside an app (apps/contract)
 mise run build       # installer in out/ (-Version x.y.z, -NoSign)
+mise run build:android  # the Android APK (-Abi arm64-v8a for a phone only)
 mise run dev         # the app against the web dev server
 mise run sync        # merge every original project's latest code
 mise run release x.y.z  # CI-checked main, built and published by the Release workflow

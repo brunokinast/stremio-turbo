@@ -747,9 +747,9 @@ function statsHtml(b, theme) {
 // How it's built: every layer of Stremio, forked and improved, bundled by one installer.
 const STACK = [
     // Top to bottom.
-    { name: 'Windows app', fork: 'stremio-shell-ng', tags: ['ed25519-signed self-updates', 'starts and adopts the server', 'mpv player'] },
+    { name: 'Windows and Android apps', origin: 'fork of stremio-shell-ng · Android: new', tags: ['mpv on both', 'one bridge contract', 'signed releases'] },
     { name: 'Web UI', fork: 'stremio-web', tags: ['races the sources', 'swaps a slow source mid-episode', 'downloads'] },
-    { name: 'Streaming server', fork: 'rivulet-engine', tags: ['replaces the closed server.js', 'live source tests', 'downloads API'] },
+    { name: 'Streaming server', fork: 'rivulet-engine', tags: ['replaces the closed server.js', 'live source tests', 'casts to TVs'] },
     { name: 'Torrent engine', fork: 'anacrolix/torrent + go-utp', tags: ['8× download speed', 'uTP acks the whole reorder buffer', "player's bytes first, by deadline"] },
 ];
 
@@ -763,7 +763,7 @@ function stackHtml(theme, iconPng) {
         const inset = (STACK.length - 1 - i) * 14;
         const bg = dark ? `linear-gradient(90deg, ${steps[i]}, ${steps[i]}cc)` : `linear-gradient(90deg, ${steps[i]}24, ${steps[i]}12)`;
         return `<div class="slab" style="margin: 0 ${inset}px; background: ${bg}; border-color: ${dark ? 'rgba(255,255,255,.14)' : steps[i] + '55'}">
-            <div class="who"><div class="name">${l.name}</div><div class="fork">fork of ${l.fork}</div></div>
+            <div class="who"><div class="name">${l.name}</div><div class="fork">${l.origin ?? `fork of ${l.fork}`}</div></div>
             <div class="tags">${l.tags.map((tag, j) => `<span class="tag${j === 0 ? ' lead' : ''}">${tag}</span>`).join('')}</div>
         </div>`;
     }).join('');
@@ -791,13 +791,13 @@ function stackHtml(theme, iconPng) {
         .sync { position: absolute; bottom: 8px; right: 22px; font: 12px Consolas, 'Cascadia Mono', monospace; color: ${t.muted}; }
         .box { padding-bottom: 34px; }
     </style></head><body><div class="box">
-        <div class="badge"><img src="${img}">StremioTurbo-x64.exe <span class="sep">·</span> one installer <span class="sep">·</span> signed self-updates</div>
+        <div class="badge"><img src="${img}">StremioTurbo-x64.exe <span class="sep">·</span> StremioTurbo-android.apk <span class="sep">·</span> signed releases</div>
         <div class="stack">${slabs}</div>
         <div class="sync">↻ kept on every original project's latest code</div>
     </div></body></html>`;
 }
 
-function buttonHtml() {
+function buttonHtml(label = 'Download for Windows') {
     return `<!doctype html><html><head><meta charset="utf-8"><style>
         * { margin: 0; box-sizing: border-box; }
         body { width: 300px; height: 64px; display: flex; }
@@ -807,7 +807,7 @@ function buttonHtml() {
         svg { width: 22px; height: 22px; }
     </style></head><body><a>
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>
-        Download for Windows</a></body></html>`;
+        ${label}</a></body></html>`;
 }
 
 // The banner: the brand on the left, a framed app window on the right (the window frame is CSS,
@@ -973,6 +973,7 @@ async function compose(set = 'library') {
             await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));
         }
         await e.render(buttonHtml(), 300, 64, path.join(DOCS, 'button-download.png'));
+        await e.render(buttonHtml('Download for Android'), 300, 64, path.join(DOCS, 'button-download-android.png'));
         // The feature cards: a still for the chart, GIFs with the clip under the card's hole.
         const tmp = path.join(RAW, 'cards');
         fs.mkdirSync(tmp, { recursive: true });
@@ -1023,11 +1024,71 @@ async function compose(set = 'library') {
     }
 }
 
+// The phone cards: stills from out/readme/phone/ (home.png and details.png from the Android app;
+// controller.png from castrepro's CASTREPRO_SHOTS with CASTREPRO_META=movie/tt1727587, a cast to a
+// stand-in TV, cropped to its controls; tv.jpg that film's backdrop from Cinemeta's images),
+// shown in phone frames inside the card's screen.
+const PHONE_FEATURES = [
+    { name: 'android', side: 'right', screen: [400, 258], shots: ['home.png', 'details.png'],
+        eyebrow: 'Windows and Android', title: 'On your phone too',
+        body: 'The same app on Android: the same source race, downloads and resume, over mpv with HDR10 and Dolby Vision. Downloads go on in the background on Wi-Fi.',
+        stat: 'One app', statLabel: 'the features land on both at once' },
+    { name: 'cast', side: 'left', screen: [400, 258], shots: ['controller.png'], tv: 'tv.jpg', crop: { x: 180, y: 430, w: 410, imageW: 768 },
+        eyebrow: 'On the TV', title: 'Cast to the TV in the room',
+        body: 'Finds the TVs on the Wi-Fi with nothing to install on them: the TV’s own player, Google Cast, LG, its browser. A file it can’t play goes as a converted copy, and the app says so.',
+        stat: 'No TV app', statLabel: 'Samsung, LG, Sony, Google TV…' },
+];
+
+function phoneInner(f) {
+    const [w, h] = f.screen;
+    const ph = h - 36;
+    const pw = Math.round(ph * 384 / 832);
+    const img = (name) => `data:image/png;base64,${fs.readFileSync(path.join(RAW, 'phone', name)).toString('base64')}`;
+    const mime = (name) => name.endsWith('.jpg') ? 'jpeg' : 'png';
+    const src = (name) => img(name).replace('image/png', `image/${mime(name)}`);
+    // A crop ({x, y, w} in the shot's pixels, imageW wide) fills the frame: the controls large enough to read.
+    const phone = (name) => {
+        const c = f.crop;
+        const style = c
+            ? `background:url('${src(name)}') no-repeat; background-size:${Math.round(c.imageW * pw / c.w)}px auto; background-position:-${Math.round(c.x * pw / c.w)}px -${Math.round(c.y * pw / c.w)}px;`
+            : `background:url('${src(name)}') center top / cover no-repeat;`;
+        return `<div style="width:${pw}px;height:${ph}px;border-radius:16px;border:3px solid #2a2840;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.6);background-color:#0c0b11;${style}"></div>`;
+    };
+    // The cast card: the phone as the remote beside a TV showing the film's backdrop.
+    const tv = f.tv ? `<div style="width:${Math.round(w * 0.5)}px;height:${Math.round(w * 0.5 * 9 / 16)}px;border-radius:6px;border:4px solid #1d1c27;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.6);
+        background: url('${src(f.tv)}') center / cover no-repeat"></div>` : '';
+    const inset = f.side === 'right' ? `padding-right:${CARD.bleed}px` : `padding-left:${CARD.bleed}px`;
+    return `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:16px;${inset};
+        background: radial-gradient(90% 120% at 50% 0%, #1f1a4a, #0c0b11)">${tv}${f.shots.map(phone).join('')}</div>`;
+}
+
+async function composePhone() {
+    const dir = path.join(RAW, 'phone');
+    if (!fs.existsSync(dir)) throw new Error('no out/readme/phone: put home.png, details.png and controller.png there');
+    const e = await edge();
+    try {
+        const icon = path.join(ROOT, 'apps', 'windows', 'images', 'stremio.png');
+        for (const theme of ['light', 'dark']) await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));
+        await e.render(buttonHtml(), 300, 64, path.join(DOCS, 'button-download.png'));
+        await e.render(buttonHtml('Download for Android'), 300, 64, path.join(DOCS, 'button-download-android.png'));
+        for (const f of PHONE_FEATURES) {
+            for (const theme of ['light', 'dark']) {
+                const out = path.join(DOCS, `card-${f.name}-${theme}.png`);
+                await e.render(cardHtml(f, theme, phoneInner(f)), CARD.w, CARD.h, out);
+                console.log('wrote', path.relative(ROOT, out));
+            }
+        }
+    } finally {
+        await e.close();
+    }
+}
+
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'bench' && args.length === 2) bench(...args);
+else if (mode === 'compose' && args[0] === 'phone') await composePhone();
 else if (mode === 'compose') await compose(...args);
 else if (mode === 'capture') await capture(args);
 else {
-    console.error('usage: node scripts/readme-images.mjs bench <healthy dir> <thin dir> | capture <set> [blur] [step ...] | compose [library|library-blur|open]');
+    console.error('usage: node scripts/readme-images.mjs bench <healthy dir> <thin dir> | capture <set> [blur] [step ...] | compose [library|library-blur|open|phone]');
     process.exit(2);
 }
