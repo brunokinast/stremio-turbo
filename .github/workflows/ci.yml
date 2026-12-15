@@ -106,6 +106,25 @@ jobs:
           install_args: go
       - run: pwsh -NoProfile -File scripts/test.ps1 ${{ matrix.module }}
 
+  # The race detector over the engine's concurrent parts (downloads, the play service, casting):
+  # their bugs are ordering ones (docs/roadmap/review-2026-12, part 12). Linux: -race needs cgo.
+  race:
+    needs: changes
+    if: contains(needs.changes.outputs.go, 'engine')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+        with:
+          install_args: go
+      - name: go test -race
+        working-directory: engine
+        env:
+          CGO_ENABLED: '1'
+          GOWORK: 'off'
+        run: go test -race -count=1 -p 1 ./internal/engine/... ./internal/play/... ./internal/api/... ./internal/cast/...
+
   windows:
     needs: changes
     if: needs.changes.outputs.windows == 'true'
@@ -202,7 +221,7 @@ jobs:
   # One result per commit: green when every needed job passed (skipped ones didn't need to run).
   ci:
     if: always()
-    needs: [changes, ui, go, windows, android, package]
+    needs: [changes, ui, go, race, windows, android, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
