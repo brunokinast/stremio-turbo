@@ -1,0 +1,153 @@
+# Architecture review, December 2026: the plan
+
+## How the review ran
+Three adversarial reviewers each took one area: [engine.md](engine.md), [ui.md](ui.md) and [apps.md](apps.md). Every finding names its file:line, a failure scenario and a fix. Some were confirmed by throwaway tests:
+- engine H1, M1 and M3, through `go test -overlay`, so the repo was untouched;
+- apps H1, already fixed in b4daf74f1b.
+
+## Summary
+| | high | medium | low |
+|---|---|---|---|
+| engine | 1 | 8 | 6 |
+| UI | 3 | 6 | 7 |
+| apps, bridge, release | 3 (1 fixed) | 8 | 7 |
+
+The findings fall into four structural causes. The parts below fix each cause, not each symptom:
+1. **Trust boundaries that don't hold:**
+   - a LAN token opens the whole engine;
+   - loopback is shared with every Android app;
+   - whatever first takes port 11470 owns the UI's origin;
+   - the Android app accepts a page URL from any intent.
+2. **State with several owners:**
+   - download records are deleted through 7 check-then-act paths;
+   - 5 folder deletes, and only one blocks a reload;
+   - casting commands aren't serialized per TV.
+3. **The parked player is a mode upstream's Player doesn't know.** A hidden player still navigates, takes gamepad input and resumes local playback.
+4. **Facts copied by hand across languages:**
+   - error codes, the space rule, the weak-seeders threshold, the video-file regex;
+   - the Android app's hand parsing of `/state`, which is how the `episodes` break happened.
+
+## Parts (in order)
+
+### 1. LAN gateway: capabilities, not passwords (engine H1)
+- A token maps to the exact paths published for it: a file, plus its HLS and variant ids. The gateway serves only those.
+- The browser page and DLNA Browse hand out only those per-item URLs.
+- Gateway requests never create engines or records, and never take `?tr=`.
+- Revoke a device's token on Stop and when its session ends.
+- Cap `/tx/` encodes at one per device.
+- Test: a token can't reach an unpublished path, a different torrent or `hlsv2?mediaURL=`.
+
+### 2. One owner for a record's life (engine M1, M3, M4, M5, L3, L6)
+- **Releasing a record:**
+  - `Release(ih, idx, origin, cond)` under `dl.mu` replaces internal `Remove` calls. It deletes only when no origin is left, or when `cond` still holds;
+  - `DELETE /downloads` stays the only unconditional delete.
+- **Deleting data:** one `folderVerdict(ih, excluding)` decides purge or mark. Delete, lapse and startup all use it, and it doesn't count the file being deleted.
+- **Exclusive work on a torrent:** `withTorrentExclusive(ih, fn)` makes `EnsureEngine` wait. Every folder delete and `.part` rewrite goes through it.
+- **`Complete` is a cache:** a loaded file that is short of its size clears it and resumes.
+- **Deleting the playing file:** it is refused while it streams, as unkept rows already are.
+- **Tests:** lapse vs promote, Drop vs play, swap timer vs manual, reload during delete, lost pieces.
+
+### 3. Casting: one command lane per TV (engine M2, M7, L5, UI H1's engine side)
+- **One lane per TV:** a goroutine (or mutex) per device runs load, advance, retry and stop.
+- **Stale commands:** each load has a sequence number; a stale poll or `/cast/retry` can't load an older rung. A new load closes the old session's poll when it *starts*.
+- **The TV's remote Stop vs the end:**
+  - the session keeps the last position seen while playing;
+  - `ended` only within a few seconds of the duration;
+  - otherwise a new `stopped-on-tv` status, with that position.
+- **`sinkList`:** only successful answers are cached.
+- **Google Cast:** the connection closes on stop.
+- **Tests:** a fake renderer that reports STOPPED during a second load; remote Stop mid-video.
+
+### 4. The parked player's contract (UI H2, H3, M2, M6, L2, L3, L7)
+- **A pure `castEndAction`:** `castEndAction(was, now, {parked, resumeHere, binge, hasNext})` makes every end decision; the hook only carries it out. Table-tested.
+- **What a parked player never does:**
+  - navigate;
+  - show its picture or resume playback;
+  - take gamepad or wheel input (Media Session stays, so the OS media keys drive the TV).
+- **Endings while parked:**
+  - failed or taken: a toast with the reason;
+  - stopped: "Stopped on <TV>".
+- **Second screen:** "Play on this phone" reopens the player.
+- **Smaller fixes:**
+  - the start hold is keyed by stream URL, not by mount;
+  - `setParked` publishes only real changes;
+  - no TV follow on Back (POP).
+- **Moving our code out of upstream's file:**
+  - our code in upstream's `Player.js` moves into `usePlayerTurbo`, leaving a few one-line hooks;
+  - the dead `playbackDevices` goes.
+- **Tests:** `getNextViews` and `castEndAction`.
+
+### 5. Facts come from the engine (UI M1, M3, M4, L1, L4, L5, L6, arch 3, arch 5)
+- **Error codes:**
+  - the engine's error codes (play, cast and `ahead-failed`'s reason) become generated unions;
+  - the UI maps them with `Record<Code, string>`, so a missing text fails `tsc`;
+  - one engine client and one error type (casting joins `engineFetch`).
+- **Season rows and downloads:**
+  - the engine publishes `SeasonRow.fits` and `SeasonRow.weak`, plus `Download.playable` and an always-set `type`;
+  - the UI's `SPARE`, `WEAK_SEEDERS`, `NOT_VIDEO` and type guesses go.
+- **State store:**
+  - a fatal stream error (non-200) falls back to polling at once;
+  - one sync in flight;
+  - nothing republishes when `rev` hasn't changed.
+- **Small UI fixes:**
+  - the delete dialog reads live sizes and says when playing items were skipped;
+  - the mini bar's height pads every scroll area;
+  - the controller's ± steps are relative;
+  - the remaining labels and units go through i18n.
+
+### 6. Android hardening (apps H2, H3 part 1, M2, M3, M4, L1, L2, L3, L4, L6)
+- **Untrusted input:**
+  - `webui-url`, `mpv-diag`, `mpv-opts` and `surface-fps` only in debug builds, and only for localhost;
+  - intents take only `content://` torrents.
+- **The engine:**
+  - the engine is "ready" only when `/settings` echoes this launch's secret;
+  - an engine that stops is noticed and restarted, and KeepAlive treats a dead engine as idle;
+  - KeepAlive follows `/state/stream` instead of polling the whole state every 3 s.
+- **The WebView:**
+  - navigation stays on the UI's origin; other links open in the browser, and `magnet:`/`stremio:` go to open-media;
+  - `onRenderProcessGone` rebuilds the WebView instead of killing the process (and the engine);
+  - a page reload resets the bridge (`ready`, `reply`) and queues opens until `app-ready`.
+- **Small fixes:**
+  - `win-visibility-changed` on app-ready, onStart and onStop;
+  - the foreground service stops itself (no start/stop race).
+
+### 7. Loopback authentication (engine M8, apps H3 part 2): **decision needed**
+- **The secret:** a per-launch API secret from the app. It goes to the engine through the environment and to the UI through INIT. The engine requires it on every non-media route; media routes keep their path tokens.
+- **The UI's origin:** off the TCP port, so a squatter can't own it:
+  - Android: `WebViewAssetLoader`;
+  - Windows: a virtual host mapping.
+
+  It touches the contract, the UI, both apps and the engine in one commit (the bridge rule).
+
+### 8. Windows app (apps M1, M8, L5, arch 6)
+- mpv observers deduplicated, as Android does.
+- ffmpeg and ffprobe built from the same recipe as Android's (9.1).
+- The updater matches the architecture.
+- The dead `dragdrop` and the IPC dev-mode leftovers removed.
+
+### 9. Bridge contract (apps M7)
+- Real JSON Schema for the args.
+- `sub-add`/`sub-remove` listed with their capability.
+- `bridgeVersion` in INIT.
+- The UI contract test covers stremio-video's ShellVideo.
+- Conformance gains: repeated observe, reload with app-ready resends, and the navigation policy.
+
+### 10. Release pipeline (apps M5, M6): **decision needed**
+- **Signing the Windows update:** a separate job on a fresh runner, which runs no package manager and uses a protected `release` environment.
+- **Android:** a release build signed with a real key, built by the Release workflow. Optionally an in-app update through the same ed25519 descriptor.
+
+### 11. Durable download intent (engine M6)
+- A job is saved when it starts, as a pending record per video.
+- At startup it resumes, or fails visibly.
+
+### 12. Checks that would have caught these (engine L4, apps arch 3)
+- A `go test -race` job in CI, on Linux, which has gcc.
+- The conformance page on the Android emulator in CI.
+
+### 13. Casting moves out of upstream's file (engine arch 4)
+- `internal/cast` owns devices and sessions, with the lane from part 3.
+- `api` only translates HTTP.
+- Upstream's `casting.go` returns to near-upstream.
+
+## Then
+The README rework, which presents the Windows and Android features together.
