@@ -271,3 +271,11 @@ The README rework, which presents the Windows and Android features together.
   - A job a restart cut short is published as failed with the new reason `interrupted`, until dismissed. The UI, the Android notification and the toasts say it in words.
   - Races aren't resumed: their sources were the page's, gone with the restart.
   - Test: `TestInterruptedJobShowsFailed`.
+- **Part 12 (checks):**
+  - CI has a Linux `race` job: `go test -race` over `internal/engine`, `play`, `api` and `cast`, on every push that touches the engine.
+  - **Not done:** conformance on an Android emulator in CI. It's slow and flaky on hosted runners (this PC's emulator wedged once during this work); the Android contract still runs by hand.
+- **Part 13 (casting's file):**
+  - `casting.go` was 846 of 913 lines ours, so it's now openly owned: a header says so, and so does `engine/CLAUDE.md`.
+  - Finding TVs moved to `casting_discovery.go`: SSDP, the device cache, typed addresses and the hardened UPnP client.
+  - Reverting toward upstream would undo the TV-verified behaviour.
+  - **Not done:** moving devices and sessions into `internal/cast` behind a per-TV goroutine. Part 3's lanes give the serialization that move was for, and the rest is churn on code the real TV verified.

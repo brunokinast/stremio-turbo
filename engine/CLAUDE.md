@@ -12,3 +12,4 @@ The streaming server of Stremio Turbo, forked from [rivulet-kodi/rivulet-engine]
 - Checks before committing: `mise run test:go` from the root (`gofmt -s -l` clean, `go vet`, `go test -p 1 ./...`). On Windows, `TestArchiveResolveLocalPath_SymlinkEscape` needs symlink privileges and `cmd/librivulet-engine` needs cgo; both fail locally regardless of changes.
 - `go.mod` uses `deps/torrent` and `deps/go-utp` through `replace`s.
 - Build: `mise run build` from the root (installer in `out/`); install it with the app closed.
+- Owned upstream files: `internal/api/casting.go` was rewritten (casting is ours: `casting_*.go`, `internal/cast`); merge upstream changes to it by hand.
