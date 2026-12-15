@@ -86,7 +86,12 @@ const openTV = async (c, name) => {
 };
 
 async function openPlayer(c, url) {
-    await evaluate(c, `window.core.encodeStream({ url: ${JSON.stringify(url)}, name: 'castrepro', description: 'castrepro' }).then((e) => { location.hash = '#/player/' + encodeURIComponent(e); return true; })`, { strict: true });
+    // CASTREPRO_META=<type>/<id>[/<videoId>]: the player gets that title's details from Cinemeta
+    // (its name, poster and backdrop on the controller: the README's shots).
+    const meta = process.env.CASTREPRO_META?.split('/');
+    const tail = meta ? ['https://v3-cinemeta.strem.io/manifest.json', 'https://v3-cinemeta.strem.io/manifest.json', meta[0], meta[1], meta[2] ?? meta[1]]
+        .map((p) => '/' + encodeURIComponent(p)).join('') : '';
+    await evaluate(c, `window.core.encodeStream({ url: ${JSON.stringify(url)}, name: 'castrepro', description: 'castrepro' }).then((e) => { location.hash = '#/player/' + encodeURIComponent(e) + ${JSON.stringify(tail)}; return true; })`, { strict: true });
     // The control bar shows once the player is up.
     return until(() => evaluate(c, `!!document.querySelector('[class*="control-bar-button"]')`), 30000);
 }
@@ -119,7 +124,8 @@ const record = (path, ok, detail) => {
     console.log(`${ok ? 'OK  ' : 'FAIL'} ${path}: ${JSON.stringify(detail)}`);
 };
 
-const tv = await startTV();
+// CASTREPRO_TV_NAME: the stand-in TV's name (the README's shots say "Living room TV").
+const tv = await startTV(process.env.CASTREPRO_TV_NAME ? { name: process.env.CASTREPRO_TV_NAME } : {});
 const media = isUrl ? { url: file, close: () => {} } : await serveFile(file);
 const page = await appPage(process.env.CDP_PORT || 9222, ['http://127.0.0.1:11470/web/', 'http://127.0.0.1:8080/']);
 const c = await cdp(page.webSocketDebuggerUrl);

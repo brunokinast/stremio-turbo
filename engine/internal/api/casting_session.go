@@ -489,7 +489,18 @@ func (s *server) castStatusOf(dev CastingDevice) (castStatusReply, bool) {
 // source itself).
 func (c *casting) ours(trackURI, source string) bool {
 	base := c.gateway.Base()
-	return (base != "" && strings.HasPrefix(trackURI, base)) || trackURI == source
+	return (base != "" && strings.HasPrefix(trackURI, base)) || trackURI == source || withoutQuery(trackURI) == withoutQuery(source)
+}
+
+// withoutQuery is a URL without its query: a remote source reaches the TV
+// with the subtitles the engine added (?subtitles=…), still the same file.
+func withoutQuery(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	u.RawQuery, u.Fragment = "", ""
+	return u.String()
 }
 
 // bufferedReply is an in-memory ResponseWriter: the session runs commands

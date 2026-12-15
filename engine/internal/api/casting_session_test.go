@@ -378,3 +378,16 @@ func TestStopKind(t *testing.T) {
 		}
 	}
 }
+
+// A remote source reaches the TV with the subtitles the engine added: still
+// ours, not "taken" (found with castrepro and an add-on's subtitles).
+func TestOursIgnoresTheAddedQuery(t *testing.T) {
+	c := &casting{gateway: newCastingTestServer(t).cast.gateway}
+	src := "http://192.168.0.9:8000/film.mp4"
+	if !c.ours(src+"?subtitles=http%3A%2F%2Fx%2Fs.srt", src) {
+		t.Fatal("the source with its subtitles query isn't ours")
+	}
+	if c.ours("http://192.168.0.9:8000/other.mp4", src) {
+		t.Fatal("another file is ours")
+	}
+}
