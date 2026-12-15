@@ -187,3 +187,14 @@ The README rework, which presents the Windows and Android features together.
   - A session that ends on the TV revokes its token, in the lane, unless a newer cast took the device.
   - `sinkList` caches only an answer; a failure is asked again after a minute.
   - A Google Cast connection closes on stop.
+- **Part 4 (parked player):**
+  - **The cast's end:** `cast/castEnd.ts` decides it, by status × parked × resumeHere × binge watching. Parked, the player never navigates. The end follows the next episode on the TV (`moveParked`: the router moves the parked view to the next player address, same key), or the player closes with a toast that names the TV and the reason. A parked player never shows its picture or plays here. The Smart View "Play on this phone" opens the player first.
+  - **Input:** gamepad and content navigation register only while the route has focus. `useContentGamepadNavigation` gained an `enabled` argument.
+  - **Smaller fixes:**
+    - the start hold is keyed by the stream, so a reused (parked) player takes it;
+    - `setParked` publishes only real changes.
+  - **Moved out of upstream's file:** the casting block left `Player.js` for `routes/Player/usePlayerTurbo.ts`. The router's view logic is pure and tested in `router/views.ts`.
+  - **Tests:** `tests/cast/castEnd.test.js` and `tests/router/views.test.js`. castrepro dlna and leave pass against the dev app.
+  - **Not done:**
+    - L7 (Back into an older player while one is parked) stays as upstream's behaviour;
+    - `playbackDevices` isn't dead (upstream's OptionsMenu uses it).

@@ -222,7 +222,7 @@ const useSmartPlay = ({ groups, streamsLoading, metaId, videoId, libraryItem, ru
         }
         // The player holds the start when the engine says so (set up before
         // the player loads).
-        holdNextStart(shell, result.hold === true);
+        holdNextStart(shell, result.hold === true, result.source.stream);
         const original = tiers.flatMap((tier) => tier.sources).find((source) => source.infoHash === result.source.infoHash && source.fileIdx === result.source.fileIdx);
         core.transport.analytics({ event: 'StreamClicked', args: { stream: original?.stream ?? result.source.stream } });
         navigate(toPath(player));

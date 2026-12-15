@@ -11,20 +11,23 @@ import { usePlatform, useToast } from 'stremio/common';
 import { useScreen } from 'stremio/cast';
 import type { Screen } from 'stremio/cast/screens';
 
-const useExternalDisplay = () => {
+// parked: the player is hidden (parking.ts); a screen that goes then closes it.
+const useExternalDisplay = (parked = false) => {
     const { shell } = usePlatform();
     const { t } = useTranslation();
     const toast = useToast();
     const screen = useScreen();
     const releasing = useRef(false);
     const previous = useRef<Screen | null>(screen);
+    const parkedNow = useRef(parked);
+    parkedNow.current = parked;
 
     // The TV went away by itself (not "Back to this phone"): say so.
     useEffect(() => {
         const was = previous.current;
         previous.current = screen;
         if (screen !== null || was === null) return;
-        if (!releasing.current) toast.show({ type: 'info', title: t('CAST_BACK_ON_PHONE', { name: was.name }), timeout: 5000 });
+        if (!releasing.current) toast.show({ type: 'info', title: t(parkedNow.current ? 'CAST_SCREEN_GONE_PARKED' : 'CAST_BACK_ON_PHONE', { name: was.name }), timeout: 5000 });
         releasing.current = false;
     }, [screen, toast, t]);
 

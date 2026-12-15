@@ -22,9 +22,10 @@ type Parked = {
 };
 
 // follow: the TV the next video goes to, and the source it follows from
-type Snapshot = { parked: Parked | null, follow: { deviceId: string, from: string } | null };
+// move: the address the parked player moves to (the next episode on the TV), counted
+type Snapshot = { parked: Parked | null, follow: { deviceId: string, from: string } | null, move: { path: string, seq: number } | null };
 
-let snapshot: Snapshot = { parked: null, follow: null };
+let snapshot: Snapshot = { parked: null, follow: null, move: null };
 const listeners = new Set<() => void>();
 const set = (next: Partial<Snapshot>) => {
     snapshot = { ...snapshot, ...next };
@@ -38,11 +39,26 @@ const subscribe = (l: () => void) => {
 };
 const getSnapshot = () => snapshot;
 
-// The player: park me while this plays elsewhere (null: not casting).
+const sameView = (a: CastView, b: CastView) => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof CastView>;
+    return [...keys].every((k) => a[k] === b[k]);
+};
+const sameParked = (a: Parked | null, b: Parked | null) => a === b || (a !== null && b !== null &&
+    a.href === b.href && a.title === b.title && a.poster === b.poster && sameView(a.view, b.view));
+
+// The player: park me while this plays elsewhere (null: not casting). The
+// player calls it on every render; only a change reaches the listeners.
 const setParked = (parked: Parked | null) => {
-    if (parked === null && snapshot.parked === null) return;
+    if (sameParked(parked, snapshot.parked)) {
+        // the same view: its actions are the player's latest without a re-render
+        if (parked !== null && snapshot.parked !== null) Object.assign(snapshot.parked, { onPlayPause: parked.onPlayPause, onStop: parked.onStop });
+        return;
+    }
     set({ parked });
 };
+// The parked player moves to the next video (its router path), staying
+// parked: the next episode plays on the TV without moving the user.
+const moveParked = (path: string) => set({ move: { path, seq: (snapshot.move?.seq ?? 0) + 1 } });
 // The next video goes to this TV (Next episode, another video while a TV
 // plays); the player takes it once the new stream is loaded.
 const followCast = (deviceId: string, from: string) => set({ follow: { deviceId, from } });
@@ -58,8 +74,9 @@ const takeFollow = (source: string): string | null => {
 };
 
 const useParking = () => useSyncExternalStore(subscribe, getSnapshot);
+const useParkedMove = () => useSyncExternalStore(subscribe, () => snapshot.move);
 // Whether the player asks to be parked (the router reads only this).
 const useParkable = () => useSyncExternalStore(subscribe, () => snapshot.parked !== null);
 
-export { setParked, followCast, clearFollow, takeFollow, useParking, useParkable, getSnapshot as parkingSnapshot };
+export { setParked, moveParked, followCast, clearFollow, takeFollow, useParking, useParkable, useParkedMove, getSnapshot as parkingSnapshot };
 export type { Parked };

@@ -1,15 +1,16 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
 const React = require('react');
-const { useParams, useNavigate, useLocation } = require('react-router');
+const { useParams, useNavigate } = require('react-router');
 const { useSearchParams } = require('react-router-dom');
 const classnames = require('classnames');
 const debounce = require('lodash.debounce');
 const { useTranslation } = require('react-i18next');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
 const { useCore } = require('stremio/core');
-const { CenterControls, useExternalDisplay, useFullscreenPlayer, useScreenSubtitles, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
-const { CastSheet, CastController, castView, followCast, screenView, setParked, usePlayerCast } = require('stremio/cast');
+const { CenterControls, usePinch, useSoftwareDecodingNotice, useTouchTaps, useVideoRect } = require('stremio/phonePlayer');
+const { CastSheet, CastController } = require('stremio/cast');
+const { default: usePlayerTurbo } = require('./usePlayerTurbo');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const { useSettings, useProfile, useFullscreen, useBinaryState, useToast, useStreamingServer, withCoreSuspender, usePlatform, useShortcut, getKeyboardShortcutKey, getKeyboardShortcutKeys, useDiscord, EMPTY_DISCORD_TIMESTAMPS, getPlaybackDiscordActivity } = require('stremio/common');
@@ -94,8 +95,6 @@ const Player = () => {
     const barPressed = React.useRef(false);
     const [fullscreen, , , toggleFullscreen, , setVideoElement] = useFullscreen();
     useSoftwareDecodingNotice();
-    // Turbo: the app's own second screen (Smart View, HDMI) has the video.
-    const { screen: externalDisplay, release: releaseExternalDisplay } = useExternalDisplay();
 
     React.useEffect(() => {
         const el = video.containerRef.current?.querySelector('video');
@@ -186,58 +185,26 @@ const Player = () => {
     // The engine's API, on loopback (as ui/src/engine uses it): streamingServer.baseUrl is the
     // address the engine advertises to other devices, which the API (bound to 127.0.0.1) refuses.
     const engineUrl = streamingServer.selected?.transportUrl ?? null;
-    // Turbo: casting (ui/src/cast). The engine plays it on the TV; this player waits paused at the
-    // TV's position, so progress follows the TV.
-    const onTVEnded = React.useRef(null);
-    const tvCast = usePlayerCast({
-        baseUrl: engineUrl,
-        source: castStreamingUrl,
+    // Turbo: casting and the second screen (usePlayerTurbo): the controller, parking, the cast sheet.
+    const turbo = usePlayerTurbo({
+        engineUrl,
+        castUrl: castStreamingUrl,
         title: player.title ?? '',
+        poster: metaItemContent?.poster ?? null,
         video,
-        onTVEnded: React.useCallback((deviceId) => onTVEnded.current?.(deviceId), []),
+        routeFocused,
+        bingeWatching: profile.settings.bingeWatching,
+        nextVideo: isEpg ? null : player.nextVideo,
+        ended,
+        goNext: nextVideo,
+        shell: platform.shell,
+        closeCastMenu: closeCastDevicesMenu,
+        t,
     });
+    const { tvCast, controllerView, fullscreenPlayer, onCastPlayOn, onCastThisPhone, onMirrorScreen } = turbo;
     playingOnExternalDevice.current = tvCast.casting;
-    // Turbo: while the video plays on a TV or a second screen, the controller shows it, and
-    // leaving the player parks it (stremio/cast parking.ts): the cast goes on, the mini bar
-    // shows it, and it opens again here.
-    const controllerView = tvCast.session !== null ? castView(tvCast.session, t)
-        : externalDisplay !== null ? screenView(externalDisplay, video.state.paused, video.state.time, video.state.duration, t)
-            : null;
-    const routeLocation = useLocation();
-    const parkedHref = `#${routeLocation.pathname}${routeLocation.search}`;
-    const parkActions = React.useRef({});
-    const parkable = tvCast.casting || externalDisplay !== null;
-    React.useEffect(() => {
-        setParked(parkable && controllerView !== null ? {
-            href: parkedHref,
-            title: player.title ?? '',
-            poster: metaItemContent?.poster ?? null,
-            view: controllerView,
-            onPlayPause: () => parkActions.current.onPlayPause(),
-            onStop: () => parkActions.current.onStop(),
-        } : null);
-    });
-    React.useEffect(() => () => setParked(null), []);
-    // Turbo: fullscreen (landscape on a phone) only while this phone shows the picture; the
-    // cast controller is a portrait remote that follows the phone's own rotation.
-    const fullscreenPlayer = useFullscreenPlayer(tvCast.session === null && externalDisplay === null);
     const castRef = React.useRef(tvCast);
     castRef.current = tvCast;
-    // Turbo: on a second screen (Smart View, HDMI) mpv takes the add-on subtitle too, for the TV.
-    // (Add-on tracks only: mpv has the embedded ones already.)
-    useScreenSubtitles(externalDisplay?.name ?? null, engineUrl, video.state.selectedExtraSubtitlesTrackId ? tvCast.subtitles.subtitlesSrc : null, tvCast.subtitles.subtitlesDelay);
-    const onCastPlayOn = React.useCallback((deviceId) => {
-        tvCast.playOn(deviceId);
-        closeCastDevicesMenu();
-    }, [tvCast.playOn]);
-    const onCastThisPhone = React.useCallback(() => {
-        tvCast.stopAny();
-        closeCastDevicesMenu();
-    }, [tvCast.stopAny]);
-    const onMirrorScreen = React.useCallback(() => {
-        platform.shell.send('open-cast-picker');
-        closeCastDevicesMenu();
-    }, [platform.shell, closeCastDevicesMenu]);
     const [error, setError] = React.useState(null);
 
     const VIDEO_SCALES = ['contain', 'cover', 'fill'];
@@ -294,12 +261,6 @@ const Player = () => {
         }
     }, [isEpg, player.nextVideo, profile.settings.bingeWatching, handleNextVideoNavigation, ended, nextVideo, goBack]);
 
-    // Turbo: the TV finished this video: the next one follows on the same TV (binge watching).
-    onTVEnded.current = (deviceId) => {
-        if (!isEpg && player.nextVideo !== null && profile.settings.bingeWatching && castStreamingUrl) followCast(deviceId, castStreamingUrl);
-        onEnded();
-    };
-
     const onError = React.useCallback((error) => {
         console.error('Player', error);
         if (error.critical) {
@@ -334,11 +295,8 @@ const Player = () => {
         video.setPaused(true);
     }, []);
 
-    // Turbo: the mini bar's buttons while the player is parked.
-    parkActions.current = {
-        onPlayPause: tvCast.session !== null ? tvCast.playPause : () => (video.state.paused ? onPlayRequested() : onPauseRequested()),
-        onStop: tvCast.session !== null ? tvCast.stop : releaseExternalDisplay,
-    };
+    // Turbo: the controller's and the mini bar's buttons reach the player's own handlers.
+    turbo.local.current = { onEnded, onPlayRequested, onPauseRequested };
 
     const onPauseRequestedDebounced = React.useCallback(debounce(onPauseRequested, 200), []);
     const onMuteRequested = React.useCallback(() => {
@@ -613,9 +571,11 @@ const Player = () => {
         }
     }, [onSeekPrev, onSeekNext, onVolumeUp, onVolumeDown]);
 
-    useContentGamepadNavigation(playerRef, GAMEPAD_HANDLER_ID);
+    // Turbo: a parked player takes no input (the visible screen does).
+    useContentGamepadNavigation(playerRef, GAMEPAD_HANDLER_ID, routeFocused);
 
     React.useEffect(() => {
+        if (!routeFocused) return;
         gamepad?.on('buttonX', GAMEPAD_HANDLER_ID, onPlayPause);
         gamepad?.on('analogRight', GAMEPAD_HANDLER_ID, onGamepadSeekAndVol);
 
@@ -623,7 +583,7 @@ const Player = () => {
             gamepad?.off('buttonX', GAMEPAD_HANDLER_ID);
             gamepad?.off('analogRight', GAMEPAD_HANDLER_ID);
         };
-    }, [onPlayPause, onGamepadSeekAndVol]);
+    }, [routeFocused, onPlayPause, onGamepadSeekAndVol]);
 
     React.useEffect(() => {
         setError(null);
@@ -1214,9 +1174,9 @@ const Player = () => {
                         onBack={goBack}
                         onOpenSheet={toggleCastDevicesMenu}
                         onSubtitles={toggleSubtitlesMenu}
-                        onPlayPause={tvCast.session !== null ? tvCast.playPause : () => (video.state.paused ? onPlayRequested() : onPauseRequested())}
+                        onPlayPause={turbo.onPlayPause}
                         onSeek={tvCast.session !== null ? tvCast.seekTo : (seconds) => onSeekRequested(seconds * 1000)}
-                        onStop={tvCast.session !== null ? tvCast.stop : releaseExternalDisplay}
+                        onStop={turbo.onStop}
                         onPlayHere={tvCast.playHere}
                         subtitlesNote={tvCast.session !== null ? tvCast.subtitlesNote : null}
                         onVolume={tvCast.setVolume}

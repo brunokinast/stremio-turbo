@@ -34,13 +34,15 @@ const getActiveScope = (fallback: HTMLDivElement | null): HTMLElement | null => 
 
 const useContentGamepadNavigation = (
     sectionRef: React.RefObject<HTMLDivElement>,
-    gamepadHandlerId: string
+    gamepadHandlerId: string,
+    enabled = true
 ) => {
     const gamepad = useGamepad();
     const lastFocused = useRef<HTMLDivElement | null>(null);
     const wasInOverlay = useRef(false);
 
     useEffect(() => {
+        if (!enabled) return;
         const handleGamepadNavigation = (
             direction: 'left' | 'right' | 'up' | 'down'
         ) => {
@@ -153,7 +155,7 @@ const useContentGamepadNavigation = (
             gamepad?.off('analog', gamepadHandlerId, onAnalog);
             gamepad?.off('buttonA', gamepadHandlerId, onSelect);
         };
-    }, [gamepad, gamepadHandlerId, sectionRef]);
+    }, [gamepad, gamepadHandlerId, sectionRef, enabled]);
 };
 
 export default useContentGamepadNavigation;

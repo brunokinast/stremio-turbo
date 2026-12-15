@@ -12,6 +12,7 @@ import { languages, usePlatform, useToast } from 'stremio/common';
 import { showLocalPicture } from 'stremio/player/target';
 import type { CastSession } from 'stremio/engine';
 import { castErrorKey, castReport, CastError } from './castHelp';
+import { castEndAction } from './castEnd';
 import { clearFollow, followCast, takeFollow } from './parking';
 import { castLoad, castMute, castPause, castPlay, castSeek, castStop, castSubtitles, castVolume, isLive, useCastSession, type CastSubtitles } from './useCast';
 
@@ -40,8 +41,15 @@ type Options = {
     source: string | null,
     title: string,
     video: Video,
-    // the TV reached the end of this video
-    onTVEnded?: (deviceId: string) => void,
+    // the player is parked: hidden while the user is elsewhere (parking.ts)
+    parked: boolean,
+    bingeWatching: boolean,
+    // the next video can open straight in the player
+    nextPlayer: boolean,
+    // shown: the TV reached the end (follow: the next video goes to the same TV)
+    onTVEnded?: (deviceId: string, follow: boolean) => void,
+    // parked: the TV reached the end, the next video plays there
+    onNextOnTV?: (deviceId: string) => void,
 };
 
 // The selected subtitle as a TV takes it: an http(s) URL (add-on tracks are
@@ -73,7 +81,7 @@ const useCastSubtitles = (video: Video): CastSubs => {
     return { subtitles, fallback, none };
 };
 
-const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) => {
+const usePlayerCast = ({ baseUrl, source, title, video, parked, bingeWatching, nextPlayer, onTVEnded, onNextOnTV }: Options) => {
     const { t } = useTranslation();
     const toast = useToast();
     const { subtitles, fallback: subtitlesFallback, none: noSubtitles } = useCastSubtitles(video);
@@ -120,12 +128,18 @@ const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) =>
 
     // While a TV plays it, this player decodes and shows no picture (it stays
     // loaded and paused, so core's progress follows the TV).
+    // A parked player never shows its picture (it would show through other
+    // screens): it closes, or the next video follows on the TV.
     const { shell } = usePlatform();
     const onTV = live !== null;
+    const parkedNow = useRef(parked);
+    parkedNow.current = parked;
     useEffect(() => {
         if (!onTV) return;
         showLocalPicture(shell, false);
-        return () => showLocalPicture(shell, true);
+        return () => {
+            if (!parkedNow.current) showLocalPicture(shell, true);
+        };
     }, [onTV, shell]);
 
     // The local player waits at the TV's position (core's progress follows it).
@@ -139,13 +153,15 @@ const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) =>
         video.setTime(live.position * 1000);
     }, [live, video]);
 
-    // The cast ended: back here, at the TV's position, with the reason.
-    const now = useRef({ live, mine, current, video, toast, t, onTVEnded });
-    now.current = { live, mine, current, video, toast, t, onTVEnded };
+    // The cast ended: what happens depends on how, and on where the player
+    // is (castEnd.ts): shown, back here at the TV's position; parked, the
+    // next video on the TV or the player closes, saying why.
+    const now = useRef({ live, mine, current, video, toast, t, onTVEnded, onNextOnTV, parked, bingeWatching, nextPlayer });
+    now.current = { live, mine, current, video, toast, t, onTVEnded, onNextOnTV, parked, bingeWatching, nextPlayer };
     const wasLive = useRef<CastSession | null>(null);
     const over = live === null;
     useEffect(() => {
-        const { live, mine, current, video, toast, t, onTVEnded } = now.current;
+        const { live, mine, current, video, toast, t, onTVEnded, onNextOnTV, parked, bingeWatching, nextPlayer } = now.current;
         const was = wasLive.current;
         wasLive.current = live;
         if (!was || live) return;
@@ -155,19 +171,36 @@ const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) =>
             lastPosition.current = 0;
             return;
         }
-        clearFollow(); // a video opened now stays here (onTVEnded may follow again)
-        if (lastPosition.current > 0) video.setTime(lastPosition.current * 1000);
-        const status = mine?.id === was.id ? mine.status : 'stopped';
-        if (resumeHere.current) {
-            resumeHere.current = false;
-            video.setPaused(false);
-        } else if (status === 'ended') {
-            if (onTVEnded) onTVEnded(was.deviceId);
-            else toast.show({ type: 'info', title: t('CAST_ENDED'), timeout: 5000 });
-        } else if (status === 'stopped' || status === 'stopped_on_tv') {
-            toast.show({ type: 'info', title: t('CAST_STOPPED'), timeout: 5000 });
-        }
+        clearFollow(); // a video opened now stays here (the end may follow again)
+        const ended = mine?.id === was.id ? mine : null;
+        const action = castEndAction({
+            status: ended?.status ?? 'stopped', error: ended?.error || null, name: was.name,
+            parked, resumeHere: resumeHere.current, bingeWatching, nextPlayer,
+        });
+        resumeHere.current = false;
+        const at = ended?.status === 'stopped_on_tv' && ended.position > 0 ? ended.position : lastPosition.current;
         lastPosition.current = 0;
+        if (action.kind === 'resume' || action.kind === 'stay' || action.kind === 'ended') {
+            if (at > 0) video.setTime(at * 1000);
+        }
+        switch (action.kind) {
+            case 'resume':
+                video.setPaused(false);
+                break;
+            case 'ended':
+                if (onTVEnded) onTVEnded(was.deviceId, action.follow);
+                else toast.show({ type: 'info', title: t('CAST_ENDED'), timeout: 5000 });
+                break;
+            case 'next-on-tv':
+                onNextOnTV?.(was.deviceId);
+                break;
+            case 'stay':
+            case 'close':
+                if (action.toast) {
+                    toast.show({ type: action.toast.error ? 'error' : 'info', title: t(action.toast.key, action.toast.params), timeout: 6000 });
+                }
+                break;
+        }
     }, [over]);
 
     // A subtitle change goes to the TV.

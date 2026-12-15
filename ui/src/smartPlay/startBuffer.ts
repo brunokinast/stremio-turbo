@@ -21,7 +21,7 @@ const HOLD_CAP_MS = 20000;
 
 type Video = {
     state: {
-        stream: { url?: string } | null,
+        stream: { url?: string, infoHash?: string, fileIdx?: number } | null,
         time: number | null,
         buffered: number | null,
         buffering: boolean | null,
@@ -34,8 +34,13 @@ type Shell = { active: boolean, send: (method: string, ...args: (string | number
 
 // holding: the start is held; cancel(): the user took over (play or pause).
 const useStartBuffer = (video: Video, shell: Shell) => {
-    // In an app: the player holds the file the handoff set up.
-    const [playerHold, setPlayerHold] = useState(() => takeHoldPending());
+    // In an app: the player holds the file the handoff set up, taken when
+    // the player gets that stream (the same player can get several).
+    const [playerHold, setPlayerHold] = useState(false);
+    const stream = video.state.stream;
+    useEffect(() => {
+        if (takeHoldPending(stream)) setPlayerHold(true);
+    }, [stream]);
     // In a browser: the first frame is paused here.
     const [pausedHold, setPausedHold] = useState(false);
     const videoRef = useRef(video);

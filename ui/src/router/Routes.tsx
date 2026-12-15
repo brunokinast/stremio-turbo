@@ -2,62 +2,21 @@
 
 import React from 'react';
 import { flushSync } from 'react-dom';
-import { Routes as RRoutes, Route as RRoute, useLocation, useNavigate, useNavigationType, matchPath } from 'react-router';
+import { Routes as RRoutes, Route as RRoute, useLocation, useNavigate, useNavigationType } from 'react-router';
 import type { Location } from 'react-router';
 import { useProfile } from 'stremio/common';
 import { supportsViewTransitions } from 'stremio/common/Platform/device';
-import { parkingSnapshot, useParkable } from 'stremio/cast';
+import { parkingSnapshot, useParkable, useParkedMove } from 'stremio/cast';
 import routerPaths from './routerPaths';
 import Route from './Route';
-import { PLAYER_PATH } from './getBackFallback';
+import { moveParkedView, nextViews, viewCount } from './views';
+import type { View } from './views';
 
 type RouterPath = typeof routerPaths[number];
-type CachedView = {
-    key: string,
-    location: Location,
-    route: RouterPath,
-};
+type CachedView = View<RouterPath>;
 
-const VIEW_COUNT = Math.max(...routerPaths.map((route) => route.view)) + 1;
-
-const getRouteForLocation = (location: Location) => {
-    return routerPaths.find((route) => matchPath({ path: route.path, end: true }, location.pathname));
-};
-
-// Turbo: the slot after the views holds the player parked while its video
-// plays on a TV or a second screen (stremio/cast parking.ts): leaving the
-// player keeps it mounted and hidden, so the cast goes on, and opening the
-// player again shows the same one (same key).
-const PARKED = VIEW_COUNT;
-const isPlayer = (view: CachedView | null) => view !== null && view.route.path === PLAYER_PATH;
-
-const getNextViews = (currentViews: (CachedView | null)[], location: Location, park = false) => {
-    const route = getRouteForLocation(location);
-    if (!route) {
-        return currentViews;
-    }
-    const leaving = currentViews.slice(0, VIEW_COUNT).find(isPlayer) ?? currentViews[PARKED] ?? null;
-    const parked = park && route.path !== PLAYER_PATH ? leaving : null;
-
-    return Array.from({ length: VIEW_COUNT + 1 }, (_, index) => {
-        if (index === PARKED) {
-            return parked;
-        }
-        if (index < route.view) {
-            return currentViews[index] || null;
-        }
-
-        if (index === route.view) {
-            return {
-                key: `${route.view}:${route.path}`,
-                location,
-                route,
-            };
-        }
-
-        return null;
-    });
-};
+const PARKED = viewCount(routerPaths);
+const getNextViews = (currentViews: (CachedView | null)[], location: Location, park = false) => nextViews(routerPaths, currentViews, location, park);
 
 const Routes = () => {
     const location = useLocation();
@@ -105,6 +64,11 @@ const Routes = () => {
     React.useEffect(() => {
         if (!parkable) setViews((currentViews) => currentViews[PARKED] ? [...currentViews.slice(0, PARKED), null] : currentViews);
     }, [parkable]);
+
+    const move = useParkedMove();
+    React.useEffect(() => {
+        if (move) setViews((currentViews) => moveParkedView(routerPaths, currentViews, move.path, move.seq));
+    }, [move]);
 
     const parkedView = views[PARKED] ?? null;
     const shownViews = views.slice(0, PARKED).filter((view): view is CachedView => view !== null);

@@ -19,13 +19,19 @@ const START_HOLD_SECONDS = 4;
 // mpv's default cache-pause-wait (a stall mid-file resumes at 1 s).
 const DEFAULT_WAIT = 1;
 
-// Whether the next load was asked to hold (read by the player route).
-let holdPending = false;
+// A stream's identity for the hold: its URL, or its torrent file.
+type StreamRef = { url?: string | null, infoHash?: string | null, fileIdx?: number | null } | null | undefined;
+const streamKey = (stream: StreamRef): string | null =>
+    stream?.url ?? (stream?.infoHash ? `${stream.infoHash.toLowerCase()}:${stream.fileIdx ?? ''}` : null);
 
-// Sets up the next load: held or not. Called at the handoff, before the
+// The stream whose load was asked to hold (read by the player when it gets
+// that stream: a parked player reused for another video takes it too).
+let holdPending: string | null = null;
+
+// Sets up the load of url: held or not. Called at the handoff, before the
 // player route opens (stremio-video loads as soon as it has the stream).
-const holdNextStart = (shell: Shell, hold: boolean) => {
-    holdPending = hold && shell.active;
+const holdNextStart = (shell: Shell, hold: boolean, stream: StreamRef) => {
+    holdPending = hold && shell.active ? streamKey(stream) : null;
     if (!shell.active) {
         return;
     }
@@ -33,10 +39,11 @@ const holdNextStart = (shell: Shell, hold: boolean) => {
     shell.send('mpv-set-prop', ['cache-pause-initial', hold]);
 };
 
-// Whether a held start was set up for the file now loading.
-const takeHoldPending = () => {
-    const pending = holdPending;
-    holdPending = false;
+// Whether a held start was set up for the stream now loading.
+const takeHoldPending = (stream: StreamRef) => {
+    const key = streamKey(stream);
+    const pending = key !== null && holdPending === key;
+    if (pending) holdPending = null;
     return pending;
 };
 
