@@ -93,6 +93,8 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
         const val OBJECT = "stremioTurboBridge"
         private const val INIT = 3
         private const val INVOKE = 6
+        /** apps/contract/bridge.schema.json's version this app answers (the conformance page checks it). */
+        const val BRIDGE_VERSION = "1"
 
         /**
          * The INIT answer (ipc.rs get_handshake); capabilities this app lacks are absent.
@@ -101,6 +103,7 @@ class Bridge(private val webView: WebView, origins: Set<String>, private val hos
             fun prop(name: String, value: String) = JSONArray().put("").put(name).put("").put(value)
             val properties = JSONArray().put(JSONArray())
                 .put(prop("shellVersion", version))
+                .put(prop("bridgeVersion", BRIDGE_VERSION))
                 .put(prop("streamingServerUrl", streamingServerUrl))
                 .put(prop("fullscreenPlayer", "true"))
                 .put(prop("softwareDolbyVision5", "true")) // OutputPolicy: mpv has no hardware path for it

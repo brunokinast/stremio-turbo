@@ -10,6 +10,7 @@
   },
   "initProperties": {
     "shellVersion": { "type": "string", "required": true, "description": "the app's version" },
+    "bridgeVersion": { "type": "string", "required": true, "description": "the schema version (\"version\" above) the app answers; the conformance page checks it" },
     "streamingServerUrl": { "type": "string", "required": true, "description": "the engine's URL, empty if the app runs none" },
     "gpuVideoProcessing": { "type": "boolean", "required": false, "description": "capability: mpv-set-gpu-video-processing works" },
     "cacheDirectoryPicker": { "type": "boolean", "required": false, "description": "capability: pick-cache-directory works" },
@@ -113,7 +114,9 @@
     },
     "commands": {
       "loadfile": { "args": "[url] | [url, 'replace', 'start=+<seconds>'] | [url, 'replace', '-1', 'start=+<seconds>']", "required": true },
-      "stop": { "args": "none", "required": true }
+      "stop": { "args": "none", "required": true },
+      "sub-add": { "args": "[url, 'auto', title, lang]", "required": false, "capability": "nativeAssSubtitles", "description": "stremio-video's withHTMLSubtitles: an ASS add-on track for mpv to render with its styling" },
+      "sub-remove": { "args": "[trackId]", "required": false, "capability": "nativeAssSubtitles", "description": "removes a track sub-add added" }
     }
   }
 }

@@ -78,6 +78,13 @@ impl RPCResponse {
                             "".to_string(),
                             VERSION.to_string(),
                         ],
+                        // apps/contract/bridge.schema.json's version (the conformance page checks it).
+                        vec![
+                            "".to_string(),
+                            "bridgeVersion".to_string(),
+                            "".to_string(),
+                            "1".to_string(),
+                        ],
                         vec![
                             "".to_string(),
                             "gpuVideoProcessing".to_string(),

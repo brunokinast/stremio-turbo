@@ -6,6 +6,8 @@ const path = require('path');
 
 const UI = path.join(__dirname, '..');
 const SHELL_VIDEO = path.join(UI, 'node_modules', '@stremio', 'stremio-video', 'src', 'ShellVideo', 'ShellVideo.js');
+// stremio-video's subtitles layer sends mpv commands through the shell too (sub-add, sub-remove).
+const HTML_SUBTITLES = path.join(UI, 'node_modules', '@stremio', 'stremio-video', 'src', 'withHTMLSubtitles', 'withHTMLSubtitles.js');
 const NAME = "'([a-z][a-z0-9-]*)'";
 
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -27,7 +29,7 @@ const scan = () => {
     const mpvCommands = new Set();
     const add = (set, names) => names.forEach((n) => set.add(n));
 
-    for (const file of [...files(path.join(UI, 'src')), SHELL_VIDEO]) {
+    for (const file of [...files(path.join(UI, 'src')), SHELL_VIDEO, HTML_SUBTITLES]) {
         const text = fs.readFileSync(file, 'utf8');
         const isShellVideo = file === SHELL_VIDEO;
 
@@ -45,6 +47,11 @@ const scan = () => {
 
         // The phone player sets a few mpv properties itself (phonePlayer/, with fullscreenPlayer).
         if (!isShellVideo) add(mpvSet, all(text, new RegExp(`\\.send\\(\\s*'mpv-set-prop',\\s*\\[\\s*${NAME}`, 'g')));
+
+        if (file === HTML_SUBTITLES) {
+            add(mpvCommands, all(text, new RegExp(`shellTransport\\.send\\('mpv-command',\\s*\\[\\s*${NAME}`, 'g')));
+            add(mpvSet, all(text, new RegExp(`shellTransport\\.send\\('mpv-set-prop',\\s*\\[\\s*${NAME}`, 'g')));
+        }
 
         if (isShellVideo) {
             add(mpvObserved, all(text, new RegExp(`ipc\\.send\\('mpv-observe-prop',\\s*${NAME}`, 'g')));

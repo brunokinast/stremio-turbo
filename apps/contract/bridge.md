@@ -52,6 +52,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 |---|---|---|---|
 | `audioPassthrough` | boolean |  | capability: audio-spdif passthrough works |
 | `backgroundDownloads` | boolean |  | capability: the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish; Android: a background job on Wi-Fi). Without it downloads stop with the app, and the Downloads screen says so |
+| `bridgeVersion` | string | yes | the schema version ("version" above) the app answers; the conformance page checks it |
 | `cacheDirectoryPicker` | boolean |  | capability: pick-cache-directory works |
 | `externalDisplay` | boolean |  | capability: the app moves the video to a second screen by itself (HDMI, Smart View / Miracast) and sends external-display; the phone stays the remote |
 | `fullscreenPlayer` | boolean |  | capability: the player is always fullscreen (a phone): the UI enters fullscreen while the player is open, leaves it with the player and offers no fullscreen toggle |
@@ -162,5 +163,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 |---|---|---|
 | `loadfile` | [url] \| [url, 'replace', 'start=+<seconds>'] \| [url, 'replace', '-1', 'start=+<seconds>'] | yes |
 | `stop` | none | yes |
+| `sub-add` | [url, 'auto', title, lang] |  |
+| `sub-remove` | [trackId] |  |
 
 <!-- end of tables -->

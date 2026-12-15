@@ -251,3 +251,9 @@ The README rework, which presents the Windows and Android features together.
   - **FFmpeg:** 4.4 (2021) replaced by BtbN's 9.1 LGPL shared build, the version Android ships. It's mirrored to this repo's release `ffmpeg-windows-n9.1-r1` and pinned as `windowsFfmpeg`, and the installer deletes the old DLLs. Checked on this PC: the 4K HDR → 1080p H.264 conversion with its tone mapping (Media Foundation, AMF) and the remux. The installed size grows from 62 to 155 MB.
   - **Updater:** it takes only its own architecture's installer (`arch`, x64 by default).
   - **Dead code removed:** the `dragdrop` message (dropped files still don't open a window) and the `stremio_server_ipc_key` injection.
+- **Part 9 (bridge contract):**
+  - The schema lists `sub-add` and `sub-remove` (capability `nativeAssSubtitles`). The UI's contract test now scans stremio-video's `withHTMLSubtitles` as well as ShellVideo.
+  - INIT carries `bridgeVersion`, and the conformance page checks it against the schema it fetches.
+  - A new conformance step, "observing again still sends each change once", failed on the old Windows build (3 messages) and passes on the new one.
+  - Results: `test:contract windows` 18/18, android 20/20.
+  - **Not done:** method args as real JSON Schema. They stay as prose, and the conformance page exercises them.

@@ -74,6 +74,8 @@
             const props = Object.fromEntries(rows.map(([, name, , value]) => [name, value]));
             expect(typeof props.shellVersion === 'string' && props.shellVersion, 'shellVersion missing');
             expect('streamingServerUrl' in props, 'streamingServerUrl missing');
+            const schema = await fetch('bridge.schema.json').then((r) => r.json());
+            expect(props.bridgeVersion === String(schema.version), `bridgeVersion ${props.bridgeVersion}, the schema is ${schema.version}`);
             return props;
         });
 
@@ -122,6 +124,20 @@
             const at2 = performance.now();
             send('mpv-set-prop', ['pause', false]);
             await waitFor('pause false', prop('pause', (d) => d === false), 3000, at2);
+        });
+
+        // The UI observes again on every player open: one message per change still (review M1).
+        await check('observing a property again still sends each change once', async () => {
+            send('mpv-observe-prop', 'speed');
+            send('mpv-observe-prop', 'speed');
+            await sleep(500);
+            const at = performance.now();
+            send('mpv-set-prop', ['speed', 1.25]);
+            await waitFor('speed 1.25', prop('speed', (d) => d === 1.25), 3000, at);
+            await sleep(500);
+            const n = events.filter((e) => e.t >= at && prop('speed', (d) => d === 1.25)(e)).length;
+            send('mpv-set-prop', ['speed', 1]);
+            expect(n === 1, `${n} messages for one change`);
         });
 
         await check('time-pos set seeks to ~2 s', async () => {

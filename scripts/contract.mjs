@@ -36,6 +36,10 @@ const server = createServer((req, res) => {
         });
         return;
     }
+    if (url.pathname === '/bridge.schema.json') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(readFileSync(path.join(ROOT, 'apps', 'contract', 'bridge.schema.json')));
+        return;
+    }
     const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
     const file = path.join(PAGE, rel);
     if (!file.startsWith(PAGE + path.sep)) { res.writeHead(403).end(); return; }
