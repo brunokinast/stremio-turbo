@@ -229,6 +229,14 @@ func (s *server) handleGoogleCast(w http.ResponseWriter, dev *CastingDevice, cmd
 	case "stop":
 		err = sess.Stop()
 		s.cast.loaded(dev.ID, castLoad{})
+		// Its connection (read and heartbeat loops, the receiver on the TV)
+		// ends with the cast, not at the next one (review L5).
+		s.cast.mu.Lock()
+		if s.cast.googleCast[dev.ID] == sess {
+			delete(s.cast.googleCast, dev.ID)
+		}
+		s.cast.mu.Unlock()
+		sess.Close()
 	case "seek":
 		secs, perr := strconv.ParseFloat(params.Get("time"), 64)
 		if perr != nil || !validSeekSecs(secs) {

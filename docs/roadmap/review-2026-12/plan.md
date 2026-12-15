@@ -179,3 +179,11 @@ The README rework, which presents the Windows and Android features together.
   - `Complete` is now a cache: a loaded file that is short gets fetched again.
   - Deleting the file being played returns `busy`.
   - Tests: `downloads_release_test.go`, plus a drain test with a file really on disk.
+- **Part 3 (casting lane):**
+  - Load, stop, `/cast/retry` and the ladder's `advance` now run in the TV's lane (`casting.lane`).
+  - A load supersedes the old session's poll as soon as it starts.
+  - `advance` checks, inside the lane, that its session is still the TV's cast. Test: `StaleAdvanceLoadsNothing`.
+  - The TV's remote Stop before the end is the new status `stopped_on_tv`, with the last position seen playing. Only within 30 s of the end is it `ended`. The UI treats it as a stop for now; part 4 refines that.
+  - A session that ends on the TV revokes its token, in the lane, unless a newer cast took the device.
+  - `sinkList` caches only an answer; a failure is asked again after a minute.
+  - A Google Cast connection closes on stop.

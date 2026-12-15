@@ -227,6 +227,20 @@ func (ss *castSessions) readVolume(s *server, dev CastingDevice, id int) {
 	s.kickState()
 }
 
+// supersede stops following the current session: a new load replaces it.
+func (ss *castSessions) supersede() {
+	ss.mu.Lock()
+	ss.closeLocked()
+	ss.mu.Unlock()
+}
+
+// current reports whether session id is the live one.
+func (ss *castSessions) current(id int) bool {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	return ss.cur != nil && ss.cur.ID == id && live(ss.cur.Status)
+}
+
 // closeLocked stops the current session's poll.
 func (ss *castSessions) closeLocked() {
 	if ss.stop != nil {
@@ -292,6 +306,9 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 	wake := s.cast.events.subscribe(dev)
 	defer s.cast.events.unsubscribe(dev.ID, wake)
 	started, lastAnswer, played, loading := time.Now(), time.Now(), false, false
+	// Where it last was while playing: the TV's remote Stop resets the
+	// position it reports, and only near the end is a stop the end.
+	playedTo := 0.0
 	noStart := castNoStart
 	if dev.Kind == browserType {
 		noStart = castBrowserWait
@@ -333,8 +350,10 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			switch r.State {
 			case "PLAYING":
 				cs.Status, played = types.CastPlaying, true
+				playedTo = max(playedTo, cs.Position)
 			case "PAUSED_PLAYBACK":
 				cs.Status, played = types.CastPaused, true
+				playedTo = max(playedTo, cs.Position)
 			case "TRANSITIONING":
 				loading = true
 				if played {
@@ -342,7 +361,8 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 				}
 			case "STOPPED", "NO_MEDIA_PRESENT":
 				if played {
-					end = types.CastEnded
+					end = stopKind(playedTo, cs.Duration)
+					cs.Position = playedTo
 				}
 			}
 			// The TV gave up on the load: it says so (ERROR_OCCURRED, Samsung
@@ -364,8 +384,12 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			ss.trace.note("cast ended", "status", end, "error", code)
 		}
 		ss.mu.Unlock()
+		if end != "" && end != types.CastStopped {
+			s.cast.endedOnTV(dev.ID, id)
+		}
 		if failedLoad {
 			if !ss.advance(s, dev, id) {
+				s.cast.endedOnTV(dev.ID, id)
 				s.kickState()
 				return
 			}
@@ -376,6 +400,19 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			return
 		}
 	}
+}
+
+// castEndSlack is how close to the end a stop counts as the end: TVs stop a
+// few seconds early (credits, a last partial segment).
+const castEndSlack = 30 * time.Second
+
+// stopKind is a TV's stop after playing to position: the end, or stopped
+// on the TV (its remote) before it. An unknown duration: the end.
+func stopKind(position, duration float64) types.CastStatus {
+	if duration <= 0 || position >= duration-castEndSlack.Seconds() {
+		return types.CastEnded
+	}
+	return types.CastStoppedOnTV
 }
 
 // castStoppedNoStart is how long a TV may sit STOPPED after a load before it
@@ -394,7 +431,14 @@ func (ss *castSessions) advance(s *server, dev CastingDevice, id int) bool {
 		why = stoppedReason(client)
 	}
 	ss.trace.note("the TV failed the load", "device", dev.Name, "reason", why)
+	lane := s.cast.lane(dev.ID)
+	lane.Lock()
+	if !ss.current(id) {
+		lane.Unlock()
+		return false // a newer load (or a stop) took the TV meanwhile
+	}
 	resp, status := s.nextFormat(dev.ID)
+	lane.Unlock()
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	cs := ss.cur

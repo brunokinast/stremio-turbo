@@ -12,7 +12,7 @@ type T = (key: string, options?: Record<string, unknown>) => string;
 const castView = (session: CastSession, t: T): CastView => {
     const st = session.status;
     const failed = st === 'failed' || st === 'taken';
-    const state: CastView['state'] = st === 'failed' || st === 'taken' ? 'failed' : st === 'ended' || st === 'stopped' ? 'paused' : st;
+    const state: CastView['state'] = st === 'failed' || st === 'taken' ? 'failed' : st === 'ended' || st === 'stopped' || st === 'stopped_on_tv' ? 'paused' : st;
     const name = session.name;
     const heading = state === 'connecting' ? t('CAST_CONNECTING_TO', { name })
         : failed ? t('CAST_FAILED_ON', { name })

@@ -103,13 +103,28 @@ func TestCastSession_FollowsTheTV(t *testing.T) {
 	}
 	rec.set("PAUSED_PLAYBACK", position(castSrc, "00:01:31"))
 	waitSession(t, s, types.CastPaused)
+	// The TV's remote stops it mid-film (the TV reports 0:00 then): stopped
+	// there, not the end (review UI H1).
 	rec.set("STOPPED", position("", "00:00:00"))
-	waitSession(t, s, types.CastEnded)
+	if cs := waitSession(t, s, types.CastStoppedOnTV); cs.Position != 91 {
+		t.Errorf("stopped at %v; want 91", cs.Position)
+	}
 
 	st, live := s.castState()
-	if live || st.Session == nil || st.Session.Status != types.CastEnded {
-		t.Errorf("state session = %+v (live %v); want the ended one, not live", st.Session, live)
+	if live || st.Session == nil || st.Session.Status != types.CastStoppedOnTV {
+		t.Errorf("state session = %+v (live %v); want the stopped one, not live", st.Session, live)
 	}
+}
+
+// Played to the end, the TV stops by itself: ended.
+func TestCastSession_Ends(t *testing.T) {
+	s, rec, closeSrv := newSessionTV(t, "dev-ends")
+	defer closeSrv()
+	castCmd(t, s, "dev-ends", `{"source":"`+castSrc+`"}`)
+	rec.set("PLAYING", position(castSrc, "00:59:50"))
+	waitSession(t, s, types.CastPlaying)
+	rec.set("STOPPED", position("", "00:00:00"))
+	waitSession(t, s, types.CastEnded)
 }
 
 // Another app or phone takes the TV: the session ends as taken.
@@ -312,5 +327,52 @@ func TestCastSession_TVErrorTriesTheNextFormat(t *testing.T) {
 	cs := waitSession(t, s, types.CastPlaying)
 	if cs.Format != "ts-remux" || cs.FormatReason != reasonRefused {
 		t.Errorf("session %+v; want ts-remux, refused", cs)
+	}
+}
+
+// A poll of the cast a newer load replaced can't move the TV down the
+// ladder: its advance sees it's no longer the TV's cast, in the TV's lane,
+// and loads nothing (review M2).
+func TestCastSession_StaleAdvanceLoadsNothing(t *testing.T) {
+	s, rec, closeSrv := newSessionTV(t, "dev-stale")
+	defer closeSrv()
+	castCmd(t, s, "dev-stale", `{"source":"`+castSrc+`","title":"A"}`)
+	a := waitSession(t, s, types.CastConnecting)
+	castCmd(t, s, "dev-stale", `{"source":"http://example.com/b.mp4","title":"B"}`)
+	b := waitSession(t, s, types.CastConnecting)
+	if b.ID == a.ID || b.Title != "B" {
+		t.Fatalf("second load: %+v", b)
+	}
+	loads := func() int {
+		n := 0
+		for _, c := range rec.snapshot() {
+			if c == "SetAVTransportURI" {
+				n++
+			}
+		}
+		return n
+	}
+	before := loads()
+	dev := s.castDevice("dev-stale")
+	if s.cast.sessions.advance(s, *dev, a.ID) {
+		t.Fatal("the replaced cast's advance went on")
+	}
+	if n := loads(); n != before {
+		t.Fatalf("the replaced cast loaded %d more times", n-before)
+	}
+	if cs := waitSession(t, s, types.CastConnecting); cs.ID != b.ID || cs.Format != "original" {
+		t.Fatalf("the TV's cast is now %+v", cs)
+	}
+}
+
+// stopKind: a stop near the end (or with no duration) is the end.
+func TestStopKind(t *testing.T) {
+	for _, c := range []struct {
+		pos, dur float64
+		want     types.CastStatus
+	}{{91, 3600, types.CastStoppedOnTV}, {3590, 3600, types.CastEnded}, {10, 0, types.CastEnded}} {
+		if got := stopKind(c.pos, c.dur); got != c.want {
+			t.Errorf("stopKind(%v, %v) = %s; want %s", c.pos, c.dur, got, c.want)
+		}
 	}
 }

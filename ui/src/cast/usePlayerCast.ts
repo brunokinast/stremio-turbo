@@ -164,7 +164,7 @@ const usePlayerCast = ({ baseUrl, source, title, video, onTVEnded }: Options) =>
         } else if (status === 'ended') {
             if (onTVEnded) onTVEnded(was.deviceId);
             else toast.show({ type: 'info', title: t('CAST_ENDED'), timeout: 5000 });
-        } else if (status === 'stopped') {
+        } else if (status === 'stopped' || status === 'stopped_on_tv') {
             toast.show({ type: 'info', title: t('CAST_STOPPED'), timeout: 5000 });
         }
         lastPosition.current = 0;

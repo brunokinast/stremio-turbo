@@ -174,6 +174,12 @@ type casting struct {
 	lgKeys     *cast.LGKeys                   // LG TVs' pairing keys
 	lg         map[string]string              // LG TV host → name
 	sinks      map[string][]string            // device id → its Sink list (format ladder)
+	sinkFailed map[string]time.Time           // device id → when asking for it last failed
+
+	// lanes serialize what changes what a TV plays (load, the ladder's next
+	// format, retry, stop), one TV at a time: a stale poll can't load an
+	// older format over a newer load (review M2).
+	lanes map[string]*sync.Mutex
 
 	sessions castSessions      // the cast in progress (casting_session.go)
 	events   *castEvents       // the session's TV's UPnP events (casting_events.go)
@@ -275,6 +281,36 @@ func (c *casting) busy() bool {
 	}
 	c.mu.Unlock()
 	return loaded && c.gateway.UsedWithin(castIdle)
+}
+
+// endedOnTV revokes the device's token once its session id ended on the TV
+// (the end, its remote, a failure): unless a newer cast took the device,
+// checked in its lane.
+func (c *casting) endedOnTV(deviceID string, id int) {
+	lane := c.lane(deviceID)
+	lane.Lock()
+	defer lane.Unlock()
+	c.sessions.mu.Lock()
+	newer := c.sessions.cur != nil && c.sessions.cur.ID != id
+	c.sessions.mu.Unlock()
+	if !newer {
+		c.revoke(deviceID)
+	}
+}
+
+// lane is device's command lane (casting.lanes).
+func (c *casting) lane(deviceID string) *sync.Mutex {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lanes == nil {
+		c.lanes = map[string]*sync.Mutex{}
+	}
+	l, ok := c.lanes[deviceID]
+	if !ok {
+		l = &sync.Mutex{}
+		c.lanes[deviceID] = l
+	}
+	return l
 }
 
 // revoke ends device's gateway token: what its casts published stops
@@ -413,7 +449,15 @@ func (s *server) handlePlayerControl(w http.ResponseWriter, r *http.Request, seg
 	cmd := castingCommand(seg, params)
 	rec := &castOutcome{ResponseWriter: w}
 	started := time.Now()
+	if cmd == "load" || cmd == "seturl" || cmd == "stop" {
+		lane := s.cast.lane(dev.ID)
+		lane.Lock()
+		defer lane.Unlock()
+	}
 	if cmd == "load" || cmd == "seturl" {
+		// The cast it replaces stops following the TV now, not once this
+		// load is done: its poll would read this load's STOPPED as its own.
+		s.cast.sessions.supersede()
 		// A new attempt: the cast report starts here (casting_trace.go).
 		s.cast.sessions.trace.begin("cast", "device", dev.Name, "model", dev.Model, "kind", dev.Kind, "title", castTitle(params))
 		dev = s.castLoadOnce(rec, dev, cmd, params)

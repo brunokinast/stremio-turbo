@@ -161,10 +161,15 @@ func (s *server) probeSource(source string) (cast.MediaInfo, bool) {
 func (c *casting) sinkList(dev *CastingDevice) []string {
 	c.mu.Lock()
 	sink, ok := c.sinks[dev.ID]
+	failedAt, failed := c.sinkFailed[dev.ID]
 	c.mu.Unlock()
 	if ok {
 		return sink
 	}
+	if failed && time.Since(failedAt) < sinkRetry {
+		return nil
+	}
+	answered := false
 	loc, err := url.Parse(dev.Location)
 	if err == nil && upnpLocationOK(loc) {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -173,6 +178,7 @@ func (c *casting) sinkList(dev *CastingDevice) []string {
 			if cms, err := av1.NewConnectionManager1ClientsFromRootDevice(root, loc); err == nil && len(cms) > 0 && upnpSameHost(loc, &cms[0].SOAPClient.EndpointURL) {
 				cms[0].SOAPClient.HTTPClient = *upnpHTTPClient
 				if _, s, err := cms[0].GetProtocolInfoCtx(ctx); err == nil {
+					answered = true
 					for _, e := range strings.Split(s, ",") {
 						if e = strings.TrimSpace(e); e != "" {
 							sink = append(sink, e)
@@ -182,12 +188,27 @@ func (c *casting) sinkList(dev *CastingDevice) []string {
 			}
 		}
 	}
-	c.sessions.trace.note("the TV's format list", "device", dev.Name, "entries", len(sink)) // the report lists it once
+	c.sessions.trace.note("the TV's format list", "device", dev.Name, "entries", len(sink), "answered", answered) // the report lists it once
 	c.mu.Lock()
-	c.sinks[dev.ID] = sink
+	if answered {
+		c.sinks[dev.ID] = sink
+		delete(c.sinkFailed, dev.ID)
+	} else {
+		// A busy TV's slow answer isn't its list: without it the ladder
+		// guesses (Samsung's video/x-mkv becomes video/x-matroska, which it
+		// refuses), so ask again on a later cast (review M7).
+		if c.sinkFailed == nil {
+			c.sinkFailed = map[string]time.Time{}
+		}
+		c.sinkFailed[dev.ID] = time.Now()
+	}
 	c.mu.Unlock()
 	return sink
 }
+
+// sinkRetry is how long a TV that didn't give its format list isn't asked
+// again (each ask can wait 4 s).
+const sinkRetry = time.Minute
 
 // isVariant reports whether a source URL is a torrent file the gateway can
 // serve variants of.
@@ -219,7 +240,11 @@ func (s *server) handleCastRetry(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	resp, status := s.nextFormat(r.URL.Query().Get("device"))
+	id := r.URL.Query().Get("device")
+	lane := s.cast.lane(id)
+	lane.Lock()
+	resp, status := s.nextFormat(id)
+	lane.Unlock()
 	writeJSON(w, status, resp)
 }
 

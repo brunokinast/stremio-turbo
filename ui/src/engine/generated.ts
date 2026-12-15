@@ -112,7 +112,7 @@ type CastState = {
 };
 
 // CastStatus is where a cast is.
-type CastStatus = 'connecting' | 'playing' | 'paused' | 'buffering' | 'stopped' | 'ended' | 'taken' | 'failed';
+type CastStatus = 'connecting' | 'playing' | 'paused' | 'buffering' | 'stopped' | 'ended' | 'stopped_on_tv' | 'taken' | 'failed';
 
 // CastTV is one TV and the ways to play on it, best first.
 type CastTV = {

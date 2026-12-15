@@ -45,9 +45,12 @@ const (
 	CastPaused     CastStatus = "paused"
 	CastBuffering  CastStatus = "buffering"
 	CastStopped    CastStatus = "stopped" // stopped from this app
-	CastEnded      CastStatus = "ended"   // the TV stopped by itself (the end, its remote)
-	CastTaken      CastStatus = "taken"   // the TV plays something else now
-	CastFailed     CastStatus = "failed"  // see Error
+	CastEnded      CastStatus = "ended"   // the TV played it to the end
+	// The TV stopped before the end (its remote, its own menu): Position is
+	// where (the last position seen playing).
+	CastStoppedOnTV CastStatus = "stopped_on_tv"
+	CastTaken       CastStatus = "taken"  // the TV plays something else now
+	CastFailed      CastStatus = "failed" // see Error
 )
 
 // CastSession is one cast: what plays where, and where it is.
