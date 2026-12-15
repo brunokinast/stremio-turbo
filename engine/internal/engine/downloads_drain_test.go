@@ -126,6 +126,17 @@ func completeOnDisk(t *testing.T, m *manager, e *engine, idx int) *engine {
 		t.Fatal(err)
 	}
 	ne := eng.(*engine)
-	<-ne.t.GotInfo()
+	// The downloads job may have loaded it again first, without the
+	// metadata (it resumes incomplete records): give it the info.
+	if !ne.hasInfo() {
+		if err := ne.t.SetInfoBytes(mi.InfoBytes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-ne.t.GotInfo():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reloaded torrent has no metadata")
+	}
 	return ne
 }
