@@ -22,6 +22,7 @@
     <string name="download_reason_no_space">Not enough free space</string>
     <string name="download_reason_no_metadata">Its torrent didn’t answer in time</string>
     <string name="download_reason_failed">The download couldn’t start</string>
+    <string name="download_reason_interrupted">The app restarted while it chose a source: try again</string>
     <string name="download_done">Downloaded</string>
     <string name="download_summary">Downloading %1$d files</string>
     <string name="download_summary_detail">%1$d%% · %2$.1f MB/s</string>

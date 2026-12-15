@@ -266,3 +266,8 @@ The README rework, which presents the Windows and Android features together.
   - **Not done:**
     - an in-app update on Android;
     - a protected environment with reviewers (it would add a manual approval to every release).
+- **Part 11 (durable intent):**
+  - `play/journal.go` keeps the jobs that are choosing in `jobs.json`.
+  - A job a restart cut short is published as failed with the new reason `interrupted`, until dismissed. The UI, the Android notification and the toasts say it in words.
+  - Races aren't resumed: their sources were the page's, gone with the restart.
+  - Test: `TestInterruptedJobShowsFailed`.

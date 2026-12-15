@@ -69,6 +69,7 @@ object DownloadNotifications {
             "no_source" -> R.string.download_reason_no_source
             "no_space" -> R.string.download_reason_no_space
             "no_metadata" -> R.string.download_reason_no_metadata
+            "interrupted" -> R.string.download_reason_interrupted
             else -> R.string.download_reason_failed
         }
         return Notification.Builder(context, DONE_CHANNEL)

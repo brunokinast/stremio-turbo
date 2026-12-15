@@ -295,6 +295,7 @@
     "SMART_PLAY_REASON_no_metadata": "its torrent didn't answer in time",
     "SMART_PLAY_REASON_keep_failed": "the download couldn't start",
     "SMART_PLAY_REASON_cancelled": "cancelled",
+    "SMART_PLAY_REASON_interrupted": "the app restarted while it chose a source: try again",
     "SMART_PLAY_ERROR_already_choosing": "This episode is already choosing a source",
     "SMART_PLAY_ERROR_already_downloading": "This episode is already downloading in this quality",
     "SMART_PLAY_ERROR_on_disk": "This episode is already on disk in this quality",

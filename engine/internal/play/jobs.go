@@ -388,6 +388,7 @@ func (s *Service) StartJob(id string, req types.JobRequest) error {
 	j := &job{cancel: cancel, show: show, view: types.DownloadJob{ID: id, Kind: req.Kind, MetaID: show.MetaID, Season: season, Tier: tier, Quality: quality, State: types.JobRacing}}
 	j.view.Videos = episodesView(planned)
 	s.jobs[id] = j
+	s.journal.put(j)
 	s.mu.Unlock()
 	s.notify()
 	for _, p := range planned {
@@ -627,6 +628,7 @@ func (s *Service) endJob(j *job, change func(*types.DownloadJob)) {
 func (s *Service) endJobLocked(j *job, change func(*types.DownloadJob)) {
 	// Its winners are kept and its other tests dropped by now.
 	s.tests.forget(j.view.ID)
+	s.journal.drop(j.view.ID)
 	change(&j.view)
 	j.view.State = types.JobDone
 	j.ended = s.clock.Now()

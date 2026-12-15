@@ -67,6 +67,7 @@ func (s *Service) downloadLocked(ss *session, id, tier string, file *types.FileR
 		view: types.DownloadJob{ID: id, Kind: kind, MetaID: m.MetaID, Type: m.Type, Season: m.Season, Tier: tier, Quality: label, State: types.JobRacing,
 			Videos: []types.JobOutcome{{VideoID: video.ID, Season: video.Season, Episode: video.Episode, Label: label, State: types.JobRacing}}}}
 	s.jobs[id] = j
+	s.journal.put(j)
 	plog().Info("download started", "job", id, "kind", kind, "page", ss.id, "video", video.ID, "tier", tier)
 	if src != nil {
 		go s.keepDownload(j, src, nil, false)

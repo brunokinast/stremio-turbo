@@ -147,13 +147,14 @@ func (s *server) newPlay() *play.Service {
 	if !ok {
 		return nil
 	}
-	rates, ahead := "", ""
+	rates, ahead, jobs := "", "", ""
 	if s.cfg.AppPath != "" {
-		rates, ahead = filepath.Join(s.cfg.AppPath, "rates.json"), filepath.Join(s.cfg.AppPath, "ahead.json")
+		rates, ahead, jobs = filepath.Join(s.cfg.AppPath, "rates.json"), filepath.Join(s.cfg.AppPath, "ahead.json"), filepath.Join(s.cfg.AppPath, "jobs.json")
 	}
 	return play.NewService(playHost{em: s.em, dl: dl}, play.Options{
 		Memory:  play.OpenRateMemory(rates),
 		Ahead:   play.OpenAheadMemory(ahead),
+		Jobs:    play.OpenJobJournal(jobs),
 		Addons:  play.NewAddons(s.fetchAddon),
 		Changed: s.feed.kick,
 	})

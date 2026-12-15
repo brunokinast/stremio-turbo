@@ -66,6 +66,7 @@ type Host interface {
 type Options struct {
 	Memory  *RateMemory
 	Ahead   *AheadMemory
+	Jobs    *JobJournal
 	Addons  *Addons
 	Changed func() // after every published change
 }
@@ -77,6 +78,7 @@ type Service struct {
 	debounce time.Duration
 	memory   *RateMemory
 	ahead    *AheadMemory
+	journal  *JobJournal
 	addons   *Addons
 	changed  func()
 
@@ -148,7 +150,8 @@ func NewService(host Host, o Options) *Service {
 		o.Addons = NewAddons(func(context.Context, string) ([]byte, error) { return nil, errors.New("no fetcher") })
 	}
 	s := &Service{host: host, clock: RealClock, debounce: PickDebounce, memory: o.Memory, ahead: o.Ahead, addons: o.Addons, changed: o.Changed,
-		sessions: map[string]*session{}, seasons: map[string]*seasonSession{}, jobs: map[string]*job{}, stop: make(chan struct{})}
+		sessions: map[string]*session{}, seasons: map[string]*seasonSession{}, jobs: map[string]*job{}, stop: make(chan struct{}), journal: o.Jobs}
+	s.restoreInterruptedLocked()
 	go s.loop()
 	return s
 }

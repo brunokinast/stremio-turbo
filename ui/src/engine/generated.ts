@@ -361,7 +361,7 @@ type JobOutcome = {
 };
 
 // JobReason is why a job's episode failed.
-type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed' | 'cancelled';
+type JobReason = 'no_source' | 'no_space' | 'no_metadata' | 'keep_failed' | 'cancelled' | 'interrupted';
 
 // JobRequest starts a download job (POST /jobs/{id}).
 type JobRequest = {

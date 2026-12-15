@@ -486,6 +486,8 @@ const (
 	JobReasonKeepFailed JobReason = "keep_failed"
 	// The user cancelled it.
 	JobReasonCancelled JobReason = "cancelled"
+	// The engine restarted while it chose its source.
+	JobReasonInterrupted JobReason = "interrupted"
 )
 
 // DownloadJob is a job as published (kept a while after it ends, for its
