@@ -128,6 +128,7 @@ func (c *casting) commanded(s *server, dev *CastingDevice, cmd string, params ur
 	case "stop":
 		ss.end(dev.ID, types.CastStopped, "")
 		s.endCastHLS(dev.ID, "")
+		c.revoke(dev.ID)
 	case "play", "pause":
 		if status < 400 {
 			ss.update(dev.ID, func(cs *types.CastSession) {

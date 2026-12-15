@@ -43,6 +43,9 @@ func TestVariantFallsBackToSoftwareDecoding(t *testing.T) {
 	}
 	tok := g.NewToken()
 	ih := "0123456789abcdef0123456789abcdef01234567"
+	if _, err := g.PublishVariant("http://127.0.0.1:11470/"+ih+"/0", "ts-h264", tok, 0); err != nil {
+		t.Fatal(err)
+	}
 	for range 3 { // each request: the hardware attempt fails, software serves it
 		w := httptest.NewRecorder()
 		g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/c/"+tok+"/tx/ts-h264/"+ih+"/0", nil))

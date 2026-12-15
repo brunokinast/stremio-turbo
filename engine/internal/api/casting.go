@@ -277,6 +277,18 @@ func (c *casting) busy() bool {
 	return loaded && c.gateway.UsedWithin(castIdle)
 }
 
+// revoke ends device's gateway token: what its casts published stops
+// answering on the LAN; its next cast gets a fresh token.
+func (c *casting) revoke(deviceID string) {
+	c.mu.Lock()
+	tok := c.tokens[deviceID]
+	delete(c.tokens, deviceID)
+	c.mu.Unlock()
+	if tok != "" {
+		c.gateway.Revoke(tok)
+	}
+}
+
 // publish returns the URL device can fetch for an engine URL (remote URLs
 // pass through). A Samsung subtitle sidecar in ?subtitles= is published too.
 func (c *casting) publish(deviceID, raw string) (string, error) {

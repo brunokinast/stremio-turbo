@@ -291,7 +291,7 @@ func (g *Gateway) variantLength(r *http.Request, filePath string) float64 {
 // serveVariant streams variant name of the file at path (after the token).
 // The TV may ask for another start with DLNA's TimeSeekRange header; ffmpeg
 // restarts there.
-func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, filePath string) {
+func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, token, name, filePath string) {
 	g.mu.Lock()
 	ffmpeg, h264 := g.ffmpeg, g.h264
 	g.mu.Unlock()
@@ -331,16 +331,46 @@ func (g *Gateway) serveVariant(w http.ResponseWriter, r *http.Request, name, fil
 			decode = media.HWDecodeArgs(ffmpeg, codec)
 		}
 	}
+	ctx, done := g.oneEncode(r.Context(), token)
+	defer done()
 	w.WriteHeader(http.StatusOK)
-	n, stderr := g.runVariant(r.Context(), w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, decode))
-	if n == 0 && decode != nil && r.Context().Err() == nil {
+	n, stderr := g.runVariant(ctx, w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, decode))
+	if n == 0 && decode != nil && ctx.Err() == nil {
 		// The hardware decoder failed before any output: decode in software,
 		// into the same response (nothing was sent yet).
 		media.HWDecodeFailed(codec, stderr)
-		n, stderr = g.runVariant(r.Context(), w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, nil))
+		n, stderr = g.runVariant(ctx, w, ffmpeg, v.FFmpegArgs("http://"+g.selfHost+filePath, start, h264, tonemap, nil))
 	}
 	if n == 0 && stderr != "" {
 		logging.For("cast").Warn("variant failed", "variant", name, "stderr", stderr)
+	}
+}
+
+// variantRun is a token's running converted copy.
+type variantRun struct{ cancel context.CancelFunc }
+
+// oneEncode makes the request the token's only running copy: an earlier one
+// (the TV seeked, or someone else holds the token) stops, so a token runs at
+// most one ffmpeg. done releases it.
+func (g *Gateway) oneEncode(parent context.Context, token string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(parent)
+	run := &variantRun{cancel: cancel}
+	g.mu.Lock()
+	if g.encoding == nil {
+		g.encoding = map[string]*variantRun{}
+	}
+	if old := g.encoding[token]; old != nil {
+		old.cancel()
+	}
+	g.encoding[token] = run
+	g.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		g.mu.Lock()
+		if g.encoding[token] == run {
+			delete(g.encoding, token)
+		}
+		g.mu.Unlock()
 	}
 }
 

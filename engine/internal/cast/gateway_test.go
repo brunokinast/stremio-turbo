@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,9 @@ func TestServeNeedsTokenAndMediaPath(t *testing.T) {
 	g := newTestGateway()
 	defer g.Close()
 	tok := g.NewToken()
+	if _, err := g.Publish("http://127.0.0.1:11470/"+ih+"/0", tok); err != nil {
+		t.Fatal(err)
+	}
 	get := func(path string, hdr map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		for k, v := range hdr {
@@ -128,10 +132,10 @@ func TestTokensExpireAndTheListenerCloses(t *testing.T) {
 		t.Fatal("a live token is kept")
 	}
 	now = now.Add(TokenTTL + time.Minute)
-	if g.use(tok) {
+	if g.use(tok, "", "") {
 		t.Fatal("expired token still works")
 	}
-	if fresh := g.Renew(tok); fresh == tok || !g.use(fresh) {
+	if fresh := g.Renew(tok); fresh == tok || !g.use(fresh, "", "") {
 		t.Fatal("an expired token is replaced by a working one")
 	}
 	g.mu.Lock()
@@ -232,8 +236,60 @@ func TestUsedWithin(t *testing.T) {
 	if g.UsedWithin(2*time.Minute) || !g.UsedWithin(time.Hour) {
 		t.Fatal("five minutes after the TV's last request")
 	}
-	g.use(tok)
+	g.use(tok, "", "")
 	if !g.UsedWithin(2 * time.Minute) {
 		t.Fatal("not used right after a request")
+	}
+}
+
+// TestTokenReachesOnlyWhatWasPublished: a token is a capability, not a
+// password: one seen on the LAN (the TV page, the media server's listing)
+// fetches what was published under it and nothing else (review H1).
+func TestTokenReachesOnlyWhatWasPublished(t *testing.T) {
+	g := newTestGateway()
+	defer g.Close()
+	other := "fedcba9876543210fedcba9876543210fedcba98"
+	tok, stranger := g.NewToken(), g.NewToken()
+	self := "http://127.0.0.1:11470"
+	media := url.QueryEscape(self + "/" + ih + "/0")
+	for _, raw := range []string{
+		self + "/" + ih + "/0",
+		self + "/hlsv2/cast1/master.m3u8?mediaURL=" + media,
+		self + "/subtitles.vtt?from=" + url.QueryEscape("http://addon/sub.srt"),
+	} {
+		if _, err := g.Publish(raw, tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(path string) int {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w.Code
+	}
+	c := "/c/" + tok
+	for path, want := range map[string]int{
+		c + "/" + ih + "/0":                                                  200,
+		c + "/" + ih + "/0?tr=x":                                             200, // a file by its path
+		c + "/hlsv2/cast1/master.m3u8?mediaURL=" + media:                     200,
+		c + "/hlsv2/cast1/stream-0.m3u8":                                     200, // the transcode's own files
+		c + "/subtitles.vtt?from=" + url.QueryEscape("http://addon/sub.srt"): 200,
+		c + "/" + ih + "/1":                                                  404, // another file
+		c + "/" + other + "/0":                                               404, // another torrent: no engine, no record
+		c + "/hlsv2/cast1/master.m3u8?mediaURL=" + url.QueryEscape("http://example.com/a.mkv"): 404, // a relay
+		c + "/hlsv2/other/master.m3u8?mediaURL=" + media:                                       404,
+		c + "/subtitles.vtt?from=" + url.QueryEscape("http://example.com/x"):                   404,
+		c + "/tx/ts-remux/" + other + "/0":                                                     404,
+		"/c/" + stranger + "/" + ih + "/0":                                                     404, // a live token, nothing published
+	} {
+		if got := get(path); got != want {
+			t.Errorf("%s: %d, want %d", path, got, want)
+		}
+	}
+	g.Revoke(tok)
+	if got := get(c + "/" + ih + "/0"); got != 404 {
+		t.Fatalf("revoked token: %d", got)
+	}
+	if _, err := g.Publish(self+"/"+ih+"/0", tok); err == nil {
+		t.Fatal("published under a revoked token")
 	}
 }

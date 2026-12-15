@@ -1,6 +1,7 @@
 package cast
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,4 +86,28 @@ func TestVariantLength_NoProbeNoAnswer(t *testing.T) {
 	if got := g.variantLength(r, "/nothing"); got != 0 {
 		t.Fatalf("variantLength without a probe = %v, want 0", got)
 	}
+}
+
+// TestOneEncodePerToken: a token's new converted copy stops its earlier one
+// (a TV seeked), so a token runs one ffmpeg at most (review H1).
+func TestOneEncodePerToken(t *testing.T) {
+	g := newTestGateway()
+	first, doneFirst := g.oneEncode(context.Background(), "tok")
+	other, doneOther := g.oneEncode(context.Background(), "other")
+	second, doneSecond := g.oneEncode(context.Background(), "tok")
+	if first.Err() == nil {
+		t.Fatal("the earlier copy kept running")
+	}
+	if second.Err() != nil || other.Err() != nil {
+		t.Fatal("the latest copy, or another token's, stopped")
+	}
+	doneFirst() // the stopped one finishing doesn't release the latest
+	g.mu.Lock()
+	n := len(g.encoding)
+	g.mu.Unlock()
+	if n != 2 {
+		t.Fatalf("%d running, want 2", n)
+	}
+	doneSecond()
+	doneOther()
 }

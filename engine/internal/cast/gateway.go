@@ -1,13 +1,15 @@
 // Package cast is the casting side of the engine (docs/roadmap/casting.md):
 // how a TV on the Wi-Fi reaches what the engine serves.
 //
-// The API listens on 127.0.0.1 only (it has no authentication), so a TV
-// can't fetch the URLs the local player uses. The Gateway is a second
-// listener, on the Wi-Fi address only, that serves media and nothing else:
-// every path carries a random per-cast token (/c/<token>/...), only media
-// paths pass (a torrent file, the HLS transcoder, subtitles), and the
-// request goes to the engine's own handler as a loopback request. It opens
-// on the first cast and closes once every token has expired.
+// The API listens on 127.0.0.1 only, so a TV can't fetch the URLs the local
+// player uses. The Gateway is a second listener, on the Wi-Fi address only,
+// that serves media and nothing else: every path carries a random token
+// (/c/<token>/...), and a token reaches only what was published under it
+// (a cast's file, its HLS and converted copies, its subtitles; Publish), so
+// a token seen on the LAN (the TV page, the media server's listing) opens
+// those and nothing else. The request goes to the engine's own handler as a
+// loopback request. It opens on the first cast and closes once every token
+// has expired.
 package cast
 
 import (
@@ -45,17 +47,20 @@ type Gateway struct {
 	// app's data path; empty: random).
 	mediaSeed string
 
-	mu      sync.Mutex
-	tokens  map[string]time.Time // token → last use
-	ln      net.Listener
-	srv     *http.Server
-	base    string               // http://<lan ip>:<port>, while listening
-	browser *Browser             // the TV-browser target (Browser)
-	ffmpeg  string               // the binary format variants run ("" for none)
-	h264    string               // its H.264 encoder (H264Encoders; "" for none)
-	tonemap string               // HDR to SDR tone mapping in re-encoded variants ("" off)
-	probes  map[string]MediaInfo // file path → its probe (Probe)
-	media   *MediaServer
+	mu     sync.Mutex
+	tokens map[string]*grant // token → what it may fetch
+	// encoding is each token's running converted copy (its cancel): one
+	// ffmpeg per token, the TV's latest request (a seek restarts it).
+	encoding map[string]*variantRun
+	ln       net.Listener
+	srv      *http.Server
+	base     string               // http://<lan ip>:<port>, while listening
+	browser  *Browser             // the TV-browser target (Browser)
+	ffmpeg   string               // the binary format variants run ("" for none)
+	h264     string               // its H.264 encoder (H264Encoders; "" for none)
+	tonemap  string               // HDR to SDR tone mapping in re-encoded variants ("" off)
+	probes   map[string]MediaInfo // file path → its probe (Probe)
+	media    *MediaServer
 	// observe hears every request a TV makes (the cast report), and types
 	// overrides a token's media Content-Type: the TV's own name for it.
 	observe func(r *http.Request, status int, bytes int64, took time.Duration)
@@ -110,6 +115,41 @@ func (g *Gateway) SetType(published, contentType string) {
 	}
 }
 
+// grant is a token's capability: when it was last used, and the paths
+// published under it (escaped path → the query it was published with).
+type grant struct {
+	last  time.Time
+	paths map[string]string
+}
+
+// allows reports whether a request for escapedPath?rawQuery was published
+// under this grant: a torrent's file by its path (whatever the query; a
+// converted copy of it too), subtitles by path and query (the query names
+// what they convert), and an HLS transcode by its id, where every request
+// that names a mediaURL names the published one.
+func (gr *grant) allows(escapedPath, rawQuery string) bool {
+	if q, ok := gr.paths[escapedPath]; ok {
+		return isFilePath(escapedPath) || q == rawQuery
+	}
+	seg := strings.SplitN(strings.TrimPrefix(escapedPath, "/"), "/", 3)
+	if len(seg) < 3 || seg[0] != "hlsv2" {
+		return false
+	}
+	media := queryValue(rawQuery, "mediaURL")
+	for p, q := range gr.paths {
+		ps := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 3)
+		if len(ps) == 3 && ps[0] == "hlsv2" && ps[1] == seg[1] && (media == "" || media == queryValue(q, "mediaURL")) {
+			return true
+		}
+	}
+	return false
+}
+
+func queryValue(rawQuery, key string) string {
+	v, _ := url.ParseQuery(rawQuery)
+	return v.Get(key)
+}
+
 // observed counts what a handler wrote, for the observer.
 type observed struct {
 	http.ResponseWriter
@@ -151,7 +191,7 @@ func NewGateway(inner http.Handler, selfURL string, port int) *Gateway {
 	if u, err := url.Parse(selfURL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	return &Gateway{inner: inner, selfHost: host, port: port, lanIP: LANAddress, now: time.Now, tokens: map[string]time.Time{}, probes: map[string]MediaInfo{}}
+	return &Gateway{inner: inner, selfHost: host, port: port, lanIP: LANAddress, now: time.Now, tokens: map[string]*grant{}, probes: map[string]MediaInfo{}}
 }
 
 // UseAddress makes the gateway listen on what f returns instead of
@@ -208,9 +248,17 @@ func (g *Gateway) NewToken() string {
 	_, _ = rand.Read(b)
 	t := hex.EncodeToString(b)
 	g.mu.Lock()
-	g.tokens[t] = g.now()
+	g.tokens[t] = &grant{last: g.now(), paths: map[string]string{}}
 	g.mu.Unlock()
 	return t
+}
+
+// Revoke ends token now: what was published under it stops answering (a
+// cast stopped; the next one gets a fresh token).
+func (g *Gateway) Revoke(token string) {
+	g.mu.Lock()
+	delete(g.tokens, token)
+	g.mu.Unlock()
 }
 
 // Renew keeps token alive and returns it, or a new token when it expired
@@ -218,9 +266,9 @@ func (g *Gateway) NewToken() string {
 // the browser page, the media server) call it before handing it out again.
 func (g *Gateway) Renew(token string) string {
 	g.mu.Lock()
-	last, ok := g.tokens[token]
-	if ok && g.now().Sub(last) <= TokenTTL {
-		g.tokens[token] = g.now()
+	gr, ok := g.tokens[token]
+	if ok && g.now().Sub(gr.last) <= TokenTTL {
+		gr.last = g.now()
 		g.mu.Unlock()
 		return token
 	}
@@ -230,9 +278,9 @@ func (g *Gateway) Renew(token string) string {
 }
 
 // Publish returns the URL a TV can fetch for raw, under token: an engine URL
-// (under its loopback base) becomes http://<lan ip>:<port>/c/<token>/<path>;
-// any other http(s) URL passes through (a remote stream the TV fetches
-// itself). Opens the listener if needed.
+// (under its loopback base) becomes http://<lan ip>:<port>/c/<token>/<path>,
+// and token may fetch it from then on; any other http(s) URL passes through
+// (a remote stream the TV fetches itself). Opens the listener if needed.
 func (g *Gateway) Publish(raw, token string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -249,9 +297,13 @@ func (g *Gateway) Publish(raw, token string) (string, error) {
 		return "", err
 	}
 	g.mu.Lock()
-	if _, ok := g.tokens[token]; ok {
-		g.tokens[token] = g.now()
+	gr, ok := g.tokens[token]
+	if !ok {
+		g.mu.Unlock()
+		return "", errors.New("the cast's token expired")
 	}
+	gr.last = g.now()
+	gr.paths[u.EscapedPath()] = u.RawQuery
 	g.mu.Unlock()
 	out := base + "/c/" + token + u.EscapedPath()
 	if u.RawQuery != "" {
@@ -396,8 +448,8 @@ func (g *Gateway) reap(srv *http.Server) {
 
 func (g *Gateway) expireLocked() {
 	now := g.now()
-	for t, last := range g.tokens {
-		if now.Sub(last) > TokenTTL {
+	for t, gr := range g.tokens {
+		if now.Sub(gr.last) > TokenTTL {
 			delete(g.tokens, t)
 		}
 	}
@@ -419,8 +471,8 @@ func (g *Gateway) UsedWithin(d time.Duration) bool {
 	if g.ln == nil {
 		return false
 	}
-	for _, last := range g.tokens {
-		if g.now().Sub(last) < d {
+	for _, gr := range g.tokens {
+		if g.now().Sub(gr.last) < d {
 			return true
 		}
 	}
@@ -431,7 +483,7 @@ func (g *Gateway) UsedWithin(d time.Duration) bool {
 func (g *Gateway) Close() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.tokens = map[string]time.Time{}
+	g.tokens = map[string]*grant{}
 	g.closeLocked()
 }
 
@@ -487,14 +539,14 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if rest, isTx := strings.CutPrefix(path, "/tx/"); ok && isTx {
 		name, file, _ := strings.Cut(rest, "/")
-		if !g.use(token) {
+		if !g.use(token, "/"+file, "") {
 			http.NotFound(w, r)
 			return
 		}
-		g.serveVariant(w, r, name, "/"+file)
+		g.serveVariant(w, r, token, name, "/"+file)
 		return
 	}
-	if !ok || !g.use(token) || !Allowed(path) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+	if !ok || !Allowed(path) || !g.use(token, path, r.URL.RawQuery) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		http.NotFound(w, r)
 		return
 	}
@@ -518,7 +570,7 @@ func (g *Gateway) serveEvent(w http.ResponseWriter, r *http.Request, events func
 	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/c/")
 	token, path, _ := strings.Cut(rest, "/")
 	id, isEvent := strings.CutPrefix(path, "ev/")
-	if !ok || !isEvent || events == nil || !g.use(token) {
+	if !ok || !isEvent || events == nil || !g.use(token, "", "") {
 		http.NotFound(w, r)
 		return
 	}
@@ -533,15 +585,19 @@ func (g *Gateway) serveEvent(w http.ResponseWriter, r *http.Request, events func
 	w.WriteHeader(http.StatusOK)
 }
 
-// use reports whether token is live, and marks it used.
-func (g *Gateway) use(token string) bool {
+// use reports whether token is live and may fetch escapedPath?rawQuery
+// (path "": just live, for the TV's events), and marks it used.
+func (g *Gateway) use(token, escapedPath, rawQuery string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	last, ok := g.tokens[token]
-	if !ok || g.now().Sub(last) > TokenTTL {
+	gr, ok := g.tokens[token]
+	if !ok || g.now().Sub(gr.last) > TokenTTL {
 		delete(g.tokens, token)
 		return false
 	}
-	g.tokens[token] = g.now()
+	if escapedPath != "" && !gr.allows(escapedPath, rawQuery) {
+		return false
+	}
+	gr.last = g.now()
 	return true
 }

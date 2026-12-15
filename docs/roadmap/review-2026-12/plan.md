@@ -27,6 +27,11 @@ The findings fall into four structural causes. The parts below fix each cause, n
    - error codes, the space rule, the weak-seeders threshold, the video-file regex;
    - the Android app's hand parsing of `/state`, which is how the `episodes` break happened.
 
+## The owner's decisions (2026-12-15)
+- Part 7: the full version. A per-launch secret, and the UI served from the app's own files, off the TCP port, on both apps.
+- Part 10: the key that signed the installed Android app becomes the release key, kept as an Actions secret, so the phone updates in place.
+- All parts back to back, then one trip APK for the TV and phone checks, then the README.
+
 ## Parts (in order)
 
 ### 1. LAN gateway: capabilities, not passwords (engine H1)
@@ -151,3 +156,15 @@ The findings fall into four structural causes. The parts below fix each cause, n
 
 ## Then
 The README rework, which presents the Windows and Android features together.
+
+## Done
+- **Part 1 (LAN gateway):**
+  - A token is now a grant of what was published under it:
+    - a file by its path;
+    - subtitles by path and query;
+    - an HLS transcode by its id, with its `mediaURL`;
+    - converted copies of a granted file.
+  - Publishing under an expired or revoked token fails. Stop revokes the device's token.
+  - A token runs one ffmpeg at a time: a new request stops the earlier one.
+  - Tests: `TestTokenReachesOnlyWhatWasPublished` and `TestOneEncodePerToken`.
+  - Revoking when the TV ends a session by itself waits for part 3's per-TV lane, since a stale poll could otherwise revoke a new cast's token.
