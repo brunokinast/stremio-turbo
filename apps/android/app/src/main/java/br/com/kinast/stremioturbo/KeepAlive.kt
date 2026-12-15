@@ -28,6 +28,9 @@ import java.net.URL
  */
 object KeepAlive {
     private const val POLL_MS = 3000L
+    private const val DEAD_POLLS = 3
+    private const val START_GRACE_MS = 10_000L // Android allows a started service this long to go foreground
+    @Volatile private var startedAt = 0L
     private val wake = Object()
     @Volatile private var watching = false
     @Volatile private var reasons: List<String> = emptyList()
@@ -45,8 +48,18 @@ object KeepAlive {
             watching = true
         }
         Thread({
+            var failures = 0
             while (true) {
-                runCatching { fetch() }.getOrNull()?.let { apply(app, it) }
+                val snapshot = runCatching { fetch() }.getOrNull()
+                if (snapshot != null) {
+                    failures = 0
+                    apply(app, snapshot)
+                } else if (++failures >= DEAD_POLLS) {
+                    // The engine stopped: nothing to keep alive for, and it starts again.
+                    apply(app, JSONObject())
+                    if (!Engine.alive) EngineHost.start(app)
+                    failures = 0
+                }
                 synchronized(wake) { wake.wait(POLL_MS) }
             }
         }, "keep-alive").apply { isDaemon = true; start() }
@@ -90,12 +103,17 @@ object KeepAlive {
         val serviceDownloads = downloads && Build.VERSION.SDK_INT < 34 && !DownloadNotifications.metered(context)
         val want = if (cast || serviceDownloads) cast to serviceDownloads else null
         if (want == service) return
-        service = want
         val intent = Intent(context, KeepAliveService::class.java)
         if (want == null) {
+            // Stopping a service Android is still starting (before its startForeground) crashes
+            // the process, engine and all: wait for it to be up; the next poll stops it.
+            if (service != null && !KeepAliveService.running && System.currentTimeMillis() - startedAt < START_GRACE_MS) return
+            service = null
             context.stopService(intent)
             return
         }
+        service = want
+        startedAt = System.currentTimeMillis()
         // Allowed while the app is in front, which is where a cast or a download starts; from the
         // background Android refuses, and the next change retries.
         runCatching { context.startForegroundService(intent) }
@@ -104,7 +122,17 @@ object KeepAlive {
 }
 
 class KeepAliveService : Service() {
+    companion object {
+        /** Up in the foreground (startForeground done): it can be stopped now. */
+        @Volatile var running = false
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val reasons = KeepAlive.reasons()
@@ -117,6 +145,7 @@ class KeepAliveService : Service() {
         } else {
             startForeground(DownloadNotifications.SUMMARY, DownloadNotifications.current ?: DownloadNotifications.starting(this), types)
         }
+        running = true
         return START_NOT_STICKY
     }
 }

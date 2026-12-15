@@ -218,3 +218,17 @@ The README rework, which presents the Windows and Android features together.
     - the mini bar's open target is a real button;
     - the controller's labels go through i18n;
     - ± taps add up until the TV answers.
+- **Part 6 (Android):**
+  - **Untrusted input:**
+    - `webui-url` counts only in a debug build and only for localhost (`DevUrl`, tested); the mpv diagnostics are debug-only too;
+    - intents open only `content://` torrents and magnets.
+  - **The WebView:**
+    - only the UI's own origins load in it; other links open outside, and `magnet:`/`stremio:` go to open-media;
+    - a renderer that dies recreates the activity instead of killing the process (and its engine);
+    - a page reload waits for `app-ready` again;
+    - `win-visibility-changed` is sent on app-ready, onStart, onStop and fullscreen changes.
+  - **The engine:**
+    - it counts as ready only while its thread runs, so another server on the port isn't taken for it;
+    - an engine that stopped starts again, and KeepAlive treats it as idle after 3 failed polls;
+    - the foreground service is stopped only once it's up (or 10 s later), so it can't crash on a start/stop race.
+  - **Not done:** KeepAlive still polls `/state` every 3 s instead of following the stream. Measure its cost first; the document is small while idle.

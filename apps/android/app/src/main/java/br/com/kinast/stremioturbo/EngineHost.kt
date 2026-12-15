@@ -25,12 +25,16 @@ object EngineHost {
      */
     @Synchronized
     fun start(context: Context): Result {
-        if (ready) return Result.READY
+        // Ready once, but an engine that stopped since (an error) starts again.
+        if (ready && Engine.alive) return Result.READY
+        ready = false
         val app = context.applicationContext
         val webDir = runCatching { WebAssets.extract(app) }.onFailure { Log.e("EngineHost", "UI extract failed", it) }.getOrNull()
             ?: return Result.NO_UI
         Engine.start(app, webDir)
         repeat(START_ATTEMPTS) {
+            // Ours, not whatever answers on the port (another app, the official Stremio's server).
+            if (!Engine.alive) return Result.FAILED
             if (answers()) {
                 ready = true
                 KeepAlive.watch(app)

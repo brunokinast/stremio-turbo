@@ -29,6 +29,8 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.window.OnBackInvokedDispatcher
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -58,6 +60,8 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
     private lateinit var bridge: Bridge
     private lateinit var player: Player
     private var devUrl: String? = null
+    private val uiOrigins = mutableSetOf<String>()
+    private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private var ready = false
     private val queued = mutableListOf<Pair<String, Any>>() // open-media / open-torrent before app-ready
     private var videoSize = 0 to 0
@@ -83,10 +87,12 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        devUrl = intent.getStringExtra("webui-url")
+        // Development only: a debug build, a UI on this device (adb reverse). Any app or web page
+        // can start the activity with extras; a page given the bridge would control the app.
+        devUrl = intent.getStringExtra("webui-url")?.takeIf { debuggable && DevUrl.isLocal(it) }
         registerBack()
         edgeToEdge()
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        if (debuggable) WebView.setWebContentsDebuggingEnabled(true)
 
         video = SurfaceView(this)
         subtitles = SubtitleView(this)
@@ -96,8 +102,34 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    // A reload: the new page says app-ready again; until then, opens wait.
+                    ready = false
+                }
                 override fun onPageFinished(view: WebView, url: String) {
                     splash.animate().alpha(0f).setDuration(200).withEndAction { splash.visibility = View.GONE; splashAnim?.cancel() }
+                }
+                // The UI's own pages stay here; anything else opens outside (add-on pages,
+                // links): never a foreign page in the app's window.
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (!request.isForMainFrame) return false
+                    val url = request.url
+                    if (Bridge.origin(url.toString()) in uiOrigins) return false
+                    when (url.scheme) {
+                        "magnet", "stremio" -> send("open-media", url.toString())
+                        else -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                            .onFailure { Log.w("MainActivity", "nothing opens $url", it) }
+                    }
+                    return true
+                }
+                // The page's renderer died (memory, a crash): a new page, not the whole process,
+                // whose engine keeps downloads and a cast going.
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.w("MainActivity", "the UI's renderer went away (crashed: ${detail.didCrash()}): reopening")
+                    root.removeView(view)
+                    view.destroy()
+                    main.post { recreate() }
+                    return true
                 }
             }
         }
@@ -115,7 +147,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         followNetwork()
 
         player = Player(this, this)
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.getBooleanExtra("mpv-diag", false)) player.startDiagnostics(intent.getStringExtra("mpv-opts"))
+        if (debuggable && intent.getBooleanExtra("mpv-diag", false)) player.startDiagnostics(intent.getStringExtra("mpv-opts"))
         // The phone's view draws only while no TV has the video.
         video.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
@@ -126,9 +158,9 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             override fun surfaceDestroyed(holder: SurfaceHolder) = player.detach(holder.surface)
         })
 
-        val origins = mutableSetOf(Bridge.origin(Engine.URL))
-        devUrl?.let { origins += Bridge.origin(it) }
-        bridge = Bridge(web, origins, this)
+        uiOrigins += Bridge.origin(Engine.URL)
+        devUrl?.let { uiOrigins += Bridge.origin(it) }
+        bridge = Bridge(web, uiOrigins, this)
         handleIntent(intent)
         externalDisplay = ExternalDisplay(this, this) // a TV connected takes the video once one is loaded
         externalDisplay.start()
@@ -262,6 +294,12 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         queued.clear()
         // external-display is state: a UI that (re)starts learns where the video is.
         screen?.let { bridge.signal("external-display", screenSignal(it)) }
+        sendVisibility()
+    }
+
+    /** The window's state, as the bridge says it (win-visibility-changed): on app-ready and each change. */
+    private fun sendVisibility() {
+        if (::bridge.isInitialized && ready) bridge.signal("win-visibility-changed", JSONObject().put("visible", visible).put("visibility", if (visible) 1 else 0).put("isFullscreen", fullscreen))
     }
 
     private fun screenSignal(screen: ExternalDisplay.Screen) =
@@ -276,7 +314,7 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
             } else show(WindowInsets.Type.systemBars())
         }
         orient()
-        bridge.signal("win-visibility-changed", JSONObject().put("visible", true).put("visibility", 1).put("isFullscreen", fullscreen))
+        sendVisibility()
     }
 
     /** The picture turns the phone only while the phone shows it; with a TV it's the remote. */
@@ -479,10 +517,12 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         super.onStart()
         visible = true
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        sendVisibility()
     }
 
     override fun onStop() {
         visible = false
+        sendVisibility()
         unregisterReceiver(noisy)
         // No background playback (that needs a media session; later), except on a TV: the phone is
         // only its remote then.
@@ -557,6 +597,9 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         val uri = intent.data ?: return
         if (intent.action != Intent.ACTION_VIEW) return
         if (uri.scheme == "magnet") return send("open-media", uri.toString())
+        // A torrent another app shares; never a file path (an explicit intent could name the
+        // app's own private files).
+        if (uri.scheme != "content") return
         Thread {
             val file = runCatching {
                 val bytes = contentResolver.openInputStream(uri)!!.use { input ->

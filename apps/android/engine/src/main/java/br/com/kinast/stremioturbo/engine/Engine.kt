@@ -45,6 +45,9 @@ object Engine {
         return env
     }
 
+    /** Whether the engine runs (its thread ends when it stops: a failed start, an error). */
+    val alive: Boolean get() = thread?.isAlive == true
+
     /** Starts the engine once per process, serving the UI unpacked at [webuiDir] if any. */
     @Synchronized
     fun start(context: Context, webuiDir: File? = null) {
