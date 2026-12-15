@@ -168,3 +168,14 @@ The README rework, which presents the Windows and Android features together.
   - A token runs one ffmpeg at a time: a new request stops the earlier one.
   - Tests: `TestTokenReachesOnlyWhatWasPublished` and `TestOneEncodePerToken`.
   - Revoking when the TV ends a session by itself waits for part 3's per-TV lane, since a stale poll could otherwise revoke a new cast's token.
+- **Part 2 (records):**
+  - Deletes are now checked when they happen, not when the caller looked:
+    - `deleteDownload(k, cond)` checks `cond` under `dl.mu`;
+    - the lapse path re-checks `stillLapsed`;
+    - the play service's `Remove` became `Release(origins, keepComplete)` (`ReleaseDownload`), which deletes only what its origins alone wanted;
+    - Drop uses it too.
+  - Torrent folders are edited behind one gate: `lockTorrent` (unload, then make `EnsureEngine` wait) is used by every folder and file delete, by `RemoveUnkept` and by the residue sweep. `removeFolder` gives up if a record appeared meanwhile.
+  - Whether a folder is worth keeping (`keepsFolder`) no longer counts the file being deleted.
+  - `Complete` is now a cache: a loaded file that is short gets fetched again.
+  - Deleting the file being played returns `busy`.
+  - Tests: `downloads_release_test.go`, plus a drain test with a file really on disk.

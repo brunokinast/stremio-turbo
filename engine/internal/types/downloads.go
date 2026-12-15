@@ -20,6 +20,11 @@ type Downloader interface {
 	Download(infoHash string, fileIdx int) (Download, bool)
 	UpdateDownload(infoHash string, fileIdx int, patch DownloadPatch) (Download, error)
 	RemoveDownload(infoHash string, fileIdx int) error
+	// ReleaseDownload drops origins from a record and deletes it (with its
+	// data) only if nothing else wants it then: a test, or a kept file held
+	// by those origins alone (not a finished one when keepComplete).
+	// Reports whether it deleted.
+	ReleaseDownload(infoHash string, fileIdx int, origins []string, keepComplete bool) bool
 	// RemoveTorrentData forgets every record of a torrent and deletes its
 	// cache folder (a leftover, or a whole show's group).
 	RemoveTorrentData(infoHash string) error

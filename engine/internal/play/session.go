@@ -52,8 +52,12 @@ type Host interface {
 	// Keep records a source's file as kept (downloaded whole); order ranks
 	// it among its torrent's kept files (0: unranked).
 	Keep(src *RankedSource, meta types.DownloadMeta, origin string, order int) error
-	// Remove deletes a record and its data.
-	Remove(infoHash string, fileIdx int)
+	// Release ends the caller's interest in a record, held through origins:
+	// the record and its data are deleted unless something else wants it
+	// since (played, downloaded by the user), or keepComplete and it
+	// finished; decided by the engine at that moment, not on the caller's
+	// snapshot (review M1).
+	Release(infoHash string, fileIdx int, origins []string, keepComplete bool)
 	// Patch changes a record (its meta, watched).
 	Patch(infoHash string, fileIdx int, patch types.DownloadPatch) error
 }

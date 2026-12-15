@@ -137,7 +137,7 @@ func (h *jobHost) Keep(s *RankedSource, meta types.DownloadMeta, origin string, 
 	return nil
 }
 
-func (h *jobHost) Remove(ih string, idx int) {
+func (h *jobHost) Release(ih string, idx int, _ []string, _ bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	k := fileRef{ih, idx}.key()

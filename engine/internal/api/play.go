@@ -63,14 +63,10 @@ func (h playHost) Drop(src *play.RankedSource) {
 		return
 	}
 	// Only a test is deleted: a file kept since (played, or downloaded by
-	// the user) stays.
-	d, ok := h.record(src.InfoHash, *src.FileIdx)
-	if !ok || d.Kind != types.DownloadTemporary {
-		logging.For("play").Debug("test drop skipped: not a test", "info_hash", src.InfoHash, "file_idx", *src.FileIdx, "found", ok)
-		return
+	// the user) stays, decided by the engine at the moment it deletes.
+	if h.dl.ReleaseDownload(src.InfoHash, *src.FileIdx, []string{"picker"}, true) {
+		logging.For("play").Info("test dropped", "info_hash", src.InfoHash, "file_idx", *src.FileIdx)
 	}
-	logging.For("play").Info("test dropped", "info_hash", src.InfoHash, "file_idx", *src.FileIdx)
-	_ = h.dl.RemoveDownload(src.InfoHash, *src.FileIdx)
 }
 
 func (h playHost) Downloaded(ih string) (int64, bool) {
@@ -112,7 +108,9 @@ func (h playHost) Keep(src *play.RankedSource, meta types.DownloadMeta, origin s
 	return err
 }
 
-func (h playHost) Remove(ih string, idx int) { _ = h.dl.RemoveDownload(ih, idx) }
+func (h playHost) Release(ih string, idx int, origins []string, keepComplete bool) {
+	h.dl.ReleaseDownload(ih, idx, origins, keepComplete)
+}
 
 func (h playHost) Patch(ih string, idx int, patch types.DownloadPatch) error {
 	_, err := h.dl.UpdateDownload(ih, idx, patch)

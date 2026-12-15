@@ -5,9 +5,15 @@
 package engine
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	g "github.com/anacrolix/generics"
+	"github.com/anacrolix/torrent/metainfo"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
@@ -53,9 +59,7 @@ func TestKeepAwakeAndExitWhenDone(t *testing.T) {
 		t.Fatal("drained while a download is incomplete")
 	}
 
-	m.dl.mu.Lock()
-	m.dl.entries[downloadKey{e.infoHash, e1}].Complete = true
-	m.dl.mu.Unlock()
+	e = completeOnDisk(t, m, e, e1)
 	r, _, err := e.NewReader(e1)
 	if err != nil {
 		t.Fatal(err)
@@ -85,4 +89,43 @@ func TestExitWhenDoneOff(t *testing.T) {
 		t.Fatal("drained with exit-when-done off")
 	default:
 	}
+}
+
+// completeOnDisk makes file idx really downloaded: its data on disk at full
+// size and its pieces complete, as the torrent finds them when it loads (the
+// sampler reads a "complete" record against the torrent: review M5). It
+// returns the reloaded engine.
+func completeOnDisk(t *testing.T, m *manager, e *engine, idx int) *engine {
+	t.Helper()
+	var raw bytes.Buffer
+	mi := e.t.Metainfo()
+	if err := mi.Write(&raw); err != nil {
+		t.Fatal(err)
+	}
+	info := e.t.Info()
+	f := e.t.Files()[idx]
+	full := filepath.Join(m.cfg.CacheRoot, e.infoHash, filepath.FromSlash(f.Path()))
+	m.mu.Lock()
+	m.unloadLocked(e.infoHash, e)
+	m.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(full + ".part")
+	if err := os.WriteFile(full, make([]byte, f.Length()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ih := metainfo.NewHashFromHex(e.infoHash)
+	for i := f.Offset() / info.PieceLength; i*info.PieceLength < f.Offset()+f.Length(); i++ {
+		if err := m.completion.Set(metainfo.PieceKey{InfoHash: ih, Index: int(i)}, g.Some(true)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eng, err := m.EnsureEngine(e.infoHash, types.AddOptions{MetaInfo: raw.Bytes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ne := eng.(*engine)
+	<-ne.t.GotInfo()
+	return ne
 }

@@ -524,7 +524,7 @@ func (s *Service) runJob(ctx context.Context, j *job, req types.JobRequest, show
 	// finished meanwhile).
 	if replacing != nil && queued {
 		if d := findRecord(s.host.Records(), replacing.InfoHash, replacing.FileIdx); d != nil && d.Phase != types.DownloadPhaseComplete {
-			s.host.Remove(replacing.InfoHash, replacing.FileIdx)
+			s.host.Release(replacing.InfoHash, replacing.FileIdx, d.Origins, true)
 		}
 	}
 }

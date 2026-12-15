@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/rivulet-kodi/rivulet-engine/internal/logging"
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
@@ -111,6 +112,14 @@ func (m *manager) sampleOne(k downloadKey, now time.Time) {
 		if !en.Complete && p.size > 0 && p.done >= p.size {
 			en.Complete = true
 			m.dl.touchLocked()
+		} else if en.Complete && p.size > 0 && p.done < p.size && en.kind() == types.DownloadKept {
+			// Complete is what the file was; a loaded torrent tells what it
+			// is: pieces lost since (the file removed or cut short, the
+			// completion rows gone) are fetched again (review M5).
+			en.Complete = false
+			m.dl.touchLocked()
+			logging.For("engine").Warn("a finished download lost data: fetching it again", "info_hash", k.ih, "file_idx", k.idx, "have", p.done, "size", p.size)
+			defer m.kick(jobDownloads)
 		}
 		last := len(en.samples) - 1
 		grew := last < 0 || p.done > en.samples[last].bytes

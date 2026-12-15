@@ -405,7 +405,7 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	ev := types.PlayEvent{Episode: ep, Quality: res.Step.Label, Size: size, Ratio: finite(res.Ratio)}
 	switch {
 	case replacing != nil:
-		s.host.Remove(replacing.InfoHash, replacing.FileIdx)
+		s.host.Release(replacing.InfoHash, replacing.FileIdx, replacing.Origins, false)
 		old := float64(replacing.Size)
 		ev.Kind, ev.OldSize, ev.OldRatio = types.EventAheadReplaced, &old, oldRatio
 	case src.OnDisk != nil:
@@ -506,7 +506,7 @@ func (s *Service) swap(ss *session, f types.PlayerFacts, cur fileRef, ratio *flo
 	s.mu.Unlock()
 	s.notify()
 	if old.Phase != types.DownloadPhaseComplete && isAutomatic(old) {
-		time.AfterFunc(swapRelease, func() { s.host.Remove(old.InfoHash, old.FileIdx) })
+		time.AfterFunc(swapRelease, func() { s.host.Release(old.InfoHash, old.FileIdx, old.Origins, true) })
 	}
 }
 

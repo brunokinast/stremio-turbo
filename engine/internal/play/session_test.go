@@ -92,7 +92,7 @@ func (h *sessionHost) Keep(s *RankedSource, meta types.DownloadMeta, origin stri
 	return nil
 }
 
-func (h *sessionHost) Remove(ih string, _ int) {
+func (h *sessionHost) Release(ih string, _ int, _ []string, _ bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.removed = append(h.removed, ih)

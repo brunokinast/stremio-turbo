@@ -320,20 +320,13 @@ func (m *manager) RemoveUnkept(infoHash, path string) error {
 		}
 	}
 	m.dl.mu.Unlock()
-	m.mu.Lock()
-	e, loaded := m.engines[ih]
-	if loaded {
-		e.mu.Lock()
-		reading := e.openReaders > 0
-		e.mu.Unlock()
-		if reading {
-			m.mu.Unlock()
-			return ErrDownloadBusy
-		}
-		m.unloadLocked(ih, e)
+	unlock, loaded, free := m.lockTorrent(ih, true)
+	if !free {
+		return ErrDownloadBusy
 	}
-	m.mu.Unlock()
-	if err := m.removeUnkeptData(ih, base, full); err != nil {
+	err = m.removeUnkeptData(ih, base, full)
+	unlock()
+	if err != nil {
 		return err
 	}
 	logging.For("engine").Info("removed unkept file on request", "info_hash", ih, "path", filepath.ToSlash(rel))
@@ -479,24 +472,29 @@ func (m *manager) dropEmptyFolder(ih string) bool {
 	if m.hasRecords(ih) || m.folderHasOtherData(ih, "") {
 		return false
 	}
+	if !m.removeFolder(ih) {
+		return false
+	}
 	m.dl.mu.Lock()
 	delete(m.dl.entries, downloadKey{ih, leftoverIdx})
 	m.dl.saveLocked()
 	m.dl.mu.Unlock()
-	m.waitPurge(ih)
-	_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, ih))
-	m.forgetTorrent(ih)
 	logging.For("engine").Info("removed emptied torrent folder", "info_hash", ih)
 	return true
 }
 
 // videoBytes is how much video data ih's folder holds on disk (extras left
 // out): what tells a test's residue from a video someone streamed.
-func (m *manager) videoBytes(ih string) int64 {
+// The file at path (relative, slashes; "" for none), being deleted, isn't
+// counted.
+func (m *manager) videoBytes(ih, path string) int64 {
 	var n int64
 	dir := filepath.Join(m.cfg.CacheRoot, ih)
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !playableVideo(p) {
+			return nil
+		}
+		if rel, err := filepath.Rel(dir, p); err == nil && path != "" && strings.TrimSuffix(filepath.ToSlash(rel), ".part") == path {
 			return nil
 		}
 		if info, err := d.Info(); err == nil {

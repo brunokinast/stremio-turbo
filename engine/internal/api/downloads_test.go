@@ -92,6 +92,10 @@ func (f *fakeDownloadsEM) RemoveUnkept(ih, path string) error {
 
 func (f *fakeDownloadsEM) Disk() types.DiskInfo { return types.DiskInfo{Free: 7, Total: 9, Used: 1} }
 
+func (f *fakeDownloadsEM) ReleaseDownload(ih string, idx int, _ []string, _ bool) bool {
+	return f.RemoveDownload(ih, idx) == nil
+}
+
 func (f *fakeDownloadsEM) RemoveDownload(ih string, idx int) error {
 	if _, ok := f.entries[dlKey(ih, idx)]; !ok {
 		return types.ErrNoDownload

@@ -122,7 +122,7 @@ func (s *Service) keepDownload(j *job, src *RankedSource, rate *float64, weak bo
 	}
 	if s.jobCancelled(j) {
 		// Cancelled while Keep waited (metadata): the user doesn't want it.
-		s.host.Remove(src.InfoHash, *src.FileIdx)
+		s.host.Release(src.InfoHash, *src.FileIdx, []string{"manual"}, false)
 		s.endJob(j, func(v *types.DownloadJob) { failVideo(v, types.JobReasonCancelled) })
 		return
 	}

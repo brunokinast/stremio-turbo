@@ -735,7 +735,10 @@ func (m *manager) RemoveDownload(infoHash string, idx int) error {
 	if idx == leftoverIdx {
 		return m.RemoveTorrentData(k.ih)
 	}
-	if !m.deleteDownload(k) {
+	if e, ok := m.loadedEngine(k.ih); ok && e.isReading(k.idx) {
+		return ErrDownloadBusy // the next read would keep it again (review L3)
+	}
+	if !m.deleteDownload(k, nil) {
 		return ErrNoDownload
 	}
 	// Removals by a client (DELETE /downloads): logged so a record that
@@ -787,11 +790,10 @@ func (m *manager) RemoveTorrentData(infoHash string) error {
 		}
 		return ErrNoDownload
 	}
-	m.waitPurge(ih)
-	if err := os.RemoveAll(dir); err != nil {
-		return err
+	if !m.removeFolder(ih) {
+		logging.For("engine").Info("removed torrent records on request (in use again; data stays)", "info_hash", ih)
+		return nil
 	}
-	m.forgetTorrent(ih)
 	logging.For("engine").Info("removed torrent data on request", "info_hash", ih)
 	return nil
 }
@@ -892,15 +894,15 @@ func (m *manager) scanLeftovers() {
 	videos := map[string]int64{}
 	for ih := range present {
 		if !loaded[ih] {
-			videos[ih] = m.videoBytes(ih)
+			videos[ih] = m.videoBytes(ih, "")
 		}
 	}
 	var residue []string
 	defer func() {
 		for _, ih := range residue {
-			_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, ih))
-			m.forgetTorrent(ih)
-			logging.For("engine").Info("deleted a source test's leftovers", "info_hash", ih)
+			if m.removeFolder(ih) {
+				logging.For("engine").Info("deleted a source test's leftovers", "info_hash", ih)
+			}
 		}
 	}()
 	m.dl.mu.Lock()
@@ -950,16 +952,19 @@ func (m *manager) scanLeftovers() {
 	}
 }
 
-// deleteDownload forgets a download and deletes its data: the whole torrent
-// directory when no other download of it remains, otherwise just the file
-// (the torrent is unloaded for that, and the file's pieces are marked
-// incomplete; boundary pieces shared with a neighbouring file stay). A torrent
-// that is being read keeps its data. Reports false for an unknown download.
-func (m *manager) deleteDownload(k downloadKey) bool {
+// deleteDownload forgets a download and deletes its data, when cond (nil:
+// always) still holds for its record: checked under the registry's lock, so
+// a record kept (played, downloaded) since the caller looked stays (review
+// M1). The whole torrent directory goes when no other download of it remains
+// and nothing worth keeping is beside it (keepsFolder), otherwise just the
+// file (the torrent is unloaded for that, and the file's pieces are marked
+// incomplete; boundary pieces shared with a neighbouring file stay). A
+// torrent being read keeps its data. Reports whether it forgot the record.
+func (m *manager) deleteDownload(k downloadKey, cond func(*downloadEntry) bool) bool {
 	m.sampleOne(k, time.Now()) // its layout, if the sampler hasn't learnt it yet
 	m.dl.mu.Lock()
 	en, ok := m.dl.entries[k]
-	if !ok {
+	if !ok || (cond != nil && !cond(en)) {
 		m.dl.mu.Unlock()
 		return false
 	}
@@ -967,45 +972,81 @@ func (m *manager) deleteDownload(k downloadKey) bool {
 	delete(m.dl.entries, k)
 	m.dl.saveLocked()
 	m.dl.mu.Unlock()
-	others := m.dl.hasTorrent(k.ih)
-	// Videos beside it with data of their own stay (deleted only on request):
-	// the folder keeps them under a marker instead of going whole. Extras and
-	// a test's residue don't keep it (scanLeftovers' rule).
-	if !others && m.folderHasOtherData(k.ih, gone.Path) && m.videoBytes(k.ih) >= testResidueBytes {
-		m.markFolder(k.ih)
-		others = true
-	}
-	m.mu.Lock()
-	e, loaded := m.engines[k.ih]
-	if loaded {
-		e.mu.Lock()
-		reading := e.openReaders > 0
-		e.mu.Unlock()
-		if reading {
-			m.mu.Unlock()
-			e.release(k.idx)
-			return true
+	unlock, loaded, free := m.lockTorrent(k.ih, true)
+	if !free {
+		if e, ok := m.loadedEngine(k.ih); ok {
+			e.release(k.idx) // read: its data stays until the janitor reclaims it
 		}
-		if !others {
-			finish := m.beginPurge(k.ih, e)
-			m.mu.Unlock()
-			finish()
-			return true
-		}
-		m.unloadLocked(k.ih, e)
+		return true
 	}
-	m.mu.Unlock()
-	if !others {
-		m.waitPurge(k.ih)
+	defer unlock()
+	others := m.hasRecords(k.ih)
+	if !others && !m.keepsFolder(k.ih, gone.Path) {
 		_ = os.RemoveAll(filepath.Join(m.cfg.CacheRoot, k.ih))
 		m.forgetTorrent(k.ih)
+		m.dl.mu.Lock()
+		if _, marked := m.dl.entries[downloadKey{k.ih, leftoverIdx}]; marked {
+			delete(m.dl.entries, downloadKey{k.ih, leftoverIdx})
+			m.dl.saveLocked()
+		}
+		m.dl.mu.Unlock()
 		return true
+	}
+	if !others {
+		// Videos beside it with data of their own stay (deleted only on
+		// request), under a marker.
+		m.markFolder(k.ih)
 	}
 	m.deleteFileData(gone)
 	if loaded {
 		m.kick(jobDownloads) // reload the torrent for its other downloads
 	}
 	return true
+}
+
+// keepsFolder reports whether ih's folder holds, besides the file at path
+// (being deleted), videos worth keeping: with data of their own, and more
+// than a test's residue in all. Extras never count (scanLeftovers' rule).
+func (m *manager) keepsFolder(ih, path string) bool {
+	return m.folderHasOtherData(ih, path) && m.videoBytes(ih, path) >= testResidueBytes
+}
+
+// ReleaseDownload ends interest in a record by the origins named: they are
+// dropped from it, and the record and its data are deleted when nothing else
+// wants it, decided under the registry's lock (review M1). Deleted: a test
+// (temporary), or a kept file that held one of origins and holds no other
+// (one kept by the user or played since stays), unless keepComplete and it
+// finished. A file being read is never deleted. Reports whether it deleted.
+func (m *manager) ReleaseDownload(infoHash string, idx int, origins []string, keepComplete bool) bool {
+	k := downloadKey{strings.ToLower(infoHash), idx}
+	if e, ok := m.loadedEngine(k.ih); ok && e.isReading(idx) {
+		return false
+	}
+	deleted := m.deleteDownload(k, func(en *downloadEntry) bool {
+		if en.kind() == types.DownloadTemporary {
+			return true
+		}
+		if en.kind() != types.DownloadKept || (keepComplete && en.Complete) {
+			return false
+		}
+		held, other := false, false
+		for _, o := range en.Origins {
+			if slices.Contains(origins, o) {
+				held = true
+			} else {
+				other = true
+			}
+		}
+		if held && other {
+			en.Origins = slices.DeleteFunc(slices.Clone(en.Origins), func(o string) bool { return slices.Contains(origins, o) })
+			m.dl.saveLocked()
+		}
+		return held && !other
+	})
+	if deleted {
+		logging.For("engine").Info("released download", "info_hash", k.ih, "file_idx", k.idx, "origins", origins)
+	}
+	return deleted
 }
 
 // deleteFileData deletes one file's data from an unloaded torrent's cache dir
@@ -1274,10 +1315,16 @@ func (m *manager) expireTemporary() {
 		if m.torrentReading(k.ih) {
 			continue
 		}
-		if m.deleteDownload(k) {
+		if m.deleteDownload(k, stillLapsed) {
 			logging.For("engine").Info("removed temporary file (lease lapsed)", "info_hash", k.ih, "file_idx", k.idx)
 		}
 	}
+}
+
+// stillLapsed is expireTemporary's rule, checked again at the delete: a
+// test promoted (kept, played) since the list was made stays (review M1).
+func stillLapsed(en *downloadEntry) bool {
+	return en.kind() == types.DownloadTemporary && time.Now().After(en.leaseUntil)
 }
 
 // setAwake keeps the system awake while downloads are being fetched.
