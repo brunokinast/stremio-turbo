@@ -23,8 +23,12 @@ const (
 	// blind pick of a dead source, trip-11's 480p) says so sooner, once its
 	// torrent is active (one waiting for its turn isn't stuck).
 	noBytesAfter = 3 * time.Minute
-	rateSamples  = 6
-	minRateSpan  = time.Second
+	// Progress counts in steps of 1% of the file, at most progressStepMax: a
+	// source that trickles (trip-13's 480p: 3.6 MB of 1.5 GB in 13 min, a
+	// few KB now and then) is stuck too, not only one that sends nothing.
+	progressStepMax = 16 << 20
+	rateSamples     = 6
+	minRateSpan     = time.Second
 )
 
 type progressSample struct {
@@ -118,7 +122,7 @@ func (m *manager) sampleOne(k downloadKey, now time.Time) {
 			en.rate = max(0, float64(en.samples[len(en.samples)-1].bytes-en.samples[0].bytes)/span.Seconds())
 		}
 		if grew && last >= 0 {
-			en.lastProgressAt = now
+			markProgress(en, p.done, p.size, now)
 		}
 	} else {
 		en.samples, en.rate = nil, 0
@@ -128,7 +132,7 @@ func (m *manager) sampleOne(k downloadKey, now time.Time) {
 	if en.kind() != types.DownloadKept || en.Complete || en.Paused {
 		en.lastProgressAt = time.Time{}
 	} else if en.lastProgressAt.IsZero() {
-		en.lastProgressAt = now
+		en.lastProgressAt, en.progressMark = now, p.done
 	}
 	en.sampledAt = now
 	stat := en.Path != "" && now.Sub(en.onDiskAt) >= onDiskEvery
@@ -142,6 +146,19 @@ func (m *manager) sampleOne(k downloadKey, now time.Time) {
 		}
 		m.dl.mu.Unlock()
 	}
+}
+
+// markProgress moves a watched file's lastProgressAt once it has gained a
+// step (progressStep) since the last mark.
+func markProgress(en *downloadEntry, done, size int64, now time.Time) {
+	if !en.lastProgressAt.IsZero() && done-en.progressMark >= progressStep(size) {
+		en.lastProgressAt, en.progressMark = now, done
+	}
+}
+
+// progressStep is the gain that counts as progress for a file of size bytes.
+func progressStep(size int64) int64 {
+	return max(1, min(size/100, progressStepMax))
 }
 
 // onDiskSize returns the allocated bytes of a recorded file (its final name

@@ -20,4 +20,15 @@ class NearbyScreensTest {
         assertFalse(NearbyScreens.isScreen(null, null))
         assertFalse(NearbyScreens.isScreen("garbage", null))
     }
+
+    @Test
+    fun hotspotInterfacesAreKnownByName() {
+        assertTrue(NearbyScreens.isHotspotName("swlan0")) // Samsung
+        assertTrue(NearbyScreens.isHotspotName("ap0"))
+        assertTrue(NearbyScreens.isHotspotName("softap0"))
+        assertFalse(NearbyScreens.isHotspotName("wlan0"))
+        assertFalse(NearbyScreens.isHotspotName("p2p0"))
+        assertFalse(NearbyScreens.isHotspotName("aware_data0"))
+        assertFalse(NearbyScreens.isHotspotName("rmnet_data0"))
+    }
 }

@@ -46,6 +46,30 @@ func TestPhaseOf(t *testing.T) {
 	}
 }
 
+// TestTrickleIsStuck: a few KB now and then don't keep a file "downloading"
+// (trip-13's 480p); a step of 1% (at most 16 MiB) does.
+func TestTrickleIsStuck(t *testing.T) {
+	start := time.Now().Add(-stallAfter)
+	const size = 1500 << 20
+	en := &downloadEntry{Kind: types.DownloadKept, lastProgressAt: start, progressMark: 3 << 20}
+	markProgress(en, 3<<20+130<<10, size, start.Add(9*time.Minute))
+	if !en.lastProgressAt.Equal(start) {
+		t.Fatal("a 130 KB trickle counted as progress")
+	}
+	p := fileProgress{loaded: true, known: true, done: 3<<20 + 130<<10, size: size}
+	if got := phaseOf(en, p, false, start.Add(stallAfter)); got != types.DownloadPhaseStalled {
+		t.Fatalf("trickling file: phase %q, want stalled", got)
+	}
+	moved := start.Add(5 * time.Minute)
+	markProgress(en, 3<<20+progressStepMax, size, moved)
+	if !en.lastProgressAt.Equal(moved) || en.progressMark != 3<<20+progressStepMax {
+		t.Fatal("a 16 MiB step didn't count as progress")
+	}
+	if got := progressStep(222 << 20); got != 222<<20/100 {
+		t.Fatalf("a small file's step %d, want 1%%", got)
+	}
+}
+
 // TestSchedulerCoalescesKicks: kicks during a run make one more run, and a
 // job never runs twice at once.
 func TestSchedulerCoalescesKicks(t *testing.T) {

@@ -186,9 +186,10 @@ type Download struct {
 	Phase DownloadPhase `json:"phase"`
 	// Progress is BytesCompleted / Size (0 while the size is unknown).
 	Progress float64 `json:"progress"`
-	// LastProgressAt is when a kept file still to fetch last gained bytes (as
-	// far as this engine run has watched it); StalledSince is set while its
-	// phase is stalled.
+	// LastProgressAt is when a kept file still to fetch last gained a step of
+	// bytes (1% of it, at most 16 MiB: a trickle is stuck too), as far as this
+	// engine run has watched it; StalledSince is set while its phase is
+	// stalled.
 	LastProgressAt *time.Time `json:"lastProgressAt,omitempty"`
 	StalledSince   *time.Time `json:"stalledSince,omitempty"`
 	Watched        bool       `json:"watched"`

@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import java.net.Inet4Address
+import java.net.NetworkInterface
 
 /**
  * Screens that only take mirroring (Miracast sinks: many TVs, sticks, projectors), found over
@@ -48,7 +50,9 @@ class NearbyScreens(private val activity: Activity, private val report: (List<Sc
 
     @SuppressLint("MissingPermission") // checked in find()
     private fun search() {
-        if (manager == null) {
+        // With the phone's hotspot on, Samsung answers a Wi-Fi Direct search with "Turn off Mobile
+        // Hotspot?" every time the sheet opens (trip-13); the TVs on the network are still found.
+        if (manager == null || hotspotOn()) {
             report(emptyList(), false, false)
             return
         }
@@ -104,6 +108,17 @@ class NearbyScreens(private val activity: Activity, private val report: (List<Sc
     }
 
     companion object {
+        /** A hotspot interface (Samsung swlan0, AOSP ap0/softap0) is up with an address. */
+        fun hotspotOn(): Boolean = runCatching {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { nif ->
+                isHotspotName(nif.name) && nif.isUp && nif.inetAddresses.toList().any { it is Inet4Address }
+            }
+        }.getOrDefault(false)
+
+        fun isHotspotName(name: String): Boolean = HOTSPOT.any { name.startsWith(it) }
+
+        private val HOTSPOT = listOf("swlan", "ap", "softap")
+
         const val SEARCH_MS = 20_000L
         const val REQUEST = 7301
 

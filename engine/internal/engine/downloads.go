@@ -102,12 +102,13 @@ type downloadEntry struct {
 	PieceEnd   int    `json:"pieceEnd,omitempty"`
 
 	// The sampler's readings (downloads_sample.go; not persisted): recent
-	// progress samples and the rate over them, when the file last gained
-	// bytes (kept files still to fetch), the last sample, and the space on
-	// disk with when it was measured.
+	// progress samples and the rate over them, when the file last gained a
+	// progress step and its size then (kept files still to fetch), the last
+	// sample, and the space on disk with when it was measured.
 	samples        []progressSample
 	rate           float64
 	lastProgressAt time.Time
+	progressMark   int64
 	sampledAt      time.Time
 	onDisk         int64
 	onDiskAt       time.Time
