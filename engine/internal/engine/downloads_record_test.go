@@ -288,7 +288,9 @@ func TestPatchMeta(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := recordOf(t, m, e.infoHash, e1)
-	if d.Meta == nil || *d.Meta != meta {
+	want := meta
+	want.Type = "series" // named from the episode's id when the client didn't say
+	if d.Meta == nil || *d.Meta != want {
 		t.Fatalf("meta = %+v", d.Meta)
 	}
 }

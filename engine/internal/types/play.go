@@ -4,7 +4,10 @@
 
 package types
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Stream is the part of a Stremio stream object smart play reads.
 type Stream struct {
@@ -216,7 +219,8 @@ type PlayEvent struct {
 	Lower    bool          `json:"lower,omitempty"`
 	OldSize  *float64      `json:"oldSize,omitempty"`
 	OldRatio *float64      `json:"oldRatio,omitempty"`
-	Reason   string        `json:"reason,omitempty"`
+	// ahead-failed: why (a JobReason).
+	Reason JobReason `json:"reason,omitempty"`
 }
 
 type PlayEventKind string
@@ -379,6 +383,19 @@ type SeasonSkipped struct {
 	Unaired     int `json:"unaired"`
 }
 
+// GuessVideoType is a video's type when nothing said it: an episode's id
+// names its season and episode (tt123:1:2), a film's doesn't.
+func GuessVideoType(videoID string) string {
+	if strings.Contains(videoID, ":") {
+		return "series"
+	}
+	return "movie"
+}
+
+// WeakSeeders: a source with fewer live seeders is weak (a tier by its best
+// source, a season row by its weakest episode).
+const WeakSeeders = 10
+
 // SeasonRow is one quality of a season's chooser.
 type SeasonRow struct {
 	Key      string        `json:"key"`
@@ -508,7 +525,7 @@ const (
 type VideoDownload struct {
 	MetaID  string     `json:"metaId"`
 	VideoID string     `json:"videoId"`
-	Type    string     `json:"type,omitempty"`
+	Type    string     `json:"type"`           // "movie", "series"… (the add-on's; guessed when unknown)
 	Name    string     `json:"name,omitempty"` // the show's
 	Season  int        `json:"season"`
 	Episode int        `json:"episode"`

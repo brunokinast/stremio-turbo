@@ -19,16 +19,22 @@ import (
 )
 
 // Roots are the types generated, with every type they reference.
-var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult", "PlayRequest", "PlayCommand", "PlayerFacts", "AddonsRequest", "SeasonRequest", "JobRequest"}
+var Roots = []string{"StateSnapshot", "StatePatch", "DownloadRequest", "DownloadPatch", "ScrapeRequest", "ScrapeResult", "PlayRequest", "PlayCommand", "PlayerFacts", "AddonsRequest", "SeasonRequest", "JobRequest", "PlayErrorCode", "CastErrorCode"}
+
+// Values are the untyped number constants generated as TypeScript consts:
+// rules a client shows by (the UI's copy can't drift).
+var Values = []string{"WeakSeeders"}
 
 type pkg struct {
 	types  map[string]*ast.TypeSpec
 	docs   map[string]*ast.CommentGroup
 	consts map[string][]string // string type → its constants' values
+	values map[string]string   // untyped number constant → its literal
+	vdocs  map[string]*ast.CommentGroup
 }
 
 func load(dir string) (*pkg, error) {
-	p := &pkg{types: map[string]*ast.TypeSpec{}, docs: map[string]*ast.CommentGroup{}, consts: map[string][]string{}}
+	p := &pkg{types: map[string]*ast.TypeSpec{}, docs: map[string]*ast.CommentGroup{}, consts: map[string][]string{}, values: map[string]string{}, vdocs: map[string]*ast.CommentGroup{}}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -58,6 +64,16 @@ func load(dir string) (*pkg, error) {
 					}
 					p.docs[s.Name.Name] = doc
 				case *ast.ValueSpec:
+					if g.Tok == token.CONST && s.Type == nil && len(s.Names) == 1 && len(s.Values) == 1 {
+						if lit, ok := s.Values[0].(*ast.BasicLit); ok && (lit.Kind == token.INT || lit.Kind == token.FLOAT) {
+							p.values[s.Names[0].Name] = lit.Value
+							doc := s.Doc
+							if doc == nil && len(g.Specs) == 1 {
+								doc = g.Doc
+							}
+							p.vdocs[s.Names[0].Name] = doc
+						}
+					}
 					if g.Tok != token.CONST || s.Type == nil {
 						continue
 					}
@@ -102,7 +118,18 @@ func Generate(dir string) (string, error) {
 		b.WriteString("\n")
 		b.WriteString(g.out[n])
 	}
+	for _, v := range Values {
+		lit, ok := p.values[v]
+		if !ok {
+			g.errs = append(g.errs, "no number constant "+v)
+			continue
+		}
+		b.WriteString("\n" + comment(p.vdocs[v], "") + "const " + v + " = " + lit + ";\n")
+	}
 	b.WriteString("\nexport type { " + strings.Join(names, ", ") + " };\n")
+	if len(Values) > 0 {
+		b.WriteString("export { " + strings.Join(Values, ", ") + " };\n")
+	}
 	if len(g.errs) > 0 {
 		return "", fmt.Errorf("tsgen: %s", strings.Join(g.errs, "; "))
 	}

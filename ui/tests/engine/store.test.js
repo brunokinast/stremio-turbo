@@ -69,15 +69,39 @@ describe('store', () => {
         expect(store.getSnapshot()).toMatchObject({ rev: 9, state: { disk: { free: 9 } } });
     });
 
-    it('falls back to polling after repeated stream errors, and marks a 404 unsupported', async () => {
+    it('falls back to polling after repeated stream errors', async () => {
         global.fetch = jest.fn(() => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) }));
         store.setBaseUrl('http://other/');
         const es = FakeEventSource.last;
         es.onerror();
         es.onerror();
+        expect(es.closed).toBeFalsy(); // it reconnects by itself
         es.onerror();
         expect(es.closed).toBe(true);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(store.getSnapshot().status).toBe('unsupported');
+    });
+
+    // A real EventSource fails once and stops on an answer that isn't a
+    // stream (a 404 from a server that isn't Turbo): no third error comes.
+    it('polls at once when the stream closes for good, and marks a 404 unsupported', async () => {
+        global.fetch = jest.fn(() => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) }));
+        store.setBaseUrl('http://plain/');
+        const es = FakeEventSource.last;
+        es.readyState = 2;
+        es.onerror();
+        expect(es.closed).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(store.getSnapshot().status).toBe('unsupported');
+    });
+
+    it('a poll of the same revision changes nothing', async () => {
+        const doc = { bootId: 'same', rev: 3, state: { disk: { free: 1 } } };
+        global.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(doc) }));
+        store.setBaseUrl('http://same/');
+        await store.sync();
+        const first = store.getSnapshot();
+        await store.sync();
+        expect(store.getSnapshot()).toBe(first);
     });
 });

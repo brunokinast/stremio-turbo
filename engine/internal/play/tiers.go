@@ -11,8 +11,9 @@ import (
 	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
-// WeakSeeders: a tier is weak when its best source has fewer live seeders.
-const WeakSeeders = 10
+// WeakSeeders: a tier is weak when its best source has fewer live seeders
+// (types.WeakSeeders, which clients show by).
+const WeakSeeders = types.WeakSeeders
 
 // The data types live in internal/types (they are published in the state
 // feed and generated for the UI).

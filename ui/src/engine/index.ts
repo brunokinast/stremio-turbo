@@ -9,3 +9,4 @@ export type { EngineSnapshot, EngineStatus } from './store';
 export * from './hooks';
 export * from './client';
 export type * from './generated';
+export { WeakSeeders } from './generated';

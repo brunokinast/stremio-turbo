@@ -18,6 +18,7 @@ import { useEngineErrorToast } from 'stremio/smartPlay';
 import { useOnline } from 'stremio/smartPlay/offline';
 import { usePlatform } from 'stremio/common/Platform';
 import useMediaQuery from 'stremio/common/useMediaQuery';
+import useToast from 'stremio/common/Toast/useToast';
 import { dismissJob, newId, startJob, useVideoDownloads, useJobs } from 'stremio/engine';
 import type { Download } from 'stremio/smartPlay/downloads';
 import { groupDownloads, recordKey } from './groups';
@@ -33,7 +34,9 @@ import { size as gb } from 'stremio/smartPlay';
 const collapsedMemory = new Set<string>();
 
 // What the confirm dialog deletes; stop: some of it is still downloading.
-type Pending = { mode: 'delete' | 'stop', items: Item[], bytes: number } | null;
+// The rows asked about, by key: the dialog reads them live (sizes grow, a
+// row starts playing while it's open).
+type Pending = Set<string> | null;
 
 const Downloads = () => {
     const { t } = useTranslation();
@@ -112,26 +115,35 @@ const Downloads = () => {
             return next;
         });
     }, []);
-    // A playing file can't be deleted (the server keeps data being read).
+    // A playing file can't be deleted (the server keeps data being read):
+    // left out, and said.
+    const toast = useToast() as ReturnType<typeof useToast> & { show: (options: Record<string, unknown>) => void };
     const ask = useCallback((list: Item[]) => {
-        const deletable = list.filter((item) => !item.record.streaming);
-        if (deletable.length > 0) {
-            setPending({ mode: deletable.some(isMoving) ? 'stop' : 'delete', items: deletable, bytes: deletable.reduce((sum, item) => sum + item.onDisk, 0) });
+        const playing = list.filter((item) => item.record.streaming).length;
+        if (playing > 0) {
+            toast.show({ type: 'info', title: t('SMART_PLAY_DOWNLOADS_PLAYING_SKIPPED', { count: playing }), timeout: 5000 });
         }
-    }, []);
+        if (playing < list.length) {
+            setPending(new Set(list.map((item) => item.key)));
+        }
+    }, [toast, t]);
+    const asked = useMemo(() => pending === null ? [] : items.filter((item) => pending.has(item.key) && !item.record.streaming), [pending, items]);
+    const pendingMode = asked.some(isMoving) ? 'stop' : 'delete';
+    const pendingBytes = asked.reduce((sum, item) => sum + item.onDisk, 0);
     const confirm = useCallback(() => {
-        if (pending === null) {
+        if (pending === null || asked.length === 0) {
+            setPending(null);
             return;
         }
         setBusy(true);
-        const records: Download[] = pending.items.map((item) => item.record);
+        const records: Download[] = asked.map((item) => item.record);
         remove(records).catch(showError).finally(() => {
             const gone = new Set(records.map(recordKey));
             setSelected((current) => new Set(Array.from(current).filter((key) => !gone.has(key))));
             setPending(null);
             setBusy(false);
         });
-    }, [pending, remove, showError]);
+    }, [pending, asked, remove, showError]);
 
     const filterChips = {
         options: [
@@ -175,10 +187,10 @@ const Downloads = () => {
     );
 
     const usedOther = disk !== null && disk.total > 0 ? Math.max(0, disk.total - disk.free - total) : 0;
-    const pendingTitle = pending === null ? '' : pending.mode === 'stop' ?
-        t('SMART_PLAY_DOWNLOADS_STOP_TITLE', { count: pending.items.length, size: gb(pending.bytes) })
+    const pendingTitle = pending === null ? '' : pendingMode === 'stop' ?
+        t('SMART_PLAY_DOWNLOADS_STOP_TITLE', { count: asked.length, size: gb(pendingBytes) })
         :
-        t('SMART_PLAY_DOWNLOADS_CONFIRM_TITLE', { count: pending.items.length, size: gb(pending.bytes) });
+        t('SMART_PLAY_DOWNLOADS_CONFIRM_TITLE', { count: asked.length, size: gb(pendingBytes) });
 
     return (
         <MainNavBars className={styles['downloads-container']} route={'downloads'}>
@@ -253,7 +265,7 @@ const Downloads = () => {
                                                 {[e.name, e.season > 0 || e.episode > 0 ? `S${e.season} E${e.episode}` : null, e.quality].filter(Boolean).join(' · ')}
                                             </div>
                                             <div className={styles['pending-state']}>{downloadLong(t, e)}</div>
-                                            <Button className={styles['pending-action']} href={`#/detail/${e.type ?? 'series'}/${encodeURIComponent(e.metaId)}/${encodeURIComponent(e.videoId)}`}>
+                                            <Button className={styles['pending-action']} href={`#/detail/${e.type}/${encodeURIComponent(e.metaId)}/${encodeURIComponent(e.videoId)}`}>
                                                 {t('SMART_PLAY_DOWNLOADS_OPEN_EPISODE')}
                                             </Button>
                                             {
@@ -312,11 +324,11 @@ const Downloads = () => {
                             title={pendingTitle}
                             buttons={[
                                 { className: styles['modal-cancel'], label: t('SMART_PLAY_CANCEL'), props: { 'data-autofocus': true, onClick: () => setPending(null) } },
-                                { className: styles['modal-delete'], label: busy ? t('SMART_PLAY_DOWNLOADS_DELETING') : pending.mode === 'stop' ? t('SMART_PLAY_DOWNLOADS_STOP_AND_DELETE') : t('SMART_PLAY_DOWNLOADS_DELETE'), props: { disabled: busy, onClick: confirm } },
+                                { className: styles['modal-delete'], label: busy ? t('SMART_PLAY_DOWNLOADS_DELETING') : pendingMode === 'stop' ? t('SMART_PLAY_DOWNLOADS_STOP_AND_DELETE') : t('SMART_PLAY_DOWNLOADS_DELETE'), props: { disabled: busy, onClick: confirm } },
                             ]}
                             onCloseRequest={() => !busy && setPending(null)}
                         >
-                            <div className={styles['modal-body']}>{pending.mode === 'stop' ? t('SMART_PLAY_DOWNLOADS_STOP_BODY') : t('SMART_PLAY_DOWNLOADS_CONFIRM_BODY')}</div>
+                            <div className={styles['modal-body']}>{pendingMode === 'stop' ? t('SMART_PLAY_DOWNLOADS_STOP_BODY') : t('SMART_PLAY_DOWNLOADS_CONFIRM_BODY')}</div>
                         </ModalDialog>
                         :
                         null

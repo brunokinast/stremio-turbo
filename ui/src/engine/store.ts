@@ -73,8 +73,20 @@ const takePatch = (p: StatePatch) => {
 };
 
 // Fetches the whole document now (after a command whose result the caller
-// reads at once, and for the poll). Resolves with the state, or null.
-const sync = async (): Promise<EngineState | null> => {
+// reads at once, and for the poll). Resolves with the state, or null. One
+// fetch at a time: callers during one share it (a burst of out-of-order
+// patches asks once).
+let inflight: Promise<EngineState | null> | null = null;
+const sync = (): Promise<EngineState | null> => {
+    if (inflight === null) {
+        inflight = fetchState().finally(() => {
+            inflight = null;
+        });
+    }
+    return inflight;
+};
+
+const fetchState = async (): Promise<EngineState | null> => {
     const baseUrl = snapshot.baseUrl;
     if (baseUrl === null) {
         return null;
@@ -92,8 +104,15 @@ const sync = async (): Promise<EngineState | null> => {
             throw new Error(`state: ${response.status}`);
         }
         const s = await response.json() as StateSnapshot;
-        if (baseUrl === snapshot.baseUrl && (s.bootId !== snapshot.bootId || s.rev >= snapshot.rev)) {
+        if (baseUrl !== snapshot.baseUrl) {
+            return null;
+        }
+        if (s.bootId !== snapshot.bootId || s.rev > snapshot.rev || snapshot.state === null) {
             takeSnapshot(s);
+        } else {
+            // The same revision: nothing changed, nothing re-renders.
+            lastAnswer = Date.now();
+            if (snapshot.status !== 'live') set({ status: 'live' });
         }
         return snapshot.state;
     } catch (_e) {
@@ -152,8 +171,11 @@ const openStream = (baseUrl: string) => {
             set({ status: 'stale' });
         }
         // EventSource reconnects by itself (retry: 1000, with Last-Event-ID);
-        // after a few failures in a row, poll instead and retry later.
-        if (failures >= STREAM_FAILURES && source === es) {
+        // after a few failures in a row, poll instead and retry later. An
+        // answer that isn't a stream (a 404 from another server, a 5xx)
+        // closes it for good: poll at once (it tells unsupported apart).
+        const closed = es.readyState === 2; // EventSource.CLOSED
+        if ((closed || failures >= STREAM_FAILURES) && source === es) {
             closeStream();
             poll();
             retryTimer = setTimeout(() => {

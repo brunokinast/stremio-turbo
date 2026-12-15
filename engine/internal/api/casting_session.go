@@ -33,14 +33,15 @@ import (
 // TV, a TV that stopped answering. Clients only read the state.
 
 // Error codes in a failed command's {"error","code"} and a failed session.
+// (types.CastErrorCode: the UI's text for each is checked against them.)
 const (
-	codeDeviceGone    = "device_gone"    // not listed (any more)
-	codeBadSource     = "bad_source"     // no usable source URL
-	codeNotCastable   = "not_castable"   // the engine can't serve this source to a TV
-	codeTVRefused     = "tv_refused"     // the TV answered with an error
-	codeTVUnreachable = "tv_unreachable" // the TV stopped answering
-	codeTVNoStart     = "tv_no_start"    // loaded, but the TV never started playing
-	codeTVUnsupported = "tv_unsupported" // the TV says it can't play it, and no other format is left
+	codeDeviceGone    = string(types.CastErrDeviceGone)
+	codeBadSource     = string(types.CastErrBadSource)
+	codeNotCastable   = string(types.CastErrNotCastable)
+	codeTVRefused     = string(types.CastErrTVRefused)
+	codeTVUnreachable = string(types.CastErrTVUnreachable)
+	codeTVNoStart     = string(types.CastErrTVNoStart)
+	codeTVUnsupported = string(types.CastErrTVUnsupported)
 )
 
 // castFail answers a failed command with its reason code.

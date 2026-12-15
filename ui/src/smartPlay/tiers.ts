@@ -4,11 +4,11 @@
 // (engine/internal/play/tiers.go, published in the page's session) with
 // each source carrying core's own stream (the stream cards need all of it).
 
+import { WeakSeeders } from 'stremio/engine';
 import type { RankedSource as EngineSource } from 'stremio/engine';
 
-// A tier is weak when its best source has fewer live seeders (the engine's
-// WeakSeeders).
-const WEAK_SEEDERS = 10;
+// A source is weak with fewer live seeders: the engine's rule, generated.
+const WEAK_SEEDERS = WeakSeeders;
 
 // The add-on's seeder figure in a stream description, e.g. Torrentio's "👤 8".
 const LISTED_SEEDERS = /👤\s*(\d+)/u;

@@ -2,6 +2,16 @@
 
 @import (reference) '~stremio/common/screen-sizes.less';
 
+// While the bar shows, every page with the app's nav bars ends above it, so
+// its last rows and actions aren't under it (one rule for every screen).
+:global(body:has([class*='cast-mini-bar'])) :global([class*='nav-content-container']) {
+    bottom: 6.5rem;
+
+    @media only screen and (max-width: @minimum) {
+        bottom: calc(var(--vertical-nav-bar-size) + 5rem);
+    }
+}
+
 .cast-mini-bar {
     position: fixed;
     z-index: 2;
@@ -30,6 +40,21 @@
         right: 0.5rem;
         width: auto;
         bottom: calc(var(--vertical-nav-bar-size) + var(--safe-area-inset-bottom) + 0.5rem);
+    }
+
+    .open {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 0;
+        border: none;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
     }
 
     .poster {

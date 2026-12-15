@@ -75,6 +75,13 @@ func (s *Service) VideosSnapshot(records []types.Download) map[string]types.Vide
 				State: types.VideoChoosing, Origin: "next", Copies: e.Copies}
 		}
 	}
+	// Every reading names its type, for the links clients build.
+	for key, e := range out {
+		if e.Type == "" {
+			e.Type = types.GuessVideoType(e.VideoID)
+			out[key] = e
+		}
+	}
 	return out
 }
 

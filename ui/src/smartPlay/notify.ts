@@ -27,7 +27,7 @@ const useNotify = () => {
                     event.kind === 'weak' ? t('SMART_PLAY_AHEAD_WEAK', { episode: event.episode, ...common, ratio: times(event.ratio) }) :
                         event.kind === 'replaced' ? t('SMART_PLAY_AHEAD_REPLACED', { episode: event.episode, ...common }) :
                             event.kind === 'none' ? t('SMART_PLAY_AHEAD_NONE', { episode: event.episode }) :
-                                t('SMART_PLAY_AHEAD_FULL', { episode: event.episode, reason: event.reason });
+                                t('SMART_PLAY_AHEAD_FULL', { episode: event.episode, reason: t(`SMART_PLAY_REASON_${event.reason}`) });
         // The decision in the title; why, when there's more to say, below it.
         const message =
             event.kind === 'queued' ? t(event.lower ? 'SMART_PLAY_AHEAD_QUEUED_LOWER' : 'SMART_PLAY_AHEAD_QUEUED_WHY', { ratio: times(event.ratio) }) :

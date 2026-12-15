@@ -51,6 +51,9 @@ type CandidateView = {
     healthy: boolean,
 };
 
+// CastErrorCode is why a cast command failed, or a cast ended failed.
+type CastErrorCode = 'device_gone' | 'bad_source' | 'not_castable' | 'tv_refused' | 'tv_unreachable' | 'tv_no_start' | 'tv_unsupported' | 'not_casting' | 'ladder_end' | 'no_lan' | 'bad_host';
+
 // CastMethod is one way to play on a TV: its device id for commands.
 type CastMethod = {
     // Kind: "dlna" (the TV's own player), "googlecast", "lg" (the LG TV's
@@ -164,6 +167,8 @@ type Download = {
     origins?: string[],
     meta?: DownloadMeta,
     name?: string,
+    // Playable: a video a player plays (not an extra: art, NFO, a sample).
+    playable: boolean,
     size: number,
     bytesCompleted: number,
     // BytesOnDisk is the space the file's data occupies (allocated, so the
@@ -438,6 +443,9 @@ type PlayCommand = {
     job?: string,
 };
 
+// PlayErrorCode is why a play, season or job command was refused.
+type PlayErrorCode = 'no_session' | 'already_choosing' | 'already_downloading' | 'on_disk' | 'no_tier' | 'no_episode' | 'no_leader' | 'download_choosing' | 'conflict';
+
 // PlayEvent is something a client says out loud (a toast). Page sessions:
 // step-down (from, to, best), weak (size, ratio), on-disk (size). Player
 // sessions: the Next slot's ahead-* (episode, quality, size, ratio; lower
@@ -456,7 +464,8 @@ type PlayEvent = {
     lower?: boolean,
     oldSize?: number,
     oldRatio?: number,
-    reason?: string,
+    // ahead-failed: why (a JobReason).
+    reason?: JobReason,
 };
 
 type PlayEventKind = 'step-down' | 'weak' | 'on-disk' | 'ahead-queued' | 'ahead-on-disk' | 'ahead-weak' | 'ahead-replaced' | 'ahead-none' | 'ahead-failed' | 'switched';
@@ -740,7 +749,8 @@ type TooBigFile = {
 type VideoDownload = {
     metaId: string,
     videoId: string,
-    type?: string,
+    // "movie", "series"… (the add-on's; guessed when unknown)
+    type: string,
     // the show's
     name?: string,
     season: number,
@@ -785,4 +795,9 @@ type VideoFailure = {
 // VideoState is an episode's download, in the words every client uses.
 type VideoState = 'choosing' | 'downloading' | 'waiting' | 'paused' | 'stuck' | 'failed' | 'done';
 
-export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, CastMethod, CastSession, CastState, CastStatus, CastTV, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobKind, JobOutcome, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile, VideoDownload, VideoFailure, VideoState };
+// WeakSeeders: a source with fewer live seeders is weak (a tier by its best
+// source, a season row by its weakest episode).
+const WeakSeeders = 10;
+
+export type { Addon, AddonManifest, AddonResource, AddonsRequest, BehaviorHints, CandidateView, CastErrorCode, CastMethod, CastSession, CastState, CastStatus, CastTV, DeepLinks, DiskInfo, Download, DownloadJob, DownloadKind, DownloadMeta, DownloadPatch, DownloadPhase, DownloadRequest, DownloadState, EngineState, Episode, FileRef, IncomingStats, JobKind, JobOutcome, JobReason, JobRequest, JobShow, JobSource, JobState, JobVideo, PatchOp, PlannedView, PlayAction, PlayCommand, PlayErrorCode, PlayEvent, PlayEventKind, PlayRequest, PlayResult, PlaySession, PlayState, PlayerFacts, RaceView, RankedSource, RankedTier, ScrapeRequest, ScrapeResult, SeasonRequest, SeasonRow, SeasonSkipped, SeasonView, StatePatch, StateSnapshot, StepView, Stream, StreamAddon, StreamAddonManifest, StreamGroup, StreamSource, SwapCommand, TooBigFile, VideoDownload, VideoFailure, VideoState };
+export { WeakSeeders };

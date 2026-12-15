@@ -11,15 +11,10 @@ import type { Download } from './downloads';
 
 const CINEMETA = 'https://v3-cinemeta.strem.io/manifest.json';
 
-// Pictures and text a torrent carries beside the video (posters, NFO, a
-// sample's screenshots): kept with it, never played.
-const NOT_VIDEO = /\.(jpe?g|png|gif|webp|bmp|nfo|txt|srt|ass|ssa|sub|idx|sfv|md5|url|exe|pdf)$/i;
-
-// A file can be watched once it's whole, or (online) while it downloads: the
-// rest streams in.
+// A video (the engine's playable: never an extra) can be watched once it's
+// whole, or (online) while it downloads: the rest streams in.
 const canWatch = (record: Download, online: boolean) =>
-    record.fileIdx >= 0 && record.bytesCompleted > 0 && (isComplete(record) || online) &&
-    !NOT_VIDEO.test(record.path || record.name || '');
+    record.playable && record.fileIdx >= 0 && record.bytesCompleted > 0 && (isComplete(record) || online);
 
 // The player route for a file whose stream is encoded: with the show's ids it
 // keeps the library and progress; the show's info comes from Cinemeta online
@@ -32,7 +27,7 @@ const watchPath = (encodedStream: string, serverUrl: string, record: Download, o
     }
     const turbo = `${serverUrl.replace(/\/+$/, '')}/turbo-addon/manifest.json`;
     const videoId = meta.videoId ?? meta.metaId;
-    const type = meta.type ?? (videoId.includes(':') ? 'series' : 'movie');
+    const type = meta.type ?? 'movie'; // the engine names it (guessed for older records)
     return ['/player', stream, turbo, online ? CINEMETA : turbo, type, meta.metaId, videoId]
         .map((part, i) => i < 2 ? part : encodeURIComponent(part)).join('/');
 };

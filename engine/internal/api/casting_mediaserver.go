@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 // handleMediaServer answers POST /cast/mediaserver {source, title,
@@ -66,7 +67,7 @@ func (s *server) handleMediaServer(w http.ResponseWriter, r *http.Request) {
 	}
 	location, err := ms.Start(items)
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": "no_lan"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": types.CastErrNoLAN})
 		return
 	}
 	titles := make([]string, len(items))

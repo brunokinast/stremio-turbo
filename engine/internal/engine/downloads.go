@@ -621,6 +621,7 @@ func (m *manager) downloadView(k downloadKey) types.Download {
 		Name: name, Size: size, BytesCompleted: done, BytesOnDisk: en.onDisk,
 		Rate: rate, State: state, Phase: phase, Watched: en.Watched, PauseReason: en.PauseReason, AddedAt: en.AddedAt, LastPlayed: en.LastPlayed,
 		Streaming: streaming, Order: en.Order, First: first && !complete && !en.Paused,
+		Playable: playableVideo(name) || (en.Path != "" && playableVideo(en.Path)),
 	}
 	if size > 0 {
 		d.Progress = float64(done) / float64(size)
@@ -637,6 +638,9 @@ func (m *manager) downloadView(k downloadKey) types.Download {
 	}
 	if en.Meta != nil {
 		meta := *en.Meta
+		if meta.Type == "" && meta.VideoID != "" {
+			meta.Type = types.GuessVideoType(meta.VideoID) // older records: the type clients link by
+		}
 		d.Meta = &meta
 	}
 	path, measured := en.Path, !en.onDiskAt.IsZero()

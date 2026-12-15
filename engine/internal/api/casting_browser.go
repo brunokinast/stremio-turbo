@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 const (
@@ -83,7 +84,7 @@ func (s *server) handleBrowserArm(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		u, err := b.Arm()
 		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": "no_lan"})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": types.CastErrNoLAN})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"url": u, "deviceId": browserID})

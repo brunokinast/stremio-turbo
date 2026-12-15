@@ -8,9 +8,17 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import useToast from 'stremio/common/Toast/useToast';
 import { EngineError } from 'stremio/engine';
+import type { PlayErrorCode } from 'stremio/engine';
 
-const CODES = ['already_choosing', 'already_downloading', 'on_disk', 'download_choosing', 'no_tier', 'no_session', 'unreachable', 'no_server'];
-const INFO = ['already_choosing', 'already_downloading', 'on_disk', 'download_choosing'];
+// Every code the engine sends (PlayErrorCode, generated from its types: a
+// new one without its text here fails the build) and the client's own,
+// with whether it's information rather than an error.
+type Code = PlayErrorCode | 'unreachable' | 'no_server';
+const INFO: Record<Code, boolean> = {
+    already_choosing: true, already_downloading: true, on_disk: true, download_choosing: true,
+    no_tier: false, no_session: false, no_episode: false, no_leader: false, conflict: false, unreachable: false, no_server: false,
+};
+const isCode = (code: string): code is Code => Object.prototype.hasOwnProperty.call(INFO, code);
 
 const useEngineErrorToast = () => {
     const { t } = useTranslation();
@@ -18,8 +26,8 @@ const useEngineErrorToast = () => {
     return useCallback((error: unknown) => {
         const code = error instanceof EngineError ? error.code : '';
         const message = error instanceof Error ? error.message : String(error);
-        const title = CODES.includes(code) ? t(`SMART_PLAY_ERROR_${code}`) : t('SMART_PLAY_ERROR_GENERIC', { message });
-        toast.show({ type: INFO.includes(code) ? 'info' : 'error', title, timeout: 6000 });
+        const title = isCode(code) ? t(`SMART_PLAY_ERROR_${code}`) : t('SMART_PLAY_ERROR_GENERIC', { message });
+        toast.show({ type: isCode(code) && INFO[code] ? 'info' : 'error', title, timeout: 6000 });
     }, [t, toast]);
 };
 

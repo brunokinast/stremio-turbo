@@ -59,7 +59,7 @@ describe('saved pictures', () => {
 
 describe('watch a download', () => {
     const episode = {
-        infoHash: 'ab', fileIdx: 3, kind: 'kept', state: 'complete', phase: 'complete', size: 10, bytesCompleted: 10,
+        infoHash: 'ab', fileIdx: 3, kind: 'kept', state: 'complete', phase: 'complete', size: 10, bytesCompleted: 10, playable: true,
         meta: { metaId: 'tt1', videoId: 'tt1:6:4', type: 'series' },
     };
 
@@ -69,6 +69,7 @@ describe('watch a download', () => {
         expect(canWatch(partial, true)).toBe(true);
         expect(canWatch(partial, false)).toBe(false);
         expect(canWatch({ ...partial, bytesCompleted: 0 }, true)).toBe(false);
+        expect(canWatch({ ...episode, playable: false }, true)).toBe(false); // an extra (the engine says)
     });
 
     it('opens the player with the show, its info from Cinemeta online and the saved copy offline', () => {

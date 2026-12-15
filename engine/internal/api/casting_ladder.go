@@ -21,6 +21,7 @@ import (
 	av1 "github.com/huin/goupnp/dcps/av1"
 
 	"github.com/rivulet-kodi/rivulet-engine/internal/cast"
+	"github.com/rivulet-kodi/rivulet-engine/internal/types"
 )
 
 const formatOriginal = "original"
@@ -257,7 +258,7 @@ func (s *server) nextFormat(id string) (map[string]any, int) {
 	dev := s.castDevice(id)
 	last, ok := s.cast.lastLoad(id)
 	if dev == nil || client == nil || !ok || last.source == "" {
-		return map[string]any{"error": "nothing is casting to that TV", "code": "not_casting"}, http.StatusNotFound
+		return map[string]any{"error": "nothing is casting to that TV", "code": types.CastErrNotCasting}, http.StatusNotFound
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), soapTimeout)
 	_, _, _, _, relTime, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
@@ -269,7 +270,7 @@ func (s *server) nextFormat(id string) (map[string]any, int) {
 	formats, _ := s.formatsFor(dev, last.source)
 	at := max(slices.Index(formats, last.format), 0)
 	if at+1 >= len(formats) {
-		return map[string]any{"error": "no other format left for this TV", "code": "ladder_end"}, http.StatusConflict
+		return map[string]any{"error": "no other format left for this TV", "code": types.CastErrLadderEnd}, http.StatusConflict
 	}
 	next := last
 	next.format, next.reason = formats[at+1], reasonRefused

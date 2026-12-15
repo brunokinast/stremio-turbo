@@ -857,7 +857,7 @@ func (s *server) handleCast(w http.ResponseWriter, r *http.Request, seg []string
 		host := strings.TrimSpace(r.URL.Query().Get("host"))
 		ip := net.ParseIP(host)
 		if !cast.PrivateHost(ip) {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "not a local network address", "code": "bad_host"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "not a local network address", "code": types.CastErrBadHost})
 			return
 		}
 		host = ip.String()

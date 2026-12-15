@@ -299,26 +299,26 @@ func (s *server) handleSeasons(w http.ResponseWriter, r *http.Request, id string
 }
 
 // playErrorCode is a play or job error's HTTP status and code.
-func playErrorCode(err error) (int, string) {
+func playErrorCode(err error) (int, types.PlayErrorCode) {
 	switch {
 	case errors.Is(err, play.ErrNoSession):
-		return http.StatusNotFound, "no_session"
+		return http.StatusNotFound, types.PlayErrNoSession
 	case errors.Is(err, play.ErrAlreadyChoosing):
-		return http.StatusConflict, "already_choosing"
+		return http.StatusConflict, types.PlayErrAlreadyChoosing
 	case errors.Is(err, play.ErrAlreadyDownloading):
-		return http.StatusConflict, "already_downloading"
+		return http.StatusConflict, types.PlayErrAlreadyDownloading
 	case errors.Is(err, play.ErrOnDisk):
-		return http.StatusConflict, "on_disk"
+		return http.StatusConflict, types.PlayErrOnDisk
 	case errors.Is(err, play.ErrNoTier):
-		return http.StatusConflict, "no_tier"
+		return http.StatusConflict, types.PlayErrNoTier
 	case errors.Is(err, play.ErrNoEpisode):
-		return http.StatusConflict, "no_episode"
+		return http.StatusConflict, types.PlayErrNoEpisode
 	case errors.Is(err, play.ErrNoLeader):
-		return http.StatusConflict, "no_leader"
+		return http.StatusConflict, types.PlayErrNoLeader
 	case errors.Is(err, play.ErrDownloadChoosing):
-		return http.StatusConflict, "download_choosing"
+		return http.StatusConflict, types.PlayErrDownloadChoosing
 	}
-	return http.StatusConflict, "conflict"
+	return http.StatusConflict, types.PlayErrConflict
 }
 
 // handleJobs is POST /jobs/{id} (start) and DELETE /jobs/{id} (cancel a

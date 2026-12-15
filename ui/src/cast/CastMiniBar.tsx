@@ -7,6 +7,7 @@
 
 import React, { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
 import { useParking } from './parking';
@@ -14,6 +15,7 @@ import { formatTime } from './castHelp';
 import styles from './CastMiniBar.less';
 
 const CastMiniBar = () => {
+    const { t } = useTranslation();
     const navigate = useNavigate();
     const location = useLocation();
     const { parked } = useParking();
@@ -35,16 +37,18 @@ const CastMiniBar = () => {
     const { view } = parked;
     const paused = view.state === 'paused';
     return (
-        <div className={styles['cast-mini-bar']} role={'button'} tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
-            {parked.poster ? <img className={styles['poster']} src={parked.poster} alt={''} /> : <div className={styles['poster']} />}
-            <div className={styles['text']}>
-                <div className={styles['title']}>{parked.title}</div>
-                <div className={styles['where']}>
-                    <span className={styles['name']}>{view.heading}</span>
-                    {view.position > 0 ? <span className={styles['time']}>&nbsp;· {formatTime(view.position)}</span> : null}
+        <div className={styles['cast-mini-bar']} onClick={open}>
+            <button className={styles['open']} aria-label={t('CAST_MINI_OPEN', { title: parked.title })} onClick={(e) => { e.stopPropagation(); open(); }}>
+                {parked.poster ? <img className={styles['poster']} src={parked.poster} alt={''} /> : <div className={styles['poster']} />}
+                <div className={styles['text']}>
+                    <div className={styles['title']}>{parked.title}</div>
+                    <div className={styles['where']}>
+                        <span className={styles['name']}>{view.heading}</span>
+                        {view.position > 0 ? <span className={styles['time']}>&nbsp;· {formatTime(view.position)}</span> : null}
+                    </div>
                 </div>
-            </div>
-            <button className={styles['button']} aria-label={paused ? 'Play' : 'Pause'} onClick={playPause}>
+            </button>
+            <button className={styles['button']} aria-label={paused ? t('CAST_PLAY') : t('CAST_PAUSE')} onClick={playPause}>
                 <Icon className={styles['icon']} name={paused ? 'play' : 'pause'} />
             </button>
             <button className={classNames(styles['button'], styles['stop'])} aria-label={view.stopLabel} onClick={stop}>

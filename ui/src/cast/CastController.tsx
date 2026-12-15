@@ -7,7 +7,7 @@
 // connecting (Cancel; the address to type for the TV's browser) and why it
 // failed (another way, or play here). castView / screenView build it.
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import Icon from '@stremio/stremio-icons/react';
@@ -78,6 +78,25 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
         if (drag !== null) onSeek(drag);
         setDrag(null);
     };
+    // Taps faster than the TV answers add up: each step goes from the last
+    // one asked, until the TV reports a new value (review L6).
+    const asked = useRef<{ position: number | null, volume: number | null }>({ position: null, volume: null });
+    useEffect(() => {
+        asked.current.position = null;
+    }, [view.position]);
+    useEffect(() => {
+        asked.current.volume = null;
+    }, [view.volume]);
+    const seekBy = (delta: number) => {
+        const to = Math.max(0, (asked.current.position ?? view.position) + delta);
+        asked.current.position = to;
+        onSeek(to);
+    };
+    const volumeBy = (delta: number) => {
+        const to = Math.max(0, Math.min(100, (asked.current.volume ?? view.volume ?? 0) + delta));
+        asked.current.volume = to;
+        onVolume?.(to);
+    };
     const failed = view.state === 'failed';
     const connecting = view.state === 'connecting';
     const position = drag ?? view.position;
@@ -87,7 +106,7 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
         <div className={classNames(className, styles['cast-controller'])} onClick={stopEvent} onDoubleClick={stopEvent} onPointerDown={stopEvent} onTouchEnd={stopEvent}>
             {background ? <div className={styles['backdrop']} style={{ backgroundImage: `url("${background}")` }} /> : null}
             <div className={styles['top']}>
-                <button className={styles['icon-button']} aria-label={'Back'} onClick={onBack}>
+                <button className={styles['icon-button']} aria-label={t('CAST_BACK')} onClick={onBack}>
                     <Icon className={styles['icon']} name={'chevron-back'} />
                 </button>
                 <div className={styles['title']}>{title}</div>
@@ -123,14 +142,14 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
                                     <span className={styles['time']}>{view.duration > 0 ? formatTime(view.duration) : '--:--'}</span>
                                 </div>
                                 <div className={styles['buttons']}>
-                                    <button className={styles['seek']} aria-label={`-${seconds} s`} onClick={() => onSeek(Math.max(0, view.position - seconds))}>
+                                    <button className={styles['seek']} aria-label={t('CAST_SKIP_BACK', { seconds })} onClick={() => seekBy(-seconds)}>
                                         <Icon className={styles['icon']} name={'skip-back'} />
                                         <span className={styles['seconds']}>{seconds}</span>
                                     </button>
-                                    <button className={styles['play']} onClick={onPlayPause}>
+                                    <button className={styles['play']} aria-label={view.state === 'paused' ? t('CAST_PLAY') : t('CAST_PAUSE')} onClick={onPlayPause}>
                                         <Icon className={styles['icon']} name={view.state === 'paused' ? 'play' : 'pause'} />
                                     </button>
-                                    <button className={styles['seek']} aria-label={`+${seconds} s`} onClick={() => onSeek(view.position + seconds)}>
+                                    <button className={styles['seek']} aria-label={t('CAST_SKIP_FORWARD', { seconds })} onClick={() => seekBy(seconds)}>
                                         <Icon className={styles['icon']} name={'skip-forward'} />
                                         <span className={styles['seconds']}>{seconds}</span>
                                     </button>
@@ -142,14 +161,14 @@ const CastController = ({ className, view, title, artwork, background, seconds, 
                     {
                         !connecting && !failed && typeof view.volume === 'number' && onVolume && onMute ?
                             <div className={styles['volume']}>
-                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_DOWN')} onClick={() => onVolume((view.volume ?? 0) - VOLUME_STEP)}>
+                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_DOWN')} onClick={() => volumeBy(-VOLUME_STEP)}>
                                     <Icon className={styles['icon']} name={'volume-low'} />
                                 </button>
                                 <button className={styles['volume-level']} aria-label={view.muted ? t('CAST_UNMUTE') : t('CAST_MUTE')} title={t('CAST_VOLUME')} onClick={() => onMute(!view.muted)}>
                                     <Icon className={styles['icon']} name={view.muted ? 'volume-mute' : 'volume-medium'} />
                                     <span>{view.muted ? '—' : view.volume}</span>
                                 </button>
-                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_UP')} onClick={() => onVolume((view.volume ?? 0) + VOLUME_STEP)}>
+                                <button className={styles['volume-button']} aria-label={t('CAST_VOLUME_UP')} onClick={() => volumeBy(VOLUME_STEP)}>
                                     <Icon className={styles['icon']} name={'volume-high'} />
                                 </button>
                             </div>

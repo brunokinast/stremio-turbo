@@ -3,6 +3,9 @@
 // "Can't find your TV?" (docs/roadmap/casting.md, method 10): the engine's
 // network check and a probe of a typed address, and what they mean.
 
+import { EngineError, engineFetch } from 'stremio/engine/client';
+import type { CastErrorCode } from 'stremio/engine';
+
 type CastNetwork = { lanAddress: string | null, responders: number };
 type CastProbe = { host: string, services: Record<string, boolean>, dlna: { name: string } | null };
 
@@ -29,29 +32,25 @@ const probeFindings = (probe: CastProbe): string[] => {
     return found;
 };
 
-// The engine's casting errors carry a code; the sheet shows each one's own text.
-const CAST_ERROR_CODES = ['not_casting', 'ladder_end', 'no_lan', 'bad_host', 'device_gone', 'bad_source', 'not_castable', 'tv_refused', 'tv_unsupported', 'tv_unreachable', 'tv_no_start'];
+// The engine's casting errors carry a code (CastErrorCode, generated from its
+// types: a new one missing here fails the build); each has its own text,
+// CAST_ERROR_<CODE>.
+const CAST_ERROR_CODES: Record<CastErrorCode, true> = {
+    not_casting: true, ladder_end: true, no_lan: true, bad_host: true, device_gone: true, bad_source: true, not_castable: true,
+    tv_refused: true, tv_unsupported: true, tv_unreachable: true, tv_no_start: true,
+};
 
-class CastError extends Error {
-    code: string;
-    constructor(code: string, message: string) {
-        super(message);
-        this.code = code;
-    }
-}
+// A failed cast request: the engine's one error type (its code, from the
+// engine's one client).
+const CastError = EngineError;
 
 // The i18n key for a failed cast request: the engine's code, or a generic one.
 const castErrorKey = (e: unknown): string => {
-    const code = e instanceof CastError ? e.code : typeof e === 'string' ? e : 'failed';
-    return `CAST_ERROR_${(CAST_ERROR_CODES.includes(code) ? code : 'failed').toUpperCase()}`;
+    const code = e instanceof EngineError ? e.code : typeof e === 'string' ? e : 'failed';
+    return `CAST_ERROR_${(Object.prototype.hasOwnProperty.call(CAST_ERROR_CODES, code) ? code : 'failed').toUpperCase()}`;
 };
 
-const castRequest = async <T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> => {
-    const response = await fetch(new URL(path, baseUrl), init);
-    const body = await response.json().catch(() => null);
-    if (!response.ok) throw new CastError(body?.code ?? 'failed', body?.error ?? `${path}: ${response.status}`);
-    return body as T;
-};
+const castRequest = <T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> => engineFetch<T>(path, init, baseUrl);
 
 const getJson = <T>(baseUrl: string, path: string) => castRequest<T>(baseUrl, path);
 
@@ -71,7 +70,7 @@ const startMediaServer = (baseUrl: string, item: MediaItem) => castRequest<{ nam
 // pastes it when a TV misbehaves.
 const castReport = async (baseUrl: string): Promise<string> => {
     const response = await fetch(new URL('cast/report', baseUrl));
-    if (!response.ok) throw new CastError('failed', `cast/report: ${response.status}`);
+    if (!response.ok) throw new EngineError(`cast/report: ${response.status}`, 'failed', response.status);
     return response.text();
 };
 

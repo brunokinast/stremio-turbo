@@ -198,3 +198,23 @@ The README rework, which presents the Windows and Android features together.
   - **Not done:**
     - L7 (Back into an older player while one is parked) stays as upstream's behaviour;
     - `playbackDevices` isn't dead (upstream's OptionsMenu uses it).
+- **Part 5 (facts from the engine):**
+  - **Error codes:**
+    - `types.PlayErrorCode` and `types.CastErrorCode` are generated unions, and the UI maps them with `Record<Code, …>`, so a code without its text fails `tsc`. New texts: `no_episode`, `no_leader`, `conflict`.
+    - `ahead-failed` carries a `JobReason`, shown in words.
+    - Casting uses the engine's one client and its `EngineError`.
+  - **Rules and fields:**
+    - tsgen emits number constants (`Values`): `WeakSeeders` comes from Go.
+    - The season row's space rule uses the engine's `disk.spare`.
+    - Downloads carry `playable`, which replaces the UI's file-name regex.
+    - A video's `type` is always set (guessed from its id for older records).
+  - **State store:**
+    - a stream that closes for good (non-200) falls back to polling at once;
+    - one sync in flight;
+    - a poll of the same revision changes nothing.
+  - **Small UI fixes:**
+    - the delete dialog reads live rows and says when playing files stay;
+    - the mini bar's room is one global rule over every nav-bar page;
+    - the mini bar's open target is a real button;
+    - the controller's labels go through i18n;
+    - ± taps add up until the TV answers.

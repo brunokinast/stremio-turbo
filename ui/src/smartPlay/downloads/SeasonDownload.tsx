@@ -23,8 +23,6 @@ import { getQuality } from '../settings/qualityMemory';
 import styles from './SeasonDownload.less';
 import { gb, stepDowns } from '../format';
 
-// Free space kept spare after a download.
-const SPARE = 10e9;
 // The chooser's session stays alive while it's open.
 const KEEPALIVE = 60000;
 
@@ -175,7 +173,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
 
     const renderRow = (row: SeasonRow) => {
         const job = lastJob !== null && lastJob.tier === row.key ? lastJob : null;
-        const fits = disk === null || row.bytes + SPARE <= disk.free;
+        const fits = disk === null || row.bytes + disk.spare <= disk.free; // the engine's free-space rule (disk.spare)
         const downs = stepDowns(row.episodes);
         const busy = seasonJob !== null;
         return (
@@ -205,7 +203,7 @@ const SeasonDownload = ({ show, season, videos }: Props) => {
                 </div>
                 {
                     !fits && disk !== null ?
-                        <div className={styles['no-space']}>{t('SMART_PLAY_SEASON_NO_SPACE', { size: gb(row.bytes), free: gb(disk.free), spare: gb(SPARE) })}</div>
+                        <div className={styles['no-space']}>{t('SMART_PLAY_SEASON_NO_SPACE', { size: gb(row.bytes), free: gb(disk.free), spare: gb(disk.spare) })}</div>
                         :
                         null
                 }

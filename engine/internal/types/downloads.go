@@ -174,14 +174,16 @@ const (
 
 // Download is one record (GET /downloads).
 type Download struct {
-	InfoHash       string        `json:"infoHash"`
-	FileIdx        int           `json:"fileIdx"`
-	Kind           DownloadKind  `json:"kind"`
-	Origins        []string      `json:"origins,omitempty"`
-	Meta           *DownloadMeta `json:"meta,omitempty"`
-	Name           string        `json:"name,omitempty"`
-	Size           int64         `json:"size"`
-	BytesCompleted int64         `json:"bytesCompleted"`
+	InfoHash string        `json:"infoHash"`
+	FileIdx  int           `json:"fileIdx"`
+	Kind     DownloadKind  `json:"kind"`
+	Origins  []string      `json:"origins,omitempty"`
+	Meta     *DownloadMeta `json:"meta,omitempty"`
+	Name     string        `json:"name,omitempty"`
+	// Playable: a video a player plays (not an extra: art, NFO, a sample).
+	Playable       bool  `json:"playable"`
+	Size           int64 `json:"size"`
+	BytesCompleted int64 `json:"bytesCompleted"`
 	// BytesOnDisk is the space the file's data occupies (allocated, so the
 	// holes of a sparse file don't count).
 	BytesOnDisk int64         `json:"bytesOnDisk"`

@@ -11,7 +11,8 @@ import { useTranslation } from 'react-i18next';
 import { languages, usePlatform, useToast } from 'stremio/common';
 import { showLocalPicture } from 'stremio/player/target';
 import type { CastSession } from 'stremio/engine';
-import { castErrorKey, castReport, CastError } from './castHelp';
+import { EngineError } from 'stremio/engine/client';
+import { castErrorKey, castReport } from './castHelp';
 import { castEndAction } from './castEnd';
 import { clearFollow, followCast, takeFollow } from './parking';
 import { castLoad, castMute, castPause, castPlay, castSeek, castStop, castSubtitles, castVolume, isLive, useCastSession, type CastSubtitles } from './useCast';
@@ -105,7 +106,7 @@ const usePlayerCast = ({ baseUrl, source, title, video, parked, bingeWatching, n
         }
         castLoad(baseUrl, deviceId, { source, title, timeMs: timeMs ?? video.state.time ?? 0, ...subtitles })
             .catch((e: unknown) => {
-                const code = e instanceof CastError ? e.code : 'failed';
+                const code = e instanceof EngineError ? e.code : 'failed';
                 if (BEFORE_TV.includes(code)) toast.show({ type: 'error', title: t(castErrorKey(e)), timeout: 6000 });
             });
     }, [baseUrl, source, title, subtitles, current, video, toast, t]);

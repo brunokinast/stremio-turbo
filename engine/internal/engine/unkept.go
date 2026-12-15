@@ -224,6 +224,7 @@ func (m *manager) unkeptViews() []types.Download {
 			v := types.Download{
 				InfoHash: ih, FileIdx: leftoverIdx, Kind: types.DownloadUnkept, Name: c.base,
 				BytesOnDisk: c.onDisk, State: types.DownloadIdle, AddedAt: c.info.ModTime(), Path: c.rel,
+				Playable: playableVideo(c.rel),
 			}
 			if c.spill && other {
 				continue

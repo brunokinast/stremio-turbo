@@ -369,7 +369,8 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 		Trusted: func(src *RankedSource) bool { return src.InfoHash == playing }})
 	if err != nil {
 		if ss.ctx.Err() == nil {
-			s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: err.Error()})
+			plog().Info("next episode's race failed", "err", err)
+			s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: types.JobReasonNoSource})
 		}
 		return
 	}
@@ -387,7 +388,8 @@ func (s *Service) fillNext(ss *session, f types.PlayerFacts, next types.Episode,
 	meta := episodeMeta(f, ep)
 	meta.Quality = res.Step.Label
 	if err := s.host.Keep(src, meta, "next", 0); err != nil {
-		s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: err.Error()})
+		plog().Info("next episode couldn't be kept", "err", err)
+		s.say(ss, types.PlayEvent{Kind: types.EventAheadFailed, Episode: ep, Reason: keepReason(err)})
 		return
 	}
 	slowList := make([]string, 0, len(slow))

@@ -44,7 +44,7 @@ const castSubtitles = (baseUrl: string, deviceId: string, subtitles: CastSubtitl
 const castVolume = (baseUrl: string, deviceId: string, volume: number) => post(baseUrl, `${player(deviceId, 'volume')}?volume=${Math.max(0, Math.min(100, Math.round(volume)))}`);
 const castMute = (baseUrl: string, deviceId: string, muted: boolean) => post(baseUrl, `${player(deviceId, 'mute')}?muted=${muted}`);
 // A search round now; the TVs come through the state.
-const searchTVs = (baseUrl: string) => fetch(new URL('cast/search', baseUrl), { method: 'POST' }).catch(() => undefined);
+const searchTVs = (baseUrl: string) => castRequest(baseUrl, 'cast/search', { method: 'POST' }).catch(() => undefined);
 
 export { useCast, useCastSession, isLive, listedTVs, castLoad, castPlay, castPause, castStop, castSeek, castSubtitles, castVolume, castMute, searchTVs };
 export type { CastLoad, CastSubtitles };
