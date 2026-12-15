@@ -27,6 +27,17 @@ class EngineContractTest {
         assertFalse(env.has("PATH")) // no ffmpeg in this APK
     }
 
+    @Test fun theKeyGoesToTheEngineOnlyWhenGiven() {
+        assertEquals("k", Engine.environment(defaults, mapOf("apiKey" to "k")).getString("RIVULET_API_KEY"))
+        assertFalse(Engine.environment(defaults, emptyMap()).has("RIVULET_API_KEY"))
+    }
+
+    // The same vector as the engine's TestIdentityProofVector: both sides compute the proof alike.
+    @Test fun identityProofMatchesTheEngine() {
+        assertEquals("bcccae8d683c616b121b42a0cf38ff631160560bf2005e5d62a40c0e044e51e3",
+            Engine.proof("0123456789abcdef0123456789abcdef", "abcdefabcdefabcdef"))
+    }
+
     @Test fun bundledFfmpegIsOnPath() {
         val env = Engine.environment(defaults, mapOf("dataDir" to "/d", "binDir" to "/data/bin", "tmpDir" to "/data/no_backup/tmp"))
         assertEquals("/data/bin:/system/bin", env.getString("PATH"))

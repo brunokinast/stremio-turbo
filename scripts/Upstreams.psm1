@@ -114,6 +114,19 @@ function Get-MediaBinaries {
         if ($file.path -like 'bin/*') { $dest }
         else { Copy-Item $dest (Join-Path $script:root "apps/windows/$($file.path)") }
     }
+    # FFmpeg: ffmpeg.exe, ffprobe.exe and their DLLs from the pinned zip, unpacked once.
+    $zip = Get-PinnedFile $manifest.windowsFfmpeg 'ffmpeg-windows'
+    $unpacked = Join-Path $cache "ffmpeg-windows-$($manifest.windowsFfmpeg.sha256.Substring(0, 12))"
+    if (-not (Test-Path (Join-Path $unpacked 'ffmpeg.exe'))) {
+        $tmp = "$unpacked.tmp"
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+        Expand-Archive $zip $tmp
+        New-Item -ItemType Directory -Force $unpacked | Out-Null
+        Get-ChildItem $tmp -Recurse -File | Where-Object { $_.Directory.Name -eq 'bin' -and $_.Name -ne 'ffplay.exe' } |
+            ForEach-Object { Copy-Item $_.FullName $unpacked }
+        Remove-Item -Recurse -Force $tmp
+    }
+    Get-ChildItem $unpacked -File | ForEach-Object { $_.FullName }
 }
 
 # The Android app's ffmpeg and ffprobe (binaries.json's android: our LGPL build from

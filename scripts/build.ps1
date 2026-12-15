@@ -100,8 +100,8 @@ Source: https://github.com/$repo
 Bundled third-party binaries, as shipped by Stremio's Windows shell
 (https://github.com/Stremio/stremio-shell-ng):
 - libmpv-2.dll: mpv (https://mpv.io), LGPL-2.1+ / GPL-2.0+ depending on the build.
-- ffmpeg.exe, ffprobe.exe, av*.dll, postproc, swresample, swscale: FFmpeg
-  (https://ffmpeg.org), LGPL-2.1+ / GPL-2.0+ depending on the build.
+- ffmpeg.exe, ffprobe.exe, av*.dll, swresample, swscale: FFmpeg
+  (https://ffmpeg.org), LGPL-2.1+ (BtbN/FFmpeg-Builds' LGPL build).
 - vcruntime140*.dll: Microsoft Visual C++ runtime (redistributable).
 "@ | Set-Content -Encoding utf8 (Join-Path $licenses 'THIRD-PARTY.txt')
 

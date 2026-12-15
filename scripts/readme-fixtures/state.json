@@ -22,6 +22,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E01 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7400000000,
     "bytesCompleted": 7400000000,
     "bytesOnDisk": 7400000000,
@@ -52,6 +53,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E02 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7400000000,
     "bytesCompleted": 7400000000,
     "bytesOnDisk": 7400000000,
@@ -82,6 +84,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E03 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7400000000,
     "bytesCompleted": 7400000000,
     "bytesOnDisk": 7400000000,
@@ -112,6 +115,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E04 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7400000000,
     "bytesCompleted": 7400000000,
     "bytesOnDisk": 7400000000,
@@ -142,6 +146,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E05 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7400000000,
     "bytesCompleted": 7400000000,
     "bytesOnDisk": 7400000000,
@@ -172,6 +177,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E06 2160p DV HDR.mkv",
+    "playable": false,
     "size": 7900000000,
     "bytesCompleted": 5056000000,
     "bytesOnDisk": 5056000000,
@@ -204,6 +210,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E07 2160p DV HDR.mkv",
+    "playable": false,
     "size": 8199999999,
     "bytesCompleted": 1721999999,
     "bytesOnDisk": 1721999999,
@@ -235,6 +242,7 @@
      "runtime": 3600
     },
     "name": "House of the Dragon S02E08 2160p DV HDR.mkv",
+    "playable": false,
     "size": 9100000000,
     "bytesCompleted": 0,
     "bytesOnDisk": 0,
@@ -265,6 +273,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E01 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -295,6 +304,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E02 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -325,6 +335,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E03 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -355,6 +366,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E04 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -385,6 +397,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E05 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -415,6 +428,7 @@
      "runtime": 3600
     },
     "name": "Peaky Blinders S06E06 2160p DV HDR.mkv",
+    "playable": false,
     "size": 5600000000,
     "bytesCompleted": 5600000000,
     "bytesOnDisk": 5600000000,
@@ -445,6 +459,7 @@
      "runtime": 3600
     },
     "name": "Shōgun S01E01 2160p DV HDR.mkv",
+    "playable": false,
     "size": 6200000000,
     "bytesCompleted": 6200000000,
     "bytesOnDisk": 6200000000,
@@ -475,6 +490,7 @@
      "runtime": 3600
     },
     "name": "Shōgun S01E02 2160p DV HDR.mkv",
+    "playable": false,
     "size": 6200000000,
     "bytesCompleted": 6200000000,
     "bytesOnDisk": 6200000000,
@@ -505,6 +521,7 @@
      "runtime": 3600
     },
     "name": "Shōgun S01E03 2160p DV HDR.mkv",
+    "playable": false,
     "size": 6200000000,
     "bytesCompleted": 2914000000,
     "bytesOnDisk": 2914000000,
@@ -532,6 +549,7 @@
      "runtime": 10800
     },
     "name": "Oppenheimer 2160p DV HDR.mkv",
+    "playable": false,
     "size": 21400000000,
     "bytesCompleted": 21400000000,
     "bytesOnDisk": 21400000000,
@@ -558,6 +576,7 @@
      "runtime": 10800
     },
     "name": "Dune: Part Two 2160p DV HDR.mkv",
+    "playable": false,
     "size": 24800000000,
     "bytesCompleted": 9424000000,
     "bytesOnDisk": 9424000000,

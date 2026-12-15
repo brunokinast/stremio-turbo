@@ -183,6 +183,15 @@ Source: "{#Stage}*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 [InstallDelete]
 ; The web UI's file names change with every build.
 Type: filesandordirs; Name: "{app}\web"
+; FFmpeg 4.4's DLLs, from before the app shipped 9.1 (avcodec-63 and so on).
+Type: files; Name: "{app}\avcodec-58.dll"
+Type: files; Name: "{app}\avdevice-58.dll"
+Type: files; Name: "{app}\avfilter-7.dll"
+Type: files; Name: "{app}\avformat-58.dll"
+Type: files; Name: "{app}\avutil-56.dll"
+Type: files; Name: "{app}\postproc-55.dll"
+Type: files; Name: "{app}\swresample-3.dll"
+Type: files; Name: "{app}\swscale-5.dll"
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".avi"; ValueData: ""; Flags: uninsdeletekey

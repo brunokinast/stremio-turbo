@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import br.com.kinast.stremioturbo.engine.Engine
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * A download notification's buttons: Pause stops the download and keeps the file (resumed from the
@@ -44,7 +42,7 @@ class DownloadActions : BroadcastReceiver() {
     }
 
     private fun call(method: String, path: String, body: String?) {
-        val conn = URL(Engine.URL + path).openConnection() as HttpURLConnection // Android's takes PATCH
+        val conn = Engine.connect(path) // Android's takes PATCH
         try {
             conn.connectTimeout = 2000; conn.readTimeout = 10_000
             conn.requestMethod = method

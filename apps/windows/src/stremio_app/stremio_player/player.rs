@@ -701,10 +701,21 @@ fn create_event_thread(
 
         // -- Event handler loop --
 
+        // One observer per property: the UI asks again on every player open
+        // (stremio-video's ShellVideo observes ~23 props), and mpv keeps
+        // every observer it's given, so each change went out once per open.
+        // Observing again replaces it: mpv sends the current value to the
+        // new one, as Android does (review M1).
+        let mut observed: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
         loop {
             for ObserveProperty { name, format } in observe_property_receiver.drain() {
+                let next = observed.len() as u64 + 1;
+                let id = *observed.entry(name.clone()).or_insert(next);
+                if id != next {
+                    mpv_event_client.unobserve_property(id).ok();
+                }
                 mpv_event_client
-                    .observe_property(&name, format, 0)
+                    .observe_property(&name, format, id)
                     .expect("failed to observer MPV property");
             }
 

@@ -1,4 +1,5 @@
 use super::process::{ServerEvent, ServerProcess};
+use crate::stremio_app::api_key;
 use crate::stremio_app::constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE};
 use flume::{Receiver, Sender};
 use native_windows_gui::{self as nwg, PartialUi};
@@ -49,6 +50,8 @@ impl StremioServer {
 
 /// Takes over a server left running by a previous run (finishing downloads):
 /// it becomes this app's, and keeps running while the app does.
+/// Only an engine that proves it holds this app's key (api_key.rs): not
+/// whatever else answers on the port (another session's, another program).
 fn adopt() -> bool {
     let Ok(client) = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -56,9 +59,28 @@ fn adopt() -> bool {
     else {
         return false;
     };
-    client
+    let key = api_key::api_key();
+    if let Some(key) = &key {
+        let nonce = api_key::nonce();
+        let proven = client
+            .get(format!("{DEV_ENDPOINT}/identity?nonce={nonce}"))
+            .send()
+            .ok()
+            .filter(|response| response.status().is_success())
+            .and_then(|response| response.json::<serde_json::Value>().ok())
+            .and_then(|body| body.get("proof").and_then(|p| p.as_str()).map(str::to_owned))
+            .is_some_and(|proof| proof == api_key::proof(key, &nonce));
+        if !proven {
+            return false;
+        }
+    }
+    let mut request = client
         .post(format!("{DEV_ENDPOINT}/lifecycle"))
-        .json(&serde_json::json!({ "pid": std::process::id() }))
+        .json(&serde_json::json!({ "pid": std::process::id() }));
+    if let Some(key) = &key {
+        request = request.header(api_key::HEADER, key);
+    }
+    request
         .send()
         .is_ok_and(|response| response.status().is_success())
 }
@@ -87,11 +109,14 @@ fn server_command() -> Result<Command, String> {
     }
     // A development web UI (`--webui-url=...`) gets the contract's dev values.
     let dev = env::args().any(|arg| arg.starts_with("--webui-url"));
-    let values = [
+    let mut values = vec![
         ("dataDir", data.to_string_lossy().into_owned()),
         ("webuiDir", dir.join("web").to_string_lossy().into_owned()),
         ("ownerPid", std::process::id().to_string()),
     ];
+    if let Some(key) = api_key::api_key() {
+        values.push(("apiKey", key));
+    }
     let mut command = Command::new(dir.join("rivulet-engine.exe"));
     command
         // Shared by every app (apps/contract/engine-defaults.json).

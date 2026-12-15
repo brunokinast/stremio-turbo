@@ -13,8 +13,6 @@ import android.os.IBinder
 import android.util.Log
 import br.com.kinast.stremioturbo.engine.Engine
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Keeps the app's process, and the engine in it, running while the engine has work with the app
@@ -81,7 +79,7 @@ object KeepAlive {
     }
 
     private fun fetch(): JSONObject =
-        (URL(Engine.URL + "state").openConnection() as HttpURLConnection).run {
+        Engine.connect("state").run {
             connectTimeout = 1000; readTimeout = 3000
             try { JSONObject(inputStream.bufferedReader().use { it.readText() }) } finally { disconnect() }
         }

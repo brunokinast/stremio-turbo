@@ -606,6 +606,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "host not allowed"})
 		return
 	}
+	if r.Method != http.MethodOptions && !s.keyed(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "this engine belongs to an app", "code": "no_key"})
+		return
+	}
 	hdr := w.Header()
 	if s.cfg.AllowAllOrigins || origin == "" {
 		hdr["Access-Control-Allow-Origin"] = corsAllowOrigin
@@ -785,6 +789,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	case "lifecycle":
 		s.handleLifecycle(w, r)
 		s.feed.kick()
+	case "identity":
+		s.handleIdentity(w, r)
 	case "state":
 		s.handleState(w, r)
 	case "play":

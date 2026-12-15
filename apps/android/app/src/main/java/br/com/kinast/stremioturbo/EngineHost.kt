@@ -3,8 +3,6 @@ package br.com.kinast.stremioturbo
 import android.content.Context
 import android.util.Log
 import br.com.kinast.stremioturbo.engine.Engine
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Starts the engine once per process, for whoever needs it first: the app's screen, a download job
@@ -48,10 +46,6 @@ object EngineHost {
     // 30 s at one attempt every 200 ms (each answers() fails fast while nothing listens).
     private const val START_ATTEMPTS = 150
 
-    private fun answers(): Boolean = runCatching {
-        (URL(Engine.URL + "settings").openConnection() as HttpURLConnection).run {
-            connectTimeout = 1000; readTimeout = 2000
-            try { responseCode == 200 } finally { disconnect() }
-        }
-    }.getOrDefault(false)
+    // This engine, proven (Engine.proves): not whatever else listens on the port.
+    private fun answers(): Boolean = Engine.proves()
 }

@@ -1,3 +1,4 @@
+pub mod api_key;
 pub mod app;
 pub use app::MainWindow;
 pub mod discord;

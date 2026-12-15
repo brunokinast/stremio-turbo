@@ -182,6 +182,7 @@ func Run(ctx context.Context, cfg Config, logw io.Writer) error {
 		IdleTimeout:         time.Duration(envInt(lookup, "RIVULET_TORRENT_IDLE_TIMEOUT", 300)) * time.Second, // 0 = disabled
 		MaxSeedRatio:        envFloat(lookup, "RIVULET_MAX_SEED_RATIO", 0),                                    // 0 = unlimited seeding
 		HTTPLog:             envBool(lookup, "RIVULET_HTTP_LOG", false),                                       // structured access-log line per request
+		APIKey:              getenv(lookup, "RIVULET_API_KEY", ""),                                            // the app's key: loopback is shared (api/apikey.go)
 		AllowedOrigins:      allowedOriginsExtra,                                                              // extra CORS origins (RIVULET_ALLOWED_ORIGINS)
 		AllowAllOrigins:     allowAllOrigins,                                                                  // RIVULET_ALLOWED_ORIGINS="*" => legacy no-check CORS
 		// CreateMetadataWait bounds /create, /{infoHash}/create, and

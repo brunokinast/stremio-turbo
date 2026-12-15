@@ -151,6 +151,10 @@ type Config struct {
 	// HTTPLog enables a structured access-log line per request (method, uri,
 	// status, duration_ms, bytes, remote); RIVULET_HTTP_LOG, default false.
 	HTTPLog bool
+	// APIKey, when set (RIVULET_API_KEY, from the app), is required on every
+	// route but media reads: every app on the device shares loopback
+	// (apikey.go in internal/api).
+	APIKey string
 	// AllowedOrigins lists extra origins the HTTP API accepts beyond the
 	// built-in Stremio-web/localhost/own-IP allowlist (RIVULET_ALLOWED_ORIGINS,
 	// comma-separated). Entries are either an exact "scheme://host[:port]" /

@@ -36,6 +36,7 @@ $descriptor = [ordered]@{
             url      = "$base/$name"
             checksum = (Get-FileHash $Installer -Algorithm SHA256).Hash.ToLower()
             os       = 'windows'
+            arch     = 'x64' # the updater takes only its own architecture's installer
         })
 }
 $descriptorFile = Join-Path $out 'descriptor.json'

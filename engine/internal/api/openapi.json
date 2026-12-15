@@ -11300,6 +11300,51 @@
         }
       }
     },
+    "/identity": {
+      "get": {
+        "operationId": "getIdentity",
+        "summary": "Prove this engine holds the app's key",
+        "description": "HMAC-SHA256 of the nonce with the app's key (RIVULET_API_KEY), hex; empty without a key. The app checks it before trusting whatever answers on the port, without sending the key. Open to every caller.",
+        "tags": [
+          "Downloads"
+        ],
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "proof"
+                  ],
+                  "properties": {
+                    "proof": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No usable nonce"
+          }
+        }
+      }
+    },
     "/state": {
       "get": {
         "operationId": "getState",

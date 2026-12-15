@@ -232,3 +232,22 @@ The README rework, which presents the Windows and Android features together.
     - an engine that stopped starts again, and KeepAlive treats it as idle after 3 failed polls;
     - the foreground service is stopped only once it's up (or 10 s later), so it can't crash on a start/stop race.
   - **Not done:** KeepAlive still polls `/state` every 3 s instead of following the stream. Measure its cost first; the document is small while idle.
+- **Part 7 (loopback key):**
+  - **The engine:** with `RIVULET_API_KEY` set, every route but media reads (GET/HEAD of a file, HLS, subtitles), the UI's files and `/identity` answers 401 `no_key` (`api/apikey.go`, tested). `GET /identity?nonce=` returns HMAC-SHA256(key, nonce), so the app can tell its own engine from whatever else holds the port without sending the key. The same test vector is checked in Go, Kotlin and Rust.
+  - **The key and the contract:** the key is made once per install, kept in the app's private files (Android `noBackupFilesDir/api-key`; Windows `%LOCALAPPDATA%\rivulet-engine\api-key`) and never logged. The contract passes it as `{apiKey}` and leaves it out for development runs.
+  - **Android:**
+    - the engine counts as ready only once it proves itself;
+    - the WebView gets the key as an HttpOnly cookie for the engine's origin, set only after that proof;
+    - the app's own calls send the `X-Turbo-Key` header.
+  - **Windows:**
+    - the WebView adds the header to every request to the engine;
+    - adopting a running engine needs its proof first.
+  - **Checked on both apps:** the built app's page gets 200, and another program gets 401.
+    - Windows: `test:contract windows` 17/17.
+    - Android, on the emulator: the page loads from the engine, its scripts don't see the cookie, and `test:contract android` passes 19/19.
+  - **What changed from the plan, and why:** the UI stays at `http://127.0.0.1:11470/web/` instead of moving to the app's own files. Moving it changes the page's origin, so its storage starts empty: the Stremio login, settings and quality memory would be lost (a sign-in again, and a migration to write). The identity proof covers the same risk: the app loads the UI, and sends the key, only after the engine on the port proves it's ours. Moving the origin can still come later, with a migration.
+- **Part 8 (Windows):**
+  - **mpv:** one observer per property; observing again replaces it, as on Android, so a change goes out once however many times the player opened.
+  - **FFmpeg:** 4.4 (2021) replaced by BtbN's 9.1 LGPL shared build, the version Android ships. It's mirrored to this repo's release `ffmpeg-windows-n9.1-r1` and pinned as `windowsFfmpeg`, and the installer deletes the old DLLs. Checked on this PC: the 4K HDR → 1080p H.264 conversion with its tone mapping (Media Foundation, AMF) and the remux. The installed size grows from 62 to 155 MB.
+  - **Updater:** it takes only its own architecture's installer (`arch`, x64 by default).
+  - **Dead code removed:** the `dragdrop` message (dropped files still don't open a window) and the `stremio_server_ipc_key` injection.

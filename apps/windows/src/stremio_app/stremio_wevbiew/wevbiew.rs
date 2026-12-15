@@ -1,9 +1,8 @@
-use crate::stremio_app::constants::{safe_url, SERVER_IPC_KEY};
+use crate::stremio_app::constants::safe_url;
 use crate::stremio_app::ipc;
 use native_windows_gui::{self as nwg, PartialUi};
 use once_cell::unsync::OnceCell;
 use serde_json::json;
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::mem;
@@ -11,7 +10,6 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
-use urlencoding::decode;
 use webview2::{check_hresult, Controller, WebErrorStatus};
 use webview2_sys::ICoreWebView2Settings3;
 use winapi::shared::windef::HWND;
@@ -117,7 +115,6 @@ impl PartialUi for WebView {
     ) -> Result<(), nwg::NwgError> {
         println!("Building WebView");
         let (tx, rx) = flume::unbounded();
-        let tx_drag_drop = tx.clone();
         let tx_media = tx.clone();
         let (tx_web, rx_web) = flume::unbounded();
         let tx_fs = tx_web.clone();
@@ -173,6 +170,20 @@ impl PartialUi for WebView {
                         .ok();
                     }
 
+                    // The engine's key on every request the page makes to the engine
+                    // (stremio_app/api_key.rs): the page's scripts never see it.
+                    if let Some(key) = crate::stremio_app::api_key::api_key() {
+                        webview.add_web_resource_requested_filter(
+                            &format!("{}/*", crate::stremio_app::constants::DEV_ENDPOINT),
+                            webview2_sys::WebResourceContext::All,
+                        )?;
+                        webview.add_web_resource_requested(move |_webview, args| {
+                            args.get_request()?
+                                .get_headers()?
+                                .set_header(crate::stremio_app::api_key::HEADER, &key)
+                        })?;
+                    }
+
                     // Handle window.open and href
                     webview.add_new_window_requested(move |_webview, event| {
                         if let Ok(uri) = event.get_uri() {
@@ -223,9 +234,10 @@ impl PartialUi for WebView {
                             tx_web.send(msg).ok();
                             Ok(())
                         }).expect("Cannot add web message received");
+                        // A file dropped on the window asks for a new window: none opens (the UI
+                        // takes drops itself; the old "dragdrop" message had no listener).
                         webview.add_new_window_requested(move |_w, msg| {
-                            if let Some(file) = msg.get_uri().ok().and_then(|str| {decode(str.as_str()).ok().map(Cow::into_owned)}) {
-                                tx_drag_drop.send(ipc::RPCResponse::response_message(Some(json!(["dragdrop" ,[file]])))).ok();
+                            if msg.get_uri().is_ok_and(|uri| uri.starts_with("file:")) {
                                 msg.put_handled(true).ok();
                             }
                             Ok(())
@@ -238,12 +250,6 @@ impl PartialUi for WebView {
                         }).expect("Cannot add full screen element changed");
 
                         webview.add_content_loading(move |wv, _| {
-                            wv.execute_script(format!(
-                                    "window.stremio_server_ipc_key='{}'",
-                                    std::env::var(SERVER_IPC_KEY).unwrap_or_default()
-                            ).as_str(), |_| Ok(())
-                            ).expect("Cannot add SERVER_IPC_KEY to webview");
-
                             wv.execute_script(r##"
                             window.addEventListener('contextmenu', event => {
                                 if (event.shiftKey) event.stopImmediatePropagation();

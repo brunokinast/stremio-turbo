@@ -208,7 +208,15 @@ class MainActivity : Activity(), Bridge.Host, Player.Events, ExternalDisplay.Lis
         when (EngineHost.start(this)) {
             EngineHost.Result.READY -> {
                 val server = java.net.URLEncoder.encode(Engine.URL.trimEnd('/'), "UTF-8")
-                main.post { web.loadUrl("${Engine.URL}web/#/?streamingServerUrl=$server") }
+                main.post {
+                    // The engine's key goes with every request of the UI's page (HttpOnly: its
+                    // scripts never see it); the engine proved it's ours before this.
+                    android.webkit.CookieManager.getInstance().apply {
+                        setCookie(Engine.URL, "turbo_key=${Engine.key}; Path=/; HttpOnly; SameSite=Strict")
+                        flush()
+                    }
+                    web.loadUrl("${Engine.URL}web/#/?streamingServerUrl=$server")
+                }
             }
             EngineHost.Result.NO_UI -> main.post { showError(getString(R.string.no_ui)) }
             EngineHost.Result.FAILED -> main.post { showError(getString(R.string.engine_failed)) }

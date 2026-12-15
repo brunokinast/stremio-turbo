@@ -11,8 +11,6 @@ import android.os.Build
 import android.util.Log
 import br.com.kinast.stremioturbo.engine.Engine
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * The notification while a TV plays (docs/roadmap/casting-cleanup/part-2.md): what plays, on which
@@ -99,8 +97,7 @@ class CastActions : BroadcastReceiver() {
         val pending = goAsync()
         Thread({
             try {
-                val conn = URL(Engine.URL + "casting/" + java.net.URLEncoder.encode(device, "UTF-8").replace("+", "%20") + "/player/" + command)
-                    .openConnection() as HttpURLConnection
+                val conn = Engine.connect("casting/" + java.net.URLEncoder.encode(device, "UTF-8").replace("+", "%20") + "/player/" + command)
                 try {
                     conn.connectTimeout = 2000; conn.readTimeout = 15_000
                     conn.requestMethod = "POST"

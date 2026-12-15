@@ -38,6 +38,21 @@ pub struct FileItem {
     pub url: Url,
     pub checksum: String,
     os: String,
+    // "x64" or "arm64"; descriptors before it was named had x64 only.
+    #[serde(default = "x64")]
+    arch: String,
+}
+
+fn x64() -> String {
+    "x64".to_string()
+}
+
+/// This build's architecture in the descriptor's words.
+fn this_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        _ => "x64",
+    }
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,8 +87,8 @@ impl Updater {
         let installer = update_descriptor
             .files
             .iter()
-            .find(|file_item| file_item.os == std::env::consts::OS)
-            .context("No update for this OS")?;
+            .find(|file_item| file_item.os == std::env::consts::OS && file_item.arch == this_arch())
+            .context("No update for this OS and architecture")?;
         let version = Version::parse(update_descriptor.version.as_str())?;
         if !self.force_update && !self.next_version.matches(&version) {
             return Err(anyhow!(
@@ -190,6 +205,16 @@ mod tests {
 
     fn sign(signing: &SigningKey, data: &[u8]) -> String {
         base64::engine::general_purpose::STANDARD.encode(signing.sign(data).to_bytes())
+    }
+
+    // An older descriptor names no architecture: its one installer is x64.
+    #[test]
+    fn descriptor_files_name_their_architecture() {
+        let item: FileItem = serde_json::from_str(r#"{"url":"https://x/a.exe","checksum":"c","os":"windows"}"#).unwrap();
+        assert_eq!(item.arch, "x64");
+        let arm: FileItem = serde_json::from_str(r#"{"url":"https://x/b.exe","checksum":"c","os":"windows","arch":"arm64"}"#).unwrap();
+        assert_eq!(arm.arch, "arm64");
+        assert_eq!(this_arch(), if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" });
     }
 
     #[test]
