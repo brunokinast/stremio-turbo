@@ -35,6 +35,16 @@ android {
     // programs (Engine.binDir), which needs them as files in nativeLibraryDir.
     packaging { jniLibs { useLegacyPackaging = true } }
 
+    // A release build is unsigned here: the Release workflow signs it in a job of its own
+    // (apksigner), with the key that signed the debug builds the phone runs, so it updates in place
+    // (docs/roadmap/review-2026-12, part 10). Not debuggable: the development extras are off.
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = null
+        }
+    }
+
     buildFeatures { buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }

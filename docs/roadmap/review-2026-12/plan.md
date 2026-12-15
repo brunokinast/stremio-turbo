@@ -257,3 +257,12 @@ The README rework, which presents the Windows and Android features together.
   - A new conformance step, "observing again still sends each change once", failed on the old Windows build (3 messages) and passes on the new one.
   - Results: `test:contract windows` 18/18, android 20/20.
   - **Not done:** method args as real JSON Schema. They stay as prose, and the conformance page exercises them.
+- **Part 10 (release):**
+  - The Release workflow builds Windows and Android in jobs of their own, with no keys.
+  - A `publish` job holds the keys: a fresh runner that checks out the scripts alone, installs nothing and builds nothing. It signs the APK (zipalign plus apksigner from the runner's SDK) and the Windows update files, then publishes. The release carries `StremioTurbo-<v>-android.apk` and `StremioTurbo-android.apk`.
+  - Android has a `release` build type: unsigned, not debuggable, so the development extras are off.
+  - The signing key is the one that signed the phone's debug builds (SHA-256 DD:46…CA:00), now the Actions secrets `ANDROID_SIGNING_KEYSTORE` and `ANDROID_SIGNING_PASSWORD`, so the phone updates in place.
+  - Checked on this PC: a release build signed the same way has that certificate and runs on the emulator (not debuggable, engine up behind its key, UI loaded). The workflow itself runs at the next `mise run release`.
+  - **Not done:**
+    - an in-app update on Android;
+    - a protected environment with reviewers (it would add a manual approval to every release).

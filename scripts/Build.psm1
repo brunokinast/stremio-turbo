@@ -93,15 +93,17 @@ function Get-NdkVersion {
 # The Android app: the debug APK with the UI and engine built before (Gradle packs ui/build and the
 # jniLibs), stamped with the build's version; -Abi packs only those ABIs. Returns the APK's path.
 function Build-AndroidApk {
-    param([Parameter(Mandatory)] $Build, [switch]$Test, [string[]]$Abi)
+    # -Release: the unsigned release APK (the Release workflow signs it); else the debug APK.
+    param([Parameter(Mandatory)] $Build, [switch]$Test, [string[]]$Abi, [switch]$Release)
     Push-Location (Join-Path $root 'apps/android')
     try {
         $gradlew = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
-        $tasks = @(if ($Test) { 'test' }) + 'assembleDebug'
+        $tasks = @(if ($Test) { 'test' }) + $(if ($Release) { 'assembleRelease' } else { 'assembleDebug' })
         $props = @("-PturboVersion=$($Build.Version)") + @(if ($Abi) { "-PturboAbis=$($Abi -join ',')" })
         & $gradlew --console=plain @tasks @props | Out-Host
     } finally { Pop-Location }
-    Join-Path $root 'apps/android/app/build/outputs/apk/debug/app-debug.apk'
+    if ($Release) { Join-Path $root 'apps/android/app/build/outputs/apk/release/app-release-unsigned.apk' }
+    else { Join-Path $root 'apps/android/app/build/outputs/apk/debug/app-debug.apk' }
 }
 
 Export-ModuleMember -Function Get-BuildVersion, Build-Ui, Build-Engine, Get-NdkVersion, Build-AndroidApk

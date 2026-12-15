@@ -5,9 +5,10 @@
   Windows build and CI use it. -Version x.y.z stamps that version (else Cargo.toml's dev one);
   -Test runs the unit tests too; -SkipWeb / -SkipEngine reuse what's already built; -Abi arm64-v8a
   builds and packs only the phone's ABI (a faster engine build, a smaller APK to install). Needs
-  ANDROID_HOME (run through mise: mise run build:android).
+  ANDROID_HOME (run through mise: mise run build:android). -Release builds the unsigned release
+  APK instead (the Release workflow signs it).
 #>
-param([string]$Version, [switch]$Test, [switch]$SkipWeb, [switch]$SkipEngine,
+param([string]$Version, [switch]$Test, [switch]$SkipWeb, [switch]$SkipEngine, [switch]$Release,
     [ValidateSet('arm64-v8a', 'x86_64')] [string[]]$Abi = @('arm64-v8a', 'x86_64'))
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Build.psm1') -Force
@@ -17,5 +18,5 @@ if (-not $SkipWeb) { Build-Ui }
 if (-not $SkipEngine) { Build-Engine -Target android -Build $build -Abi $Abi }
 Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
 Get-AndroidMediaBinaries # ffmpeg and ffprobe, pinned in scripts/binaries.json
-$apk = Build-AndroidApk -Build $build -Test:$Test -Abi $Abi
+$apk = Build-AndroidApk -Build $build -Test:$Test -Abi $Abi -Release:$Release
 '{0} ({1:N1} MB)' -f $apk, ((Get-Item $apk).Length / 1MB)

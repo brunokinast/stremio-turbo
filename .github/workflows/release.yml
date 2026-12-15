@@ -1,8 +1,14 @@
 # Releases main's HEAD as x.y.z (`mise run release x.y.z`, or Run workflow in the Actions tab).
 # CI already tested this code, so nothing is re-tested: the gate checks CI passed on it and that
 # every original project's latest code is merged, then the commit is built with the version
-# stamped, the update files are signed in a step of their own, and the release (with its tag) is
-# published. Installed apps find it through releases/latest/download/update.json.
+# stamped (the Windows installer and the Android APK, each in a job of its own), and a last job
+# signs and publishes. Installed Windows apps find it through releases/latest/download/update.json.
+#
+# The keys (UPDATE_SIGNING_KEY: the Windows update descriptor; ANDROID_SIGNING_KEYSTORE and
+# ANDROID_SIGNING_PASSWORD: the key the phone's app is signed with) reach only the publish job: a
+# fresh runner that checks out the scripts alone and runs no package manager or build, so build
+# code (an npm postinstall, a crate's build.rs, Gradle) never runs where a key is
+# (docs/roadmap/review-2026-12, part 10).
 name: Release
 
 on:
@@ -62,12 +68,10 @@ jobs:
           $notes = (@('Includes the latest code of every original project:', '') + $report) -join "`n"
           "notes<<NOTES_EOF`n$notes`nNOTES_EOF" >> $env:GITHUB_OUTPUT
 
-  release:
+  windows:
     needs: gate
     runs-on: windows-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/caches
@@ -82,11 +86,86 @@ jobs:
       - name: Build
         shell: pwsh
         run: mise run build -Version ${{ inputs.version }} -NoSign
-      - name: Sign the update files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: out/StremioTurbo-${{ inputs.version }}-x64.exe
+          retention-days: 3
+          compression-level: 0
+
+  android:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+        with:
+          install_args: java node pnpm go
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      - name: NDK
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/Build.psm1
+          $ndk = Get-NdkVersion
+          if (-not (Test-Path "$env:ANDROID_HOME/ndk/$ndk")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" | Select-Object -Last 3
+          }
+      # The phone's ABI only: the release is for phones (the emulator uses debug builds).
+      - name: Build (unsigned)
+        run: pwsh -NoProfile -File scripts/build-android.ps1 -Version ${{ inputs.version }} -Release -Abi arm64-v8a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [gate, windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The scripts only, at the released commit: nothing here installs or builds anything.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: built
+      - name: Sign the Android APK
+        shell: pwsh
+        env:
+          ANDROID_SIGNING_KEYSTORE: ${{ secrets.ANDROID_SIGNING_KEYSTORE }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if (-not $env:ANDROID_SIGNING_KEYSTORE) { throw 'no ANDROID_SIGNING_KEYSTORE secret' }
+          $tools = Get-ChildItem "$env:ANDROID_HOME/build-tools" | Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } | Select-Object -Last 1
+          $ks = Join-Path $env:RUNNER_TEMP 'release.keystore'
+          [IO.File]::WriteAllBytes($ks, [Convert]::FromBase64String($env:ANDROID_SIGNING_KEYSTORE))
+          New-Item -ItemType Directory -Force out | Out-Null
+          & "$($tools.FullName)/zipalign" -f -p 4 built/android/app-release-unsigned.apk out/aligned.apk
+          & "$($tools.FullName)/apksigner" sign --ks $ks --ks-pass env:ANDROID_SIGNING_PASSWORD --ks-key-alias androiddebugkey `
+            --out "out/StremioTurbo-$env:VERSION-android.apk" out/aligned.apk
+          Remove-Item $ks
+          & "$($tools.FullName)/apksigner" verify --print-certs "out/StremioTurbo-$env:VERSION-android.apk" | Select-String 'SHA-256'
+      - name: Sign the Windows update files
         shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-        run: ./scripts/sign-update.ps1
+          VERSION: ${{ inputs.version }}
+        run: |
+          Copy-Item "built/windows/StremioTurbo-$env:VERSION-x64.exe" out/
+          ./scripts/sign-update.ps1 -Installer "out/StremioTurbo-$env:VERSION-x64.exe"
       - name: Publish
         shell: pwsh
         env:
@@ -97,10 +176,12 @@ jobs:
           $v = (Get-Content out/update.json -Raw | ConvertFrom-Json).version
           if ($v -ne $env:VERSION) { throw "built $v, asked for $env:VERSION" }
           $env:NOTES | Set-Content -Encoding utf8 out/notes.md
-          # The installer also goes up under a fixed name, so releases/latest/download/StremioTurbo-x64.exe
-          # (the README's download button) always points at the newest one.
+          # Each also goes up under a fixed name, so releases/latest/download/StremioTurbo-x64.exe
+          # (the README's download button) and StremioTurbo-android.apk always point at the newest.
           $installer = (Get-Item "out/StremioTurbo-$env:VERSION-x64.exe").FullName
+          $apk = (Get-Item "out/StremioTurbo-$env:VERSION-android.apk").FullName
           New-Item -ItemType Directory -Force out/latest | Out-Null
           Copy-Item $installer out/latest/StremioTurbo-x64.exe
-          gh release create "v$env:VERSION" --target $env:GITHUB_SHA --title "Stremio Turbo $env:VERSION" --notes-file out/notes.md `
-            $installer out/latest/StremioTurbo-x64.exe out/update.json out/descriptor.json out/descriptor.json.sig
+          Copy-Item $apk out/latest/StremioTurbo-android.apk
+          gh release create "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Stremio Turbo $env:VERSION" --notes-file out/notes.md `
+            $installer out/latest/StremioTurbo-x64.exe $apk out/latest/StremioTurbo-android.apk out/update.json out/descriptor.json out/descriptor.json.sig
