@@ -1,0 +1,23 @@
+{
+ "bootId": "sample",
+ "rev": 7,
+ "state": {
+  "downloads": {
+   "aa:0": {"infoHash": "aa", "fileIdx": 0, "kind": "kept", "state": "queued", "phase": "queued", "size": 0, "bytesCompleted": 0, "rate": 0, "name": "film.mkv"},
+   "bb:1": {"infoHash": "bb", "fileIdx": 1, "kind": "kept", "state": "downloading", "phase": "fetching", "size": 1000000000, "bytesCompleted": 450000000, "rate": 18000000,
+            "meta": {"name": "Severance", "season": 1, "episode": 2, "title": "Half Loop"}},
+   "cc:0": {"infoHash": "cc", "fileIdx": 0, "kind": "kept", "state": "paused", "size": 10, "bytesCompleted": 5},
+   "dd:0": {"infoHash": "dd", "fileIdx": 0, "kind": "kept", "state": "complete", "size": 10, "bytesCompleted": 10},
+   "ee:0": {"infoHash": "ee", "fileIdx": 0, "kind": "temporary", "state": "downloading", "size": 10, "bytesCompleted": 1},
+   "ff:2": {"infoHash": "ff", "fileIdx": 2, "kind": "kept", "state": "downloading", "phase": "stalled", "size": 100, "bytesCompleted": 40, "rate": 0,
+            "meta": {"name": "Dune: Part Two"}}
+  },
+  "videos": {
+   "tt1|tt1:6:1": {"metaId": "tt1", "videoId": "tt1:6:1", "name": "Peaky Blinders", "season": 6, "episode": 1, "state": "done", "origin": "manual"},
+   "tt1|tt1:6:4": {"metaId": "tt1", "videoId": "tt1:6:4", "name": "Peaky Blinders", "season": 6, "episode": 4, "state": "choosing", "origin": "manual", "job": "d1"},
+   "tt1|tt1:6:5": {"metaId": "tt1", "videoId": "tt1:6:5", "name": "Peaky Blinders", "season": 6, "episode": 5, "state": "failed", "origin": "manual", "job": "d2", "reason": "no_space"},
+   "tt1|tt1:6:6": {"metaId": "tt1", "videoId": "tt1:6:6", "name": "Peaky Blinders", "season": 6, "episode": 6, "state": "failed", "origin": "manual", "job": "d3", "reason": "cancelled"}
+  },
+  "keepAlive": ["downloads"]
+ }
+}

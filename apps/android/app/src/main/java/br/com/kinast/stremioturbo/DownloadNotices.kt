@@ -28,14 +28,14 @@ object DownloadNotices {
     }
 
     /**
-     * The files to show, in the order of their keys (stable between polls): the episodes choosing
-     * their source (the engine's `episodes`; no file yet), then the kept files being fetched.
+     * The files to show, in the order of their keys (stable between polls): the videos choosing
+     * their source (the engine's `videos`; no file yet), then the kept files being fetched.
      */
     fun files(snapshot: JSONObject): List<File> {
         val state = snapshot.optJSONObject("state") ?: return emptyList()
-        val choosing = state.optJSONObject("episodes")?.let { episodes ->
-            episodes.keys().asSequence().sorted().mapNotNull { key ->
-                val e = episodes.getJSONObject(key)
+        val choosing = state.optJSONObject("videos")?.let { videos ->
+            videos.keys().asSequence().sorted().mapNotNull { key ->
+                val e = videos.getJSONObject(key)
                 if (e.optString("state") != "choosing") return@mapNotNull null
                 File("choose:$key", "", -1, episodeTitle(e), 0, 0, 0.0, "choosing", e.optString("job").ifEmpty { null })
             }.toList()
@@ -53,11 +53,11 @@ object DownloadNotices {
     /** A download that failed: its title, the engine's reason (no_source, no_space...) and its job. */
     data class Failed(val job: String, val title: String, val reason: String)
 
-    /** The episodes whose download failed (until dismissed), by job. */
+    /** The videos whose download failed (until dismissed), by job. */
     fun failed(snapshot: JSONObject): List<Failed> {
-        val episodes = snapshot.optJSONObject("state")?.optJSONObject("episodes") ?: return emptyList()
-        return episodes.keys().asSequence().sorted().mapNotNull { key ->
-            val e = episodes.getJSONObject(key)
+        val videos = snapshot.optJSONObject("state")?.optJSONObject("videos") ?: return emptyList()
+        return videos.keys().asSequence().sorted().mapNotNull { key ->
+            val e = videos.getJSONObject(key)
             val job = e.optString("job")
             if (e.optString("state") != "failed" || job.isEmpty() || e.optString("reason") == "cancelled") return@mapNotNull null
             Failed(job, episodeTitle(e), e.optString("reason"))
