@@ -204,7 +204,7 @@ func (s *server) dlnaLoadFormat(client *av1.AVTransport1, dev *CastingDevice, lo
 
 // How long a load waits for the TV to start before its resume seek, and how
 // long after a seek it checks the TV got there (vars: tests shorten them).
-var resumeWait, resumeCheck = 20 * time.Second, 1500 * time.Millisecond
+var resumeWait, resumeCheck = newTunable(20 * time.Second), newTunable(1500 * time.Millisecond)
 
 // seekOncePlaying waits (up to resumeWait) until the TV's position moves,
 // seeks to secs, and seeks once more if the TV didn't get there.
@@ -215,7 +215,7 @@ func seekOncePlaying(client *av1.AVTransport1, deviceID string, secs float64) {
 		_, _, _, _, rel, _, _, _, err := client.GetPositionInfoCtx(ctx, 0)
 		return hhmmssToSecs(rel), err == nil
 	}
-	for end := time.Now().Add(resumeWait); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+	for end := time.Now().Add(resumeWait.get()); time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
 		if p, ok := position(); ok && p > 0 {
 			break
 		}
@@ -225,7 +225,7 @@ func seekOncePlaying(client *av1.AVTransport1, deviceID string, secs float64) {
 		if err != nil {
 			logging.For("casting").Debug("resume seek failed", "device_id", deviceID, "target", target, "err", err)
 		}
-		time.Sleep(resumeCheck)
+		time.Sleep(resumeCheck.get())
 		if p, ok := position(); ok && p >= secs-10 {
 			return
 		}

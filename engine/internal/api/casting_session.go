@@ -50,11 +50,11 @@ func castFail(w http.ResponseWriter, status int, code, msg string) {
 }
 
 var ( // tests shorten them
-	castPollEvery   = 2 * time.Second
-	castNoStart     = 45 * time.Second // connecting this long: failed
-	castBrowserWait = 5 * time.Minute  // the TV's browser: someone walks over and types the address
-	castUnreachable = 10 * time.Second // no answer this long: failed
-	castKeepEnded   = time.Minute      // an ended session stays this long in the state
+	castPollEvery   = newTunable(2 * time.Second)
+	castNoStart     = newTunable(45 * time.Second) // connecting this long: failed
+	castBrowserWait = newTunable(5 * time.Minute)  // the TV's browser: someone walks over and types the address
+	castUnreachable = newTunable(10 * time.Second) // no answer this long: failed
+	castKeepEnded   = newTunable(time.Minute)      // an ended session stays this long in the state
 )
 
 // castSessions holds the one cast in progress (one person, one TV at a time).
@@ -278,7 +278,7 @@ func (ss *castSessions) view() (*types.CastSession, bool) {
 	if ss.cur == nil {
 		return nil, false
 	}
-	if !live(ss.cur.Status) && time.Since(ss.ended) > castKeepEnded {
+	if !live(ss.cur.Status) && time.Since(ss.ended) > castKeepEnded.get() {
 		return nil, false
 	}
 	cs := *ss.cur
@@ -302,7 +302,7 @@ type castStatusReply struct {
 // poll reads the TV's status until the session ends: every castPollEvery,
 // and at once when the TV sends an event (casting_events.go).
 func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan struct{}) {
-	tick := time.NewTicker(castPollEvery)
+	tick := time.NewTicker(castPollEvery.get())
 	defer tick.Stop()
 	wake := s.cast.events.subscribe(dev)
 	defer s.cast.events.unsubscribe(dev.ID, wake)
@@ -310,9 +310,9 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 	// Where it last was while playing: the TV's remote Stop resets the
 	// position it reports, and only near the end is a stop the end.
 	playedTo := 0.0
-	noStart := castNoStart
+	noStart := castNoStart.get()
 	if dev.Kind == browserType {
-		noStart = castBrowserWait
+		noStart = castBrowserWait.get()
 	}
 	lastState := ""
 	for {
@@ -334,7 +334,7 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 		}
 		switch {
 		case !ok:
-			if now.Sub(lastAnswer) > castUnreachable {
+			if now.Sub(lastAnswer) > castUnreachable.get() {
 				end, code = types.CastFailed, codeTVUnreachable
 			}
 		default:
@@ -370,7 +370,7 @@ func (ss *castSessions) poll(s *server, dev CastingDevice, id int, stop chan str
 			// ~3 s after Play), or stops after starting to load, or never
 			// starts. The next format goes at once, not after castNoStart.
 			failedLoad = !played && dev.Kind == "dlna" && (r.TransportStatus == "ERROR_OCCURRED" ||
-				((r.State == "STOPPED" || r.State == "NO_MEDIA_PRESENT") && (loading || now.Sub(started) > castStoppedNoStart)))
+				((r.State == "STOPPED" || r.State == "NO_MEDIA_PRESENT") && (loading || now.Sub(started) > castStoppedNoStart.get())))
 			if end == "" && played && r.TrackURI != "" && !s.cast.ours(r.TrackURI, cs.Source) {
 				end = types.CastTaken
 			}
@@ -418,7 +418,7 @@ func stopKind(position, duration float64) types.CastStatus {
 
 // castStoppedNoStart is how long a TV may sit STOPPED after a load before it
 // counts as failed (some report STOPPED for a moment before loading).
-var castStoppedNoStart = 8 * time.Second
+var castStoppedNoStart = newTunable(8 * time.Second)
 
 // advance follows a load the TV failed: the next format down the ladder,
 // which the session names (formatReason "refused"), or the end of the cast

@@ -8,7 +8,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -108,12 +107,12 @@ func TestGuessSkippedWhenFileChosen(t *testing.T) {
 	e1 := fileIndex(t, e, "Show.S01E01.mkv")
 	e.PrimeFile(e1, 0) // releases the guess
 
-	// Re-run the guess as if it had lost the race with the stream.
-	e.onceMetaPriority = sync.Once{}
+	// Re-run the guess as if it had lost the race with the stream (its
+	// work, not the once: resetting that raced the torrent's own goroutine).
 	e.fileMu.Lock()
 	e.chosenFile = -1
 	e.fileMu.Unlock()
-	applyBoundaryPriorities(e)
+	boundaryGuess(e)
 	primed := primedFiles(e)
 	if _, ok := primed[e1]; !ok || len(primed) != 1 {
 		t.Fatalf("primed = %v; want only the chosen file %d", primed, e1)

@@ -227,6 +227,21 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Errorf("%s:\n got  %s\n want %s", name, got, want)
 		}
 	}
+	// The host's calls, read under its lock; a job's last calls (a retry
+	// deleting what it replaced) may follow its outcome by a moment.
+	checkCalls := func(h *jobHost, want string) {
+		t.Helper()
+		got := ""
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			h.mu.Lock()
+			got = strings.Join(h.log, ", ")
+			h.mu.Unlock()
+			if got == want {
+				return
+			}
+		}
+		t.Errorf("calls:\n got  %s\n want %s", got, want)
+	}
 
 	t.Run("season race, pack tested once", func(t *testing.T) {
 		h := newJobHost(map[string]float64{"pack": 6 * mb, "e1": 9 * mb, "e2": 1 * mb}, map[string]int{"pack": 50, "e1": 10, "e2": 10})
@@ -250,7 +265,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "season 1080p 6000000000; tt1:1:1 queued e1; tt1:1:2 queued pack; tt1:1:3 queued pack")
-		check("calls", strings.Join(h.log, ", "), "add pack:1 temporary, add e1:0 temporary, add e2:0 temporary, renew e1:0 kept manual 1001, add pack:2 kept manual 1002, add pack:3 kept manual 1003, delete pack:1, delete e2:0")
+		checkCalls(h, "add pack:1 temporary, add e1:0 temporary, add e2:0 temporary, renew e1:0 kept manual 1001, add pack:2 kept manual 1002, add pack:3 kept manual 1003, delete pack:1, delete e2:0")
 	})
 
 	// Divergence from the TS flow (finding 48): a source already kept is
@@ -265,7 +280,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "video 4k 10000000000; tt1:1:4 queued k")
-		check("calls", strings.Join(h.log, ", "), "add t:0 temporary, delete t:0, renew k:0 kept manual 1004")
+		checkCalls(h, "add t:0 temporary, delete t:0, renew k:0 kept manual 1004")
 	})
 
 	t.Run("nothing measured keeps the best seeded", func(t *testing.T) {
@@ -278,7 +293,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "video 4k 10000000000; tt1:1:5 queued y")
-		check("calls", strings.Join(h.log, ", "), "add y:0 temporary, add x:0 temporary, delete x:0, renew y:0 kept manual 1005")
+		checkCalls(h, "add y:0 temporary, add x:0 temporary, delete x:0, renew y:0 kept manual 1005")
 	})
 
 	t.Run("keep a chosen source", func(t *testing.T) {
@@ -290,7 +305,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "keep 4k 10000000000; tt1:1:6 queued m")
-		check("calls", strings.Join(h.log, ", "), "add m:0 kept manual 1006")
+		checkCalls(h, "add m:0 kept manual 1006")
 	})
 
 	t.Run("retry elsewhere", func(t *testing.T) {
@@ -303,7 +318,7 @@ func TestJobsMatchDownloadFlows(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("outcome", jobOutcome(t, s, "j1"), "retry 4k 10000000000; tt1:1:7 queued s2")
-		check("calls", strings.Join(h.log, ", "), "add s3:0 temporary, add s2:0 temporary, renew s2:0 kept manual 1007, delete s3:0, delete stalled:0")
+		checkCalls(h, "add s3:0 temporary, add s2:0 temporary, renew s2:0 kept manual 1007, delete s3:0, delete stalled:0")
 	})
 }
 

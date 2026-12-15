@@ -164,7 +164,8 @@ func newCastingTestServer(t *testing.T) *server {
 	c := newCasting(http.NotFoundHandler(), types.Config{SelfURL: "http://127.0.0.1:11470"})
 	c.gateway.UseAddress(func() (net.IP, error) { return net.IPv4(127, 0, 0, 1), nil })
 	t.Cleanup(c.gateway.Close)
-	resumeWait, resumeCheck = 50*time.Millisecond, 10*time.Millisecond
+	resumeWait.set(50 * time.Millisecond)
+	resumeCheck.set(10 * time.Millisecond)
 	return &server{cast: c}
 }
 

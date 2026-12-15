@@ -21,9 +21,11 @@ import (
 // fastSessions makes the session poll and its limits test-sized.
 func fastSessions(t *testing.T) {
 	t.Helper()
-	p, n, u := castPollEvery, castNoStart, castUnreachable
-	castPollEvery, castNoStart, castUnreachable = 20*time.Millisecond, 300*time.Millisecond, 200*time.Millisecond
-	t.Cleanup(func() { castPollEvery, castNoStart, castUnreachable = p, n, u })
+	p, n, u := castPollEvery.get(), castNoStart.get(), castUnreachable.get()
+	castPollEvery.set(20 * time.Millisecond)
+	castNoStart.set(300 * time.Millisecond)
+	castUnreachable.set(200 * time.Millisecond)
+	t.Cleanup(func() { castPollEvery.set(p); castNoStart.set(n); castUnreachable.set(u) })
 }
 
 // position is a GetPositionInfo answer; no RelCount/AbsCount, as a Samsung
@@ -285,7 +287,7 @@ func TestTVErrCode(t *testing.T) {
 func TestCastSession_TVErrorFailsFast(t *testing.T) {
 	s, rec, closeSrv := newSessionTV(t, "dev-error")
 	defer closeSrv()
-	castNoStart = time.Hour
+	castNoStart.set(time.Hour)
 	rec.mu.Lock()
 	rec.reply["X_GetStoppedReason"] = "<StoppedReason>STOPPED_ERROR</StoppedReason><StoppedReasonData>ERR_NOT_SUPPORTED_FORMAT</StoppedReasonData>"
 	rec.mu.Unlock()
@@ -304,7 +306,7 @@ func TestCastSession_TVErrorFailsFast(t *testing.T) {
 func TestCastSession_TVErrorTriesTheNextFormat(t *testing.T) {
 	s, rec, closeSrv := newSessionTV(t, "dev-next")
 	defer closeSrv()
-	castNoStart = time.Hour
+	castNoStart.set(time.Hour)
 	s.cast.gateway.UseFFmpeg("ffmpeg-fake", "libx264")
 	src := "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0"
 	if w := castCmd(t, s, "dev-next", `{"source":"`+src+`"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"format":"original"`) {

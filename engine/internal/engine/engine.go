@@ -745,12 +745,15 @@ func (m *manager) EnsureEngine(infoHash string, opts types.AddOptions) (types.En
 			chosenFile: -1,
 			onPlay:     m.notePlayed,
 		}
+		// Read before e is published: from then on another EnsureEngine's
+		// fast path bumps lastAccess (under e.mu).
+		added := e.lastAccess
 		m.engines[ih] = e
 		m.mu.Unlock()
-		m.diagBegin(ih, e.lastAccess)
+		m.diagBegin(ih, added)
 		m.watchWrites(ih, t)
 		if e.trace != nil {
-			go e.sampleSupply(e.lastAccess)
+			go e.sampleSupply(added)
 		}
 		m.goWrite(func() {
 			select {
@@ -2329,38 +2332,41 @@ func trackersFromTorrentJSON(raw json.RawMessage) []string {
 // (guarded by e.onceMetaPriority). It blocks until metadata is available and
 // then returns immediately after setting priorities.
 func applyBoundaryPriorities(e *engine) {
-	e.onceMetaPriority.Do(func() {
-		// Block until info dict is fetched OR the torrent is dropped (Closed returns
-		// a receive channel that is closed when the torrent is removed). Without the
-		// Closed case this goroutine would leak for the lifetime of the process when
-		// the torrent is evicted before metadata arrives.
-		select {
-		case <-e.t.GotInfo():
-		case <-e.t.Closed():
-			return
-		}
-		// The trace counts downloaded bytes per file from here, before any
-		// reader: a preloaded or racing torrent's download is part of choosing
-		// a source (research/findings/20).
-		if e.trace != nil {
-			e.trace.setFiles(e.infoHash, fileBeginPieces(e.t.Files()))
-		}
+	e.onceMetaPriority.Do(func() { boundaryGuess(e) })
+}
 
-		e.fileMu.Lock()
-		defer e.fileMu.Unlock()
-		if e.chosenFile >= 0 {
-			e.primeBoundary(e.chosenFile)
-			return
-		}
-		if e.fileChosen {
-			return // a stream already picked (and primed) its file
-		}
-		idx := e.GuessFileIdx()
-		if idx < 0 {
-			return
-		}
-		e.primeBoundary(idx)
-	})
+// boundaryGuess is applyBoundaryPriorities' work (once per torrent there).
+func boundaryGuess(e *engine) {
+	// Block until info dict is fetched OR the torrent is dropped (Closed returns
+	// a receive channel that is closed when the torrent is removed). Without the
+	// Closed case this goroutine would leak for the lifetime of the process when
+	// the torrent is evicted before metadata arrives.
+	select {
+	case <-e.t.GotInfo():
+	case <-e.t.Closed():
+		return
+	}
+	// The trace counts downloaded bytes per file from here, before any
+	// reader: a preloaded or racing torrent's download is part of choosing
+	// a source (research/findings/20).
+	if e.trace != nil {
+		e.trace.setFiles(e.infoHash, fileBeginPieces(e.t.Files()))
+	}
+
+	e.fileMu.Lock()
+	defer e.fileMu.Unlock()
+	if e.chosenFile >= 0 {
+		e.primeBoundary(e.chosenFile)
+		return
+	}
+	if e.fileChosen {
+		return // a stream already picked (and primed) its file
+	}
+	idx := e.GuessFileIdx()
+	if idx < 0 {
+		return
+	}
+	e.primeBoundary(idx)
 }
 
 // PrimeFile implements types.Engine: it names the file that will be played
