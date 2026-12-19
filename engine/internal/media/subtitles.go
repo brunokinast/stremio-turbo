@@ -65,7 +65,8 @@ func (p *prober) WriteSubtitles(w io.Writer, from, ext string, offsetMs int) err
 		ew.printf("WEBVTT\n\n")
 	}
 
-	for i, t := range tracks {
+	n := 0
+	for _, t := range tracks {
 		start, _ := t["startTime"].(int)
 		end, _ := t["endTime"].(int)
 		text, _ := t["text"].(string)
@@ -79,9 +80,18 @@ func (p *prober) WriteSubtitles(w io.Writer, from, ext string, offsetMs int) err
 			end = 0
 		}
 
-		text = strings.ReplaceAll(text, "&", "&amp;")
+		// What a TV draws: <i>, <b>, <u> and the text (subtext.go). WebVTT
+		// escapes "&"; SRT has no entities, so a TV would show "&amp;".
+		text = tvCueText(text)
+		if text == "" {
+			continue
+		}
+		if isVTT {
+			text = strings.ReplaceAll(text, "&", "&amp;")
+		}
 
-		ew.printf("%d\n", i+1)
+		n++
+		ew.printf("%d\n", n)
 		ew.printf("%s --> %s\n", fmtTimestamp(start, isVTT), fmtTimestamp(end, isVTT))
 		ew.printf("%s\n\n", text)
 
@@ -161,10 +171,8 @@ func parseSubtitles(data []byte) []map[string]interface{} {
 		return nil
 	}
 
-	s := string(data)
-
-	// Strip UTF-8 BOM.
-	s = strings.TrimPrefix(s, "\xEF\xBB\xBF")
+	// UTF-8 (a Windows-1252 file converted), repaired, no BOM (subtext.go).
+	s := decodeSubText(data)
 
 	// Normalize line endings to LF.
 	s = strings.ReplaceAll(s, "\r\n", "\n")
@@ -207,7 +215,7 @@ func parseSubtitles(data []byte) []map[string]interface{} {
 		end := parseTimestamp(strings.TrimSpace(tsParts[1]))
 
 		// Everything after the timestamp line is cue text.
-		text := strings.TrimSpace(strings.Join(lines[tsIdx+1:], "\n"))
+		text := strings.TrimSpace(stripCueOverrides(strings.Join(lines[tsIdx+1:], "\n")))
 		if text == "" {
 			continue
 		}

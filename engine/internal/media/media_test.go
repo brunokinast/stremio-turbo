@@ -1350,9 +1350,9 @@ func TestWriteSubtitlesSRT(t *testing.T) {
 	if !strings.Contains(out, "00:00:01,000 --> 00:00:02,000") {
 		t.Errorf("SRT output missing timestamp:\n%s", out)
 	}
-	// Ampersands must be escaped as &amp;
-	if !strings.Contains(out, "Hello &amp; World") {
-		t.Errorf("SRT output: ampersand not escaped:\n%s", out)
+	// SRT has no entities: a TV would show "&amp;" as it is.
+	if !strings.Contains(out, "Hello & World") {
+		t.Errorf("SRT output: ampersand changed:\n%s", out)
 	}
 }
 
