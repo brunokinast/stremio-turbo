@@ -26,6 +26,7 @@ pub const WHITELISTED_HOSTS: &[&str] = &[
     "web.stremio.com",
     "app.stremio.com",
     "strem.io",
+    "www.strem.io",
     "api.strem.io",
     "stremio.zendesk.com",
     "google.com",
@@ -61,7 +62,6 @@ pub fn safe_url(uri: &str) -> Option<String> {
         if url.scheme() == "file" || url.scheme().len() == 1 {
             return None;
         }
-        println!("URL is {url}");
         let is_whitelisted = url.host().is_some_and(|host| {
             WHITELISTED_HOSTS
                 .iter()
@@ -107,10 +107,10 @@ mod tests {
 
     #[test]
     fn whitelisted_links_open_directly() {
-        assert_eq!(
-            safe_url("https://www.stremio.com/"),
-            Some("https://www.stremio.com/".to_string())
-        );
+        // The second: signing in with Facebook.
+        for uri in ["https://www.stremio.com/", "https://www.strem.io/login-fb/0"] {
+            assert_eq!(safe_url(uri), Some(uri.to_string()));
+        }
     }
 
     #[test]
