@@ -336,6 +336,8 @@ static void seat_create_text_input(struct vo_wayland_seat *seat);
 static void request_decoration_mode(struct vo_wayland_state *wl, uint32_t mode);
 static void rescale_geometry(struct vo_wayland_state *wl, double old_scale);
 static void set_geometry(struct vo_wayland_state *wl, bool resize);
+static void set_input_region(struct vo_wayland_state *wl, bool passthrough);
+static void set_embedded_geometry(struct vo_wayland_state *wl);
 static void set_surface_scaling(struct vo_wayland_state *wl);
 static void update_output_scaling(struct vo_wayland_state *wl);
 static void update_output_geometry(struct vo_wayland_state *wl);
@@ -1669,6 +1671,10 @@ static void surface_handle_enter(void *data, struct wl_surface *wl_surface,
 {
     struct vo_wayland_state *wl = data;
 
+    // Embedded: the output is one of the host's.
+    if (wl->parent)
+        return;
+
     if (wl->current_output) {
         wl->old_output_geometry = wl->current_output->geometry;
         wl->old_geometry = wl->geometry;
@@ -1704,6 +1710,9 @@ static void surface_handle_leave(void *data, struct wl_surface *wl_surface,
                                  struct wl_output *output)
 {
     struct vo_wayland_state *wl = data;
+
+    if (wl->parent)
+        return;
 
     if (wl->current_output) {
         wl->old_output_geometry = wl->current_output->geometry;
@@ -1755,6 +1764,8 @@ static void surface_handle_preferred_buffer_scale(void *data,
     if (!wl->current_output) {
         wl->scaling = wl->pending_scaling;
         wl->scaling_factor = scale;
+        if (wl->parent)
+            set_embedded_geometry(wl);
     }
 }
 
@@ -2022,6 +2033,8 @@ static void preferred_scale(void *data,
     if (!wl->current_output) {
         wl->scaling = wl->pending_scaling;
         wl->scaling_factor = wl->scaling / WAYLAND_SCALE_FACTOR;
+        if (wl->parent)
+            set_embedded_geometry(wl);
     }
 }
 
@@ -2597,6 +2610,9 @@ static void feedback_presented(void *data, struct wp_presentation_feedback *fbac
     if (fback)
         remove_feedback(fback_pool, fback);
 
+    // Embedded, the display's refresh rate is only known from here.
+    if (wl->parent && wl->refresh_interval != refresh_nsec)
+        wl->pending_vo_events |= VO_EVENT_WIN_STATE;
     wl->refresh_interval = (int64_t)refresh_nsec;
 
     // Very similar to oml_sync_control, in this case we assume that every
@@ -2843,7 +2859,9 @@ static void registry_handle_add(void *data, struct wl_registry *reg, uint32_t id
         wl->devman = wl_registry_bind(reg, id, &wl_data_device_manager_interface, ver);
     }
 
-    if (!strcmp(interface, wl_output_interface.name) && (ver >= 2) && found++) {
+    /* Embedded: every surface of a connection enters every wl_output bound on it, so the host's would
+     * enter ones it doesn't know. */
+    if (!strcmp(interface, wl_output_interface.name) && !wl->parent && (ver >= 2) && found++) {
         struct vo_wayland_output *output = talloc_zero(wl, struct vo_wayland_output);
 
         output->wl     = wl;
@@ -2857,7 +2875,7 @@ static void registry_handle_add(void *data, struct wl_registry *reg, uint32_t id
         wl_list_insert(&wl->output_list, &output->link);
     }
 
-    if (!strcmp(interface, wl_seat_interface.name) && found++) {
+    if (!strcmp(interface, wl_seat_interface.name) && !wl->parent && found++) {
         if (ver < 5)
             MP_WARN(wl, "Scrolling won't work because the compositor doesn't "
                         "support version 5 of wl_seat protocol!\n");
@@ -3204,11 +3222,19 @@ static void clean_feedback_pool(struct vo_wayland_feedback_pool *fback_pool)
 }
 
 #if HAVE_WAYLAND_PROTOCOLS_1_41
+// The color manager, for requests whose new objects belong to color_queue from the start (set
+// afterwards, their events could already have been read into another queue).
+static struct wp_color_manager_v1 *cm_color_queue_manager(struct vo_wayland_state *wl)
+{
+    struct wp_color_manager_v1 *manager = wl_proxy_create_wrapper(wl->color_manager);
+    wl_proxy_set_queue((struct wl_proxy *)manager, wl->color_queue);
+    return manager;
+}
+
 static void cm_dispatch_color_queue(struct vo_wayland_state *wl,
                                     struct wp_image_description_v1 *image_description)
 {
     wl->image_description_pending = true;
-    wl_proxy_set_queue((struct wl_proxy *)image_description, wl->color_queue);
     wp_image_description_v1_add_listener(image_description, &image_description_listener, wl);
     while (wl->image_description_pending)
         if (wl_display_dispatch_queue(wl->display, wl->color_queue) < 0)
@@ -3290,6 +3316,37 @@ static bool create_xdg_surface(struct vo_wayland_state *wl)
     return true;
 }
 
+// --wid: a subsurface of the host's surface instead of a window. The host commits nothing for it:
+// adding a subsurface applies with the parent's next commit, made at the end of vo_wayland_init.
+static bool create_embedded_surface(struct vo_wayland_state *wl)
+{
+    if (!wl->subcompositor) {
+        MP_ERR(wl, "Compositor doesn't support the %s protocol, needed by --wid!\n",
+               wl_subcompositor_interface.name);
+        return false;
+    }
+    wl->parent_subsurface = wl_subcompositor_get_subsurface(wl->subcompositor, wl->surface, wl->parent);
+    wl_subsurface_set_desync(wl->parent_subsurface);
+    set_input_region(wl, true);
+    wl->surface_configured = true; // no xdg_surface to wait for
+    return true;
+}
+
+// Embedded, --geometry is the size the host gives the video, in its surface's coordinates.
+static void set_embedded_geometry(struct vo_wayland_state *wl)
+{
+    const struct m_geometry *geo = &wl->opts->geometry;
+    const int width = geo->wh_valid && geo->w > 0 ? geo->w : 1;
+    const int height = geo->wh_valid && geo->h > 0 ? geo->h : 1;
+    wl->locked_size = true;
+    wl->scaling_factor = wl->scaling / WAYLAND_SCALE_FACTOR;
+    wl->surface_local = (struct mp_rect){0, 0, width, height};
+    wl->window_size = (struct mp_rect){0, 0, handle_round(wl->scaling, width),
+                                             handle_round(wl->scaling, height)};
+    wl->geometry = wl->window_size;
+    wl->pending_vo_events |= VO_EVENT_RESIZE;
+}
+
 static void destroy_offer(struct vo_wayland_data_offer *o)
 {
     TA_FREEP(&o->mime_type);
@@ -3302,7 +3359,7 @@ static void destroy_offer(struct vo_wayland_data_offer *o)
 
 static void do_minimize(struct vo_wayland_state *wl)
 {
-    if (wl->opts->window_minimized)
+    if (wl->opts->window_minimized && wl->xdg_toplevel)
         xdg_toplevel_set_minimized(wl->xdg_toplevel);
 }
 
@@ -3348,11 +3405,12 @@ static void get_compositor_preferred_description(struct vo_wayland_state *wl)
 
     struct wp_image_description_v1 *image_description =
         wp_color_management_surface_feedback_v1_get_preferred(wl->color_surface_feedback);
+    // Set before the request, so its answer can't be read into another queue first.
+    struct wl_event_queue *image_description_info_queue = wl_display_create_queue_with_name(wl->display, "image description info queue");
+    wl_proxy_set_queue((struct wl_proxy *)image_description, image_description_info_queue);
     struct wp_image_description_info_v1 *description_info =
         wp_image_description_v1_get_information(image_description);
-    struct wl_event_queue *image_description_info_queue = wl_display_create_queue_with_name(wl->display, "image description info queue");
     wl->image_description_info_done = false;
-    wl_proxy_set_queue((struct wl_proxy *)description_info, image_description_info_queue);
     wp_image_description_info_v1_add_listener(description_info, &image_description_info_listener, wd);
     while (wl_display_dispatch_queue(wl->display, image_description_info_queue) > 0)
         if (wl->image_description_info_done)
@@ -3696,7 +3754,9 @@ static void set_color_management(struct vo_wayland_state *wl, struct pl_color_sp
     struct wp_image_description_v1 *image_description;
     // scRGB has dedicated creator, and not using the generic one.
     if (color->transfer == PL_COLOR_TRC_SCRGB && wl->supports_scrgb) {
-        image_description = wp_color_manager_v1_create_windows_scrgb(wl->color_manager);
+        struct wp_color_manager_v1 *manager = cm_color_queue_manager(wl);
+        image_description = wp_color_manager_v1_create_windows_scrgb(manager);
+        wl_proxy_wrapper_destroy(manager);
         cm_dispatch_color_queue(wl, image_description);
         return;
     }
@@ -3719,8 +3779,10 @@ static void set_color_management(struct vo_wayland_state *wl, struct pl_color_sp
                m_opt_choice_str(pl_csp_prim_names, color->primaries),
                m_opt_choice_str(pl_csp_trc_names, color->transfer));
 
+    struct wp_color_manager_v1 *manager = cm_color_queue_manager(wl);
     struct wp_image_description_creator_params_v1 *image_creator_params =
-        wp_color_manager_v1_create_parametric_creator(wl->color_manager);
+        wp_color_manager_v1_create_parametric_creator(manager);
+    wl_proxy_wrapper_destroy(manager);
     wp_image_description_creator_params_v1_set_primaries_named(image_creator_params, primaries);
     wp_image_description_creator_params_v1_set_tf_named(image_creator_params, transfer);
 
@@ -3949,6 +4011,10 @@ static void set_geometry(struct vo_wayland_state *wl, bool resize)
 {
     struct vo *vo = wl->vo;
     struct mp_vo_opts *opts = wl->opts;
+    if (wl->parent) {
+        set_embedded_geometry(wl);
+        return;
+    }
     if (!wl->current_output)
         return;
 
@@ -3985,7 +4051,7 @@ static void set_geometry(struct vo_wayland_state *wl, bool resize)
 
 static void set_input_region(struct vo_wayland_state *wl, bool passthrough)
 {
-    if (passthrough) {
+    if (passthrough || wl->parent) {
         struct wl_region *region = wl_compositor_create_region(wl->compositor);
         wl_surface_set_input_region(wl->surface, region);
         wl_region_destroy(region);
@@ -4082,6 +4148,8 @@ static bool spawn_cursor(struct vo_wayland_state *wl)
 
 static void toggle_fullscreen(struct vo_wayland_state *wl)
 {
+    if (!wl->xdg_toplevel)
+        return;
     bool specific_screen = wl->opts->fsscreen_id >= 0 || wl->opts->fsscreen_name;
     if (wl->opts->fullscreen && !specific_screen) {
         xdg_toplevel_set_fullscreen(wl->xdg_toplevel, NULL);
@@ -4111,6 +4179,8 @@ static void toggle_ime(struct vo_wayland_state *wl)
 
 static void toggle_maximized(struct vo_wayland_state *wl)
 {
+    if (!wl->xdg_toplevel)
+        return;
     if (wl->opts->window_maximized) {
         xdg_toplevel_set_maximized(wl->xdg_toplevel);
     } else {
@@ -4121,6 +4191,8 @@ static void toggle_maximized(struct vo_wayland_state *wl)
 
 static void update_app_id(struct vo_wayland_state *wl)
 {
+    if (!wl->xdg_toplevel)
+        return;
     xdg_toplevel_set_app_id(wl->xdg_toplevel, wl->opts->appid);
 }
 
@@ -4164,6 +4236,8 @@ static void update_output_scaling(struct vo_wayland_state *wl)
 
 static int update_window_title(struct vo_wayland_state *wl, const char *title)
 {
+    if (!wl->xdg_toplevel)
+        return VO_NOTIMPL;
     /* The xdg-shell protocol requires that the title is UTF-8. */
     void *tmp = talloc_new(NULL);
     struct bstr b_title = bstr_sanitize_utf8_latin1(tmp, bstr0(title));
@@ -4182,8 +4256,8 @@ static void wayland_dispatch_events(struct vo_wayland_state *wl, int nfds, int64
         {.fd = wl->wakeup_pipe[0], .events = POLLIN },
     };
 
-    while (wl_display_prepare_read(wl->display) != 0)
-        wl_display_dispatch_pending(wl->display);
+    while (wl_display_prepare_read_queue(wl->display, wl->queue) != 0)
+        wl_display_dispatch_queue_pending(wl->display, wl->queue);
     wl_display_flush(wl->display);
 
     mp_poll(fds, nfds, timeout_ns);
@@ -4203,7 +4277,7 @@ static void wayland_dispatch_events(struct vo_wayland_state *wl, int nfds, int64
     if (fds[1].revents & POLLIN)
         mp_flush_wakeup_pipe(wl->wakeup_pipe[0]);
 
-    wl_display_dispatch_pending(wl->display);
+    wl_display_dispatch_queue_pending(wl->display, wl->queue);
 }
 
 static void xdg_activate(struct vo_wayland_state *wl)
@@ -4258,7 +4332,7 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
 {
     struct vo_wayland_state *wl = vo->wl;
     struct mp_vo_opts *opts = wl->opts;
-    wl_display_dispatch_pending(wl->display);
+    wl_display_dispatch_queue_pending(wl->display, wl->queue);
 
     switch (request) {
     case VOCTRL_CHECK_EVENTS: {
@@ -4355,6 +4429,8 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
         return VO_TRUE;
     }
     case VOCTRL_SET_UNFS_WINDOW_SIZE: {
+        if (wl->parent)
+            return VO_NOTIMPL;
         int *s = arg;
         wl->window_size.x0 = 0;
         wl->window_size.y0 = 0;
@@ -4365,7 +4441,7 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
         if (!wl->opts->fullscreen && !wl->tiled) {
             if (wl->opts->window_maximized) {
                 xdg_toplevel_unset_maximized(wl->xdg_toplevel);
-                wl_display_dispatch_pending(wl->display);
+                wl_display_dispatch_queue_pending(wl->display, wl->queue);
                 /* Make sure the compositor let us unmaximize */
                 if (wl->opts->window_maximized)
                     return VO_TRUE;
@@ -4376,6 +4452,12 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
         return VO_TRUE;
     }
     case VOCTRL_GET_DISPLAY_FPS: {
+        if (wl->parent) {
+            if (wl->refresh_interval <= 0)
+                return VO_NOTAVAIL;
+            *(double *)arg = 1e9 / wl->refresh_interval;
+            return VO_TRUE;
+        }
         struct vo_wayland_output *out;
         if (wl->current_output) {
             out = wl->current_output;
@@ -4388,6 +4470,8 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
         return VO_TRUE;
     }
     case VOCTRL_GET_DISPLAY_RES: {
+        if (wl->parent)
+            return VO_NOTAVAIL;
         struct vo_wayland_output *out;
         if (wl->current_output) {
             out = wl->current_output;
@@ -4549,7 +4633,10 @@ bool vo_wayland_init(struct vo *vo)
     wl_list_init(&wl->seat_list);
     wl_list_init(&wl->tranche_list);
 
-    wl->display = wl_display_connect(NULL);
+    if (wl->opts->WinID > 0)
+        wl->parent = (struct wl_surface *)(intptr_t)wl->opts->WinID;
+    wl->display = wl->parent ? wl_proxy_get_display((struct wl_proxy *)wl->parent)
+                             : wl_display_connect(NULL);
     if (!wl->display) {
         MP_MSG(wl, vo->probing ? MSGL_V : MSGL_FATAL,
                "Couldn't connect to Wayland display: %s\n", strerror(errno));
@@ -4564,11 +4651,16 @@ bool vo_wayland_init(struct vo *vo)
         wl->session_file = session_file(wl, wl->opts->wayland_session, vo);
 #endif
 
-    wl->registry = wl_display_get_registry(wl->display);
+    /* Everything bound from the registry inherits its queue. */
+    wl->queue = wl_display_create_queue_with_name(wl->display, "mpv");
+    struct wl_display *display = wl_proxy_create_wrapper(wl->display);
+    wl_proxy_set_queue((struct wl_proxy *)display, wl->queue);
+    wl->registry = wl_display_get_registry(display);
+    wl_proxy_wrapper_destroy(display);
     wl_registry_add_listener(wl->registry, &registry_listener, wl);
 
     /* Do a roundtrip to run the registry */
-    wl_display_roundtrip(wl->display);
+    wl_display_roundtrip_queue(wl->display, wl->queue);
 
     if (!wl->surface) {
         MP_FATAL(wl, "Compositor doesn't support %s (ver. 4)\n",
@@ -4582,7 +4674,7 @@ bool vo_wayland_init(struct vo *vo)
         goto err;
     }
 
-    if (wl_list_empty(&wl->output_list)) {
+    if (!wl->parent && wl_list_empty(&wl->output_list)) {
         MP_FATAL(wl, "No outputs found or compositor doesn't support %s (ver. 2)\n",
                  wl_output_interface.name);
         goto err;
@@ -4598,10 +4690,12 @@ bool vo_wayland_init(struct vo *vo)
     if (!create_viewports(wl))
         goto err;
 
-    if (!create_xdg_surface(wl))
+    if (wl->parent ? !create_embedded_surface(wl) : !create_xdg_surface(wl))
         goto err;
 
-    if (wl->xdg_activation) {
+    if (wl->parent) {
+        /* The host activates its own window. */
+    } else if (wl->xdg_activation) {
         xdg_activate(wl);
     } else {
         MP_VERBOSE(wl, "Compositor doesn't support the %s protocol!\n",
@@ -4683,7 +4777,9 @@ bool vo_wayland_init(struct vo *vo)
                    wp_presentation_interface.name);
     }
 
-    if (wl->xdg_decoration_manager) {
+    if (wl->parent) {
+        /* The host's window has the decorations. */
+    } else if (wl->xdg_decoration_manager) {
         wl->xdg_toplevel_decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(wl->xdg_decoration_manager, wl->xdg_toplevel);
         zxdg_toplevel_decoration_v1_add_listener(wl->xdg_toplevel_decoration, &decoration_listener, wl);
         request_decoration_mode(
@@ -4736,12 +4832,14 @@ bool vo_wayland_init(struct vo *vo)
     // Do a commit without any buffer attached to ensure the compositor
     // configures the surface.
     wl_surface_commit(wl->surface);
+    if (wl->parent)
+        wl_surface_commit(wl->parent);
 
     // Block until the compositor has configured the surface. Since all requests
     // are processed in order, this also ensures that all requests preceding
     // the above surface commit have also been seen by the compositor.
     while (!wl->surface_configured) {
-        if (wl_display_dispatch(wl->display) < 0)
+        if (wl_display_dispatch_queue(wl->display, wl->queue) < 0)
             goto err;
     }
 
@@ -4758,7 +4856,7 @@ bool vo_wayland_reconfig(struct vo *vo)
 
     MP_VERBOSE(wl, "Reconfiguring!\n");
 
-    if (!wl->current_output) {
+    if (!wl->current_output && !wl->parent) {
         wl->current_output = find_output(wl);
         if (!wl->current_output)
             return false;
@@ -4820,8 +4918,8 @@ void vo_wayland_uninit(struct vo *vo)
     mp_input_put_key(wl->vo->input_ctx, MP_INPUT_RELEASE_ALL);
 
     // Ensure that any in-flight vo_wayland_preferred_description_info get deallocated.
-    if (wl->display)
-        wl_display_roundtrip(wl->display);
+    if (wl->queue)
+        wl_display_roundtrip_queue(wl->display, wl->queue);
 
     if (wl->compositor)
         wl_compositor_destroy(wl->compositor);
@@ -4928,20 +5026,25 @@ void vo_wayland_uninit(struct vo *vo)
     if (wl->single_pixel_manager)
         wp_single_pixel_buffer_manager_v1_destroy(wl->single_pixel_manager);
 
+    /* Subsurfaces go before their surfaces: a compositor may drop them with the surface, and
+     * destroying one after that is a protocol error, fatal to the host when embedded. */
+    if (wl->parent_subsurface)
+        wl_subsurface_destroy(wl->parent_subsurface);
+
+    if (wl->osd_subsurface)
+        wl_subsurface_destroy(wl->osd_subsurface);
+
+    if (wl->video_subsurface)
+        wl_subsurface_destroy(wl->video_subsurface);
+
     if (wl->surface)
         wl_surface_destroy(wl->surface);
 
     if (wl->osd_surface)
         wl_surface_destroy(wl->osd_surface);
 
-    if (wl->osd_subsurface)
-        wl_subsurface_destroy(wl->osd_subsurface);
-
     if (wl->video_surface)
         wl_surface_destroy(wl->video_surface);
-
-    if (wl->video_subsurface)
-        wl_subsurface_destroy(wl->video_subsurface);
 
     if (wl->wm_base)
         xdg_wm_base_destroy(wl->wm_base);
@@ -4983,8 +5086,13 @@ void vo_wayland_uninit(struct vo *vo)
         xdg_session_v1_destroy(wl->xdg_session);
 #endif
 
-    if (wl->display)
+    if (wl->queue)
+        wl_event_queue_destroy(wl->queue);
+
+    if (wl->display && !wl->parent)
         wl_display_disconnect(wl->display);
+    else if (wl->display)
+        wl_display_flush(wl->display);
 
     if (wl->compositor_format_size)
         munmap(wl->compositor_format_map, wl->compositor_format_size);
@@ -5033,10 +5141,11 @@ void vo_wayland_wait_frame(struct vo_wayland_state *wl)
     /* If the compositor does not have presentation time, we cannot be sure
      * that this wait is accurate. Do a hacky block with wl_display_roundtrip. */
     if (!wl->use_present && !wl_display_get_error(wl->display))
-        wl_display_roundtrip(wl->display);
+        wl_display_roundtrip_queue(wl->display, wl->queue);
 
-    /* Only use this heuristic if the compositor doesn't support the suspended state. */
-    if (wl->frame_wait && xdg_toplevel_get_version(wl->xdg_toplevel) < 6) {
+    /* Only use this heuristic if the compositor doesn't support the suspended state
+     * (or there is no toplevel to have it: embedded). */
+    if (wl->frame_wait && (!wl->xdg_toplevel || xdg_toplevel_get_version(wl->xdg_toplevel) < 6)) {
         // Only consider consecutive missed callbacks.
         if (wl->timeout_count > 1) {
             wl->hidden = true;

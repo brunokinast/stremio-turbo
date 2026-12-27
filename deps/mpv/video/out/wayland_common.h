@@ -62,6 +62,7 @@ struct vo_wayland_state {
     struct wl_compositor    *compositor;
     struct wl_subcompositor *subcompositor;
     struct wl_display       *display;
+    struct wl_event_queue   *queue;     // every object's events, on this VO's thread
     struct wl_registry      *registry;
     struct wl_shm           *shm;
     struct wl_fixes         *fixes;
@@ -72,6 +73,10 @@ struct vo_wayland_state {
     struct wl_surface       *callback_surface;
     struct wl_subsurface    *video_subsurface;
     struct wl_event_queue   *color_queue;
+
+    /* Embedded (--wid): drawn on a subsurface of the host's surface, over the host's connection */
+    struct wl_surface       *parent;
+    struct wl_subsurface    *parent_subsurface;
 
     /* Geometry */
     struct mp_rect geometry;

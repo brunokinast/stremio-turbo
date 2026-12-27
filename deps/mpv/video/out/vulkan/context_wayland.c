@@ -86,6 +86,11 @@ static bool wayland_vk_init(struct ra_ctx *ctx)
     struct mpvk_ctx *vk = &p->vk;
     int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
 
+    /* Embedded, the host may draw its window with Vulkan too, and NVIDIA's driver (seen with 620.85)
+     * crashes in the host's next frame after another instance that drew on Wayland is destroyed.
+     * Not with --gpu-debug, whose messages go to the log of the output that created the instance. */
+    vk->keep_vkinst = ctx->vo->opts->WinID > 0 && !ctx->opts.debug;
+
     if (!mpvk_init(vk, ctx, VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME))
         goto error;
 
