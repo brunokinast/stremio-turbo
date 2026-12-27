@@ -14,6 +14,7 @@ pnpm = "11.8.0"     # ui/package.json's packageManager
 go = "1.27.4"       # engine/go.mod's go line
 # Pinned here over apps/windows/rust-toolchain.toml (upstream's file, "stable"): mise sets RUSTUP_TOOLCHAIN.
 rust = { version = "1.100.0", profile = "minimal", targets = "x86_64-pc-windows-msvc" }
+"aqua:PowerShell/PowerShell" = { version = "7.7.1", os = ["linux"] }  # the scripts' pwsh; Windows has its own
 java = "temurin-21.0.13+9.0.LTS"  # Gradle for apps/android; the Android SDK comes from ANDROID_HOME (mise.local.toml on a PC)
 
 [env]
@@ -31,12 +32,16 @@ run = "pwsh -NoProfile -File scripts/test.ps1 go"
 description = "apps/windows: cargo tests (fetches the pinned media binaries first)"
 run = "pwsh -NoProfile -File scripts/test.ps1 windows"
 
+[tasks."test:linux"]
+description = "apps/linux: libmpv from deps/mpv, cargo tests (packages it needs: apps/linux/README.md)"
+run = "pwsh -NoProfile -File scripts/test.ps1 linux"
+
 [tasks."test:android"]
 description = "apps/android: unit tests and a debug APK"
 run = "pwsh -NoProfile -File scripts/test.ps1 android"
 
 [tasks."test:contract"]
-description = "bridge conformance in an app: test:contract windows|android (build the app first; Stremio Turbo closed)"
+description = "bridge conformance in an app: test:contract windows|linux|android (build the app first; Stremio Turbo closed)"
 run = "node scripts/contract.mjs"
 
 [tasks.gen]
@@ -64,6 +69,10 @@ run = "pwsh -NoProfile -File scripts/engine-android.ps1"
 [tasks."build:android"]
 description = "apps/android: the UI, the engine library and the debug APK (scripts/build-android.ps1; pass -SkipWeb, -SkipEngine, -Abi arm64-v8a for a phone-only build)"
 run = "pwsh -NoProfile -File scripts/build-android.ps1"
+
+[tasks."build:linux"]
+description = "apps/linux: the UI, the engine, libmpv and the app in out/linux/stage (scripts/build-linux.ps1; pass -Rpm for the Fedora package, -Skip*)"
+run = "pwsh -NoProfile -File scripts/build-linux.ps1"
 
 [tasks.sync]
 description = "merge every original project's latest code, then test"

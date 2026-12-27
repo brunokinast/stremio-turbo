@@ -34,6 +34,9 @@ Where two findings disagree, the higher number wins.
 **Android**
 - [47](findings/47-android-player.md) the Android player: mpv `mediacodec_embed` for native HDR, gpu-next on software decoding for Dolby Vision 5
 
+**Linux**
+- [59](findings/59-linux-player.md) the Linux player: mpv took a laptop's second GPU (4K dropped two frames of three, false colours); NVIDIA's driver crashes GTK when mpv's Vulkan instance goes; memory given back after each video
+
 **Architecture**
 - [48](findings/48-architecture-review.md) architecture review: the engine owns the facts but the UI makes the decisions; one truth per behaviour
 - [49](findings/49-architecture-cleanup.md) architecture cleanup (finding 48's fix plan): safety net, timing baseline, spikes, then before/after

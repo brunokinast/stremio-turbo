@@ -94,7 +94,7 @@ Every run, and how fair the test is: [BENCHMARK.md](BENCHMARK.md).
 
 ## How it's built
 
-Every layer of Stremio, forked, improved and shipped as one Windows installer and one Android app. Both apps host the same UI and engine; what differs is a capability in their bridge, never a fork of a feature.
+Every layer of Stremio, forked, improved and shipped as one Windows installer and one Android app. Both apps host the same UI and engine; what differs is a capability in their bridge, never a fork of a feature. A Linux app (Fedora, Wayland) can be built from source: [apps/linux](apps/linux/README.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/stack-dark.png">
@@ -119,14 +119,15 @@ Every layer of Stremio, forked, improved and shipped as one Windows installer an
 
 ## Build it
 
-Needs [mise](https://mise.jdx.dev) (it installs the pinned Node, pnpm, Go, Rust and Java from `mise.toml`), the MSVC build tools and Inno Setup 6; the Android app also needs the Android SDK and NDK (`ANDROID_HOME`).
+Needs [mise](https://mise.jdx.dev) (it installs the pinned Node, pnpm, Go, Rust and Java from `mise.toml`), the MSVC build tools and Inno Setup 6; the Android app also needs the Android SDK and NDK (`ANDROID_HOME`). The Linux app needs the packages [its README](apps/linux/README.md) lists.
 
 ```
 mise install         # the pinned toolchains
-mise run test        # every folder's checks (test:ui, test:go, test:windows, test:android)
+mise run test        # every folder's checks (test:ui, test:go, test:windows or test:linux, test:android)
 mise run test:contract windows  # the bridge, run inside an app (apps/contract)
 mise run build       # installer in out/ (-Version x.y.z, -NoSign)
 mise run build:android  # the Android APK (-Abi arm64-v8a for a phone only)
+mise run build:linux    # the Linux app in out/linux/stage (-Rpm for the Fedora package)
 mise run dev         # the app against the web dev server
 mise run sync        # merge every original project's latest code
 mise run release x.y.z  # CI-checked main, built and published by the Release workflow

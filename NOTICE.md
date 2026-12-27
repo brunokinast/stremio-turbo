@@ -12,4 +12,4 @@ Stremio Turbo combines several projects, and each folder keeps its own project's
 
 Everything else in this repository (the root files, `scripts/`, `docs/`, `research/`) is Copyright (C) 2026 Bruno Kinast and licensed under the GNU General Public License, version 2: see [LICENSE](LICENSE).
 
-The installer also ships libmpv and ffmpeg/ffprobe, downloaded at build time under their own licences; `scripts/binaries.json` pins them.
+The installer also ships libmpv and ffmpeg/ffprobe, downloaded at build time under their own licences; `scripts/binaries.json` pins them. The Linux package ships libmpv built from `deps/mpv` (GPL-2.0-or-later) with [libplacebo](https://libplacebo.org) (LGPL-2.1-or-later) linked in; `scripts/libmpv-linux.sh` pins it.

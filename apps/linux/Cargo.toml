@@ -1,0 +1,43 @@
+[package]
+name = "stremio-turbo"
+version = "0.0.0" # stamped at release (scripts/build-linux.ps1 -Version); a dev build reads as older than any release
+edition = "2021"
+license = "GPL-2.0-only"
+
+[dependencies]
+# The window, the web view, and the video under it on the window's own Wayland connection.
+gtk4 = { version = "0.11", features = ["v4_20"] }
+gdk4-wayland = { version = "0.11", features = ["wayland_crate"] }
+webkit6 = "0.6"
+glib-unix = "0.22"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# The player (libmpv from deps/mpv: scripts/libmpv-linux.sh). The versions apps/windows uses.
+libmpv2 = "6.0.0"
+libmpv2-sys = "4.0.1"
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
+libc = "0.2"
+# Shared with apps/windows' files (see src/stremio_app/mod.rs).
+base64 = "0.22"
+dirs = "6"
+discord-rich-presence = "1"
+flume = "0.11"
+parse-display = "0.9"
+rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+url = { version = "2", features = ["serde"] }
+urlencoding = "2"
+# The app's two calls to an engine already running.
+ureq = { version = "3", default-features = false, features = ["json"] }
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+serde_test = "1.0.*"
+uuid = { version = "1.19", features = ["v4"] }
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

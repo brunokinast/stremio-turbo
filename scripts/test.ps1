@@ -1,12 +1,12 @@
 <#
   Every folder's checks, or some areas': ui, go (= engine, torrent, utp, the
-  three Go modules, which CI runs in parallel), windows or android. Run through mise
+  three Go modules, which CI runs in parallel), windows, linux or android. Run through mise
   (`mise run test`, `mise run test:go`), which puts the pinned toolchains on
   PATH; CI runs the same script. Stops at the first failure.
 
-  Usage: pwsh scripts/test.ps1 [ui|go|engine|torrent|utp|windows|android ...]
+  Usage: pwsh scripts/test.ps1 [ui|go|engine|torrent|utp|windows|linux|android ...]
 #>
-param([ValidateSet('ui', 'go', 'engine', 'torrent', 'utp', 'windows', 'android')] [string[]]$Area = @('ui', 'go', 'windows', 'android'))
+param([ValidateSet('ui', 'go', 'engine', 'torrent', 'utp', 'windows', 'linux', 'android')] [string[]]$Area = @('ui', 'go', $(if ($IsLinux) { 'linux' } else { 'windows' }), 'android'))
 if ('go' -in $Area) { $Area = @($Area | Where-Object { $_ -ne 'go' }) + 'engine', 'torrent', 'utp' }
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +77,15 @@ if ('windows' -in $Area) {
     Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
     Get-MediaBinaries | Out-Null # the Windows app's build.rs needs libmpv's zip
     In apps/windows { cargo test --release --target x86_64-pc-windows-msvc }
+}
+
+if ('linux' -in $Area) {
+    # libmpv first: the app links to it, and its tests ask it for the options the app sets.
+    $mpv = Join-Path $root 'out/linux/libmpv'
+    bash (Join-Path $PSScriptRoot 'libmpv-linux.sh') $mpv (Join-Path $root 'out/linux/work')
+    $env:LIBMPV_DIR = $mpv
+    In apps/linux { cargo test }
+    Remove-Item env:LIBMPV_DIR
 }
 
 if ('android' -in $Area) {

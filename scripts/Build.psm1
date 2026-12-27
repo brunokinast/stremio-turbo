@@ -1,6 +1,6 @@
 <#
-  The build steps both apps share, used by scripts/build.ps1 (Windows), scripts/build-android.ps1
-  and CI: the version, the UI and the engine for either target.
+  The build steps the apps share, used by scripts/build.ps1 (Windows), scripts/build-android.ps1,
+  scripts/build-linux.ps1 and CI: the version, the UI and the engine for each target.
 #>
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -35,7 +35,7 @@ function Build-Ui {
     }
 }
 
-# The engine. windows: rivulet-engine.exe at -Out (pure Go). android: librivulet-engine.so (c-shared)
+# The engine. windows, linux: rivulet-engine(.exe) at -Out (pure Go). android: librivulet-engine.so (c-shared)
 # for arm64-v8a (phones) and x86_64 (emulator) into apps/android/engine/src/main/jniLibs/<abi>/, with
 # the flags of engine/Makefile's lib-android: cgo with the NDK clang (bionic's resolver; a pure-Go
 # build has no DNS on Android) and -checklinkname=0 (github.com/wlynxg/anet). Android needs
@@ -45,7 +45,7 @@ function Build-Ui {
 # mode recompiles on every build (25 s of a 30 s engine build per ABI).
 function Build-Engine {
     param(
-        [Parameter(Mandatory)] [ValidateSet('windows', 'android')] [string]$Target,
+        [Parameter(Mandatory)] [ValidateSet('windows', 'linux', 'android')] [string]$Target,
         [Parameter(Mandatory)] $Build,
         [string]$Out,
         [ValidateSet('arm64-v8a', 'x86_64')] [string[]]$Abi = @('arm64-v8a', 'x86_64')
@@ -54,8 +54,8 @@ function Build-Engine {
     $vars = 'CGO_ENABLED', 'GOOS', 'GOARCH', 'CC', 'CXX'
     Push-Location (Join-Path $root 'engine')
     try {
-        if ($Target -eq 'windows') {
-            $env:CGO_ENABLED = '0'
+        if ($Target -ne 'android') {
+            $env:CGO_ENABLED = '0'; $env:GOOS = $Target
             go build -trimpath -ldflags "-s -w $stamp" -o $Out ./cmd/rivulet-engine
             return
         }
