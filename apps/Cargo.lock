@@ -2527,7 +2527,6 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "serde_test",
  "sha2",
  "turbo-shared",
  "url",
