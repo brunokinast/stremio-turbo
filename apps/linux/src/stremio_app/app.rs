@@ -597,7 +597,9 @@ impl App {
                 self.webui_ready.set(true);
                 self.webui_retries.set(0);
                 self.splash.set_visible(false);
-                self.transmit_visibility();
+                // Visible even when started hidden (Windows answers the same): to the UI, hidden
+                // is closed, and "quit on close" would quit.
+                self.send(RPCResponse::visibility_change(true, 1, self.window.is_fullscreen()));
                 self.open_pending();
             }
             Some("app-error") => {

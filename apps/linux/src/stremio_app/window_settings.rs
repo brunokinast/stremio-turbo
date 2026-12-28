@@ -18,7 +18,7 @@ impl Default for WindowSettings {
     }
 }
 
-/// The app's own data: this file and the web view's storage (the engine's is api_key.rs' folder).
+/// The app's own data: this file and the web view's storage. The engine has its own folder.
 pub fn data_dir() -> Option<PathBuf> {
     Some(dirs::data_local_dir()?.join("stremio-turbo"))
 }

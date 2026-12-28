@@ -51,7 +51,9 @@ impl StremioServer {
         let Some(process) = self.process.clone() else { return };
         let (adopted, notify) = (self.adopted.0.clone(), self.notify.clone());
         thread::spawn(move || {
-            if adopt() {
+            // adopt() makes the engine's key if there is none: only in a private folder. If there
+            // can't be one, server_command says why.
+            if data_dir().is_ok() && adopt() {
                 adopted.send(ServerEvent::Ready(format!("{DEV_ENDPOINT}/"))).ok();
                 notify.send(()).ok();
             } else {
@@ -71,7 +73,7 @@ impl StremioServer {
 
 /// The engine's data folder, readable by this user only: it holds the engine's key, and every user
 /// of the computer can reach 127.0.0.1.
-pub fn data_dir() -> Result<PathBuf, String> {
+fn data_dir() -> Result<PathBuf, String> {
     let dir = dirs::data_local_dir()
         .ok_or("Cannot locate the local app data folder")?
         .join("rivulet-engine");
