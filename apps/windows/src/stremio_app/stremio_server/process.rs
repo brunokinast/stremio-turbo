@@ -35,30 +35,12 @@ pub struct ServerProcess {
 }
 
 impl ServerProcess {
-    #[allow(dead_code)] // Stremio's own server; Turbo starts Rivulet detached
-    pub fn new(
-        command: impl FnMut() -> Result<Command, String> + Send + 'static,
-        timeout: Duration,
-        notify: impl Fn() + Send + 'static,
-    ) -> Self {
-        Self::spawn_worker(command, timeout, notify, false)
-    }
-
-    /// Like `new`, but a server that started stays running when the shell stops
-    /// it or exits: it decides itself when to exit (Rivulet's owner process).
+    /// A server that started stays running when the app drops this or exits: it
+    /// decides itself when to exit (Rivulet's owner process).
     pub fn detached(
-        command: impl FnMut() -> Result<Command, String> + Send + 'static,
-        timeout: Duration,
-        notify: impl Fn() + Send + 'static,
-    ) -> Self {
-        Self::spawn_worker(command, timeout, notify, true)
-    }
-
-    fn spawn_worker(
         mut command: impl FnMut() -> Result<Command, String> + Send + 'static,
         timeout: Duration,
         notify: impl Fn() + Send + 'static,
-        detach: bool,
     ) -> Self {
         let (sender, receiver) = flume::unbounded();
         let (event_sender, events) = flume::unbounded();
@@ -77,7 +59,6 @@ impl ServerProcess {
                             run_server(
                                 &mut command,
                                 timeout,
-                                detach,
                                 &worker_sender,
                                 &receiver,
                                 &logs,
@@ -124,7 +105,6 @@ impl Drop for ServerProcess {
 fn run_server(
     command: &mut Command,
     timeout: Duration,
-    detach: bool,
     sender: &Sender<Message>,
     receiver: &Receiver<Message>,
     logs: &Logs,
@@ -136,20 +116,6 @@ fn run_server(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("Cannot execute stremio-runtime: {error}"))?;
-
-    #[cfg(windows)]
-    let job = if detach {
-        None
-    } else {
-        match super::job::ChildJob::assign(&child) {
-            Ok(job) => Some(job),
-            Err(error) => {
-                child.kill().ok();
-                child.wait().ok();
-                return Err(format!("Cannot supervise stremio-runtime: {error}"));
-            }
-        }
-    };
 
     let stdout = child.stdout.take().expect("Piped server stdout");
     let stderr = child.stderr.take().expect("Piped server stderr");
@@ -200,14 +166,11 @@ fn run_server(
         }
     };
 
-    if detach && result.is_ok() {
-        // Stopped after a successful start: leave the server running. Its
-        // output readers end when it exits.
+    if result.is_ok() {
+        // Stopped: leave the server running. Its output readers end when it exits.
         return result;
     }
     // Finish cleanup before reporting failure, so Retry cannot overlap two servers.
-    #[cfg(windows)]
-    drop(job);
     child.kill().ok();
     child.wait().ok();
     stdout_thread.join().ok();
@@ -279,7 +242,10 @@ fn parse_endpoint(endpoint: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{net::TcpListener, path::PathBuf};
+    use std::{
+        net::{TcpListener, TcpStream},
+        path::PathBuf,
+    };
 
     // Generous: the tests start node processes in parallel, and a CI runner's first launches of
     // node can take over 10 s.
@@ -297,16 +263,33 @@ mod tests {
         PathBuf::from("node")
     }
 
-    fn script_command(script: &str) -> Command {
-        let mut command = Command::new(runtime());
-        command.args(["-e", script]);
-        command
-    }
+    /// Ends a test's servers with the test, passed or failed, since nothing else does: each keeps
+    /// a connection to it and exits when it closes.
+    struct Servers(TcpListener);
 
-    fn start_script(script: &'static str, timeout: Duration) -> ServerProcess {
-        let process = ServerProcess::new(move || Ok(script_command(script)), timeout, || {});
-        process.start();
-        process
+    impl Servers {
+        fn new() -> Self {
+            Self(TcpListener::bind(("127.0.0.1", 0)).unwrap())
+        }
+
+        fn command(&self) -> impl Fn(&str) -> Command + Send + 'static {
+            let port = self.0.local_addr().unwrap().port();
+            move |script| {
+                let mut command = Command::new(runtime());
+                command.arg("-e").arg(format!(
+                    "require('net').connect({port}, '127.0.0.1').on('error', () => {{}})
+                        .on('close', () => process.exit());{script}"
+                ));
+                command
+            }
+        }
+
+        fn start(&self, script: &'static str) -> ServerProcess {
+            let command = self.command();
+            let process = ServerProcess::detached(move || Ok(command(script)), TEST_TIMEOUT, || {});
+            process.start();
+            process
+        }
     }
 
     fn ready(process: &ServerProcess) -> String {
@@ -323,8 +306,12 @@ mod tests {
         }
     }
 
+    fn port(endpoint: &str) -> u16 {
+        Url::parse(endpoint).unwrap().port().unwrap()
+    }
+
     fn assert_port_released(endpoint: &str) {
-        let port = Url::parse(endpoint).unwrap().port().unwrap();
+        let port = port(endpoint);
         let deadline = Instant::now() + TEST_TIMEOUT;
         loop {
             if TcpListener::bind(("127.0.0.1", port)).is_ok() {
@@ -337,7 +324,7 @@ mod tests {
 
     #[test]
     fn reports_spawn_failure() {
-        let process = ServerProcess::new(
+        let process = ServerProcess::detached(
             || Ok(Command::new(runtime().join("missing-runtime.exe"))),
             TEST_TIMEOUT,
             || {},
@@ -348,7 +335,8 @@ mod tests {
 
     #[test]
     fn reads_split_readiness_once() {
-        let process = start_script(
+        let servers = Servers::new();
+        let process = servers.start(
             r#"
             process.stdout.write('EngineFS server started at http://127.');
             setTimeout(() => {
@@ -357,7 +345,6 @@ mod tests {
             }, 150);
             setInterval(() => {}, 1000);
         "#,
-            TEST_TIMEOUT,
         );
         assert_eq!(ready(&process), "http://127.0.0.1:11471/");
         assert!(matches!(
@@ -368,23 +355,23 @@ mod tests {
 
     #[test]
     fn rejects_invalid_readiness() {
-        let process = start_script(
+        let servers = Servers::new();
+        let process = servers.start(
             r#"
             console.log('EngineFS server started at http://127.');
             setInterval(() => {}, 1000);
         "#,
-            TEST_TIMEOUT,
         );
         assert!(failed(&process).contains("invalid HTTP endpoint"));
     }
 
     #[test]
     fn reports_exit_before_readiness_with_stderr() {
-        let process = start_script(
+        let servers = Servers::new();
+        let process = servers.start(
             r#"
             process.stderr.write('Startup fixture failed\n', () => process.exit(7));
         "#,
-            TEST_TIMEOUT,
         );
         let error = failed(&process);
         assert!(error.contains("Startup fixture failed"), "{}", error);
@@ -397,8 +384,10 @@ mod tests {
 
     #[test]
     fn times_out_live_server_and_can_retry() {
+        let servers = Servers::new();
+        let command = servers.command();
         let mut first = true;
-        let process = ServerProcess::new(
+        let process = ServerProcess::detached(
             move || {
                 let script = if first {
                     r#"
@@ -411,7 +400,7 @@ mod tests {
                     HTTP_SERVER
                 };
                 first = false;
-                Ok(script_command(script))
+                Ok(command(script))
             },
             Duration::from_secs(2),
             || {},
@@ -430,45 +419,36 @@ mod tests {
         );
         process.start();
         let endpoint = ready(&process);
-        drop(process);
+        drop(servers);
         assert_port_released(&endpoint);
     }
 
     #[test]
     fn reports_exit_after_readiness() {
-        let process = start_script(
+        let servers = Servers::new();
+        let process = servers.start(
             r#"
             console.log('EngineFS server started at http://127.0.0.1:11470');
             setTimeout(() => process.exit(7), 500);
         "#,
-            TEST_TIMEOUT,
         );
         ready(&process);
         assert!(failed(&process).contains("exited"));
     }
 
     #[test]
-    fn stopping_releases_the_listener() {
-        let process = start_script(HTTP_SERVER, TEST_TIMEOUT);
+    fn stopping_leaves_the_server_running() {
+        let servers = Servers::new();
+        let process = servers.start(HTTP_SERVER);
         let endpoint = ready(&process);
-        drop(process);
-        assert_port_released(&endpoint);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn parent_exit_cleans_up_descendants_with_inherited_output() {
-        let script = format!(
-            r#"
-            require('child_process').spawn(process.execPath, ['-e', {}], {{ stdio: 'inherit' }});
-            setTimeout(() => process.exit(7), 1000);
-        "#,
-            serde_json::to_string(HTTP_SERVER).unwrap()
-        );
-        let process = ServerProcess::new(move || Ok(script_command(&script)), TEST_TIMEOUT, || {});
-        process.start();
-        let endpoint = ready(&process);
-        assert!(failed(&process).contains("exited"));
+        process.sender.send(Message::Stop).unwrap();
+        // Its events end once it has stopped.
+        assert!(matches!(
+            process.events.recv_timeout(TEST_TIMEOUT),
+            Err(RecvTimeoutError::Disconnected)
+        ));
+        assert!(TcpStream::connect(("127.0.0.1", port(&endpoint))).is_ok());
+        drop(servers);
         assert_port_released(&endpoint);
     }
 }
