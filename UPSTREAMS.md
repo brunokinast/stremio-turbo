@@ -24,5 +24,9 @@ git merge -s subtree -Xsubtree=ui up-web/development
 
 Remotes are `up-web` (`ui/`), `up-server` (`engine/`), `up-torrent` and `up-utp` (`scripts/Upstreams.psm1`). The shell goes through the filter first; `sync-upstreams.ps1` does it (it needs `pip install git-filter-repo`).
 
+The shell's files aren't all in one folder here: the ones the Linux app uses too are in `apps/shared/`. `$ShellMap` in `scripts/Upstreams.psm1` says where each of them is, and every other file, a new one too, goes to `apps/windows/`. So the script doesn't merge it as a subtree: it makes the same three-way merge on trees that have every file where we keep it (`Merge-Upstream`). Conflicts, `git merge --abort` and `git blame` work as in any merge. Moving one of Stremio's files means adding it to the map in the same commit.
+
+Its `Cargo.lock` isn't merged, because the desktop apps share `apps/Cargo.lock`: the script adds what the merged manifest asks for.
+
 ## Sending a change back upstream
 `git subtree split --prefix=engine -b engine-only` gives a branch with only that folder's history, at the original project's paths. Push it to a fork of the original project and open a pull request from there.
