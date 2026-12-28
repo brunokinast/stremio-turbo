@@ -36,7 +36,7 @@ The tables at the end list every entry. Every entry in the schema is `required` 
 
 ## The checks
 - `ui/tests/bridgeContract.test.js`: the UI uses exactly what the schema lists (part of `mise run test:ui`).
-- `apps/windows/src/stremio_app/contract.rs`: the Windows app accepts every required mpv property with the schema's type and sends a handshake the schema knows (`mise run test:windows`). The Linux app builds the same file, so the same checks run on it (`mise run test:linux`).
+- `apps/shared/src/contract.rs`: the desktop apps accept every required mpv property with the schema's type, and each one's own test checks that the schema knows the handshake it sends (`mise run test:windows`, `mise run test:linux`).
 - `apps/android/.../PlayerPropsTest.kt`: the Android app accepts every required mpv property with the schema's type, and nothing outside the schema (`mise run test:android`).
 - `conformance/`: a page that drives a real app through the bridge with a test clip (`media/test.mkv`): INIT, play, observe, pause, seek, tracks, speed, end of file, start offset, the in-place swap (`loadfile replace`), the start hold (`cache-pause-initial`, `cache-pause-wait`), stop, fullscreen. `mise run test:contract windows`, `linux` or `android` (build the app first; close Stremio Turbo for the Windows and Linux runs). CI runs it on Windows with `--vo=null` (no GPU).
 

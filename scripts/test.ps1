@@ -24,6 +24,41 @@ function Add-PathEntry($name, $dir) {
     [Environment]::SetEnvironmentVariable($name, $(if ($old) { "$dir$([IO.Path]::PathSeparator)$old" } else { $dir }))
 }
 
+# Lines of code (not comments) in apps/<dir> that match a pattern.
+function Find-AppCode($dir, $pattern) {
+    $PSNativeCommandUseErrorActionPreference = $false # nothing found is exit code 1
+    $lines = git -C $root grep -nIE --untracked $pattern -- "apps/$dir" ':!*.md'
+    if ($LASTEXITCODE -gt 1) { throw 'git grep failed' }
+    $lines | Where-Object { $_ -notmatch '^[^:]+:\d+:\s*(//|\*|;|#(?!\[))' }
+}
+
+# An app's folder is only its own: what two apps use is in apps/shared (or apps/contract).
+function Assert-AppFolders {
+    $apps = 'windows', 'linux', 'android'
+    $bad = foreach ($dir in $apps + 'shared') {
+        $others = $apps -ne $dir -join '|'
+        Find-AppCode $dir "(\.\.|apps)[/\\]+($others)([^a-z0-9_-]|`$)"
+    }
+    if ($bad) { throw "another app's folder is used here (code for both goes to apps/shared):`n$($bad -join "`n")" }
+}
+
+# apps/shared's rule (its README): used by at least two apps, and no OS cfg, OS API or window toolkit.
+function Assert-Shared {
+    $bad = @(
+        Find-AppCode shared '(^|[^a-z_])(cfg.*(windows|unix|target_)|os::(unix|linux|windows|fd)|extern +[^a-z ])'
+        Find-AppCode shared '^(\[target\.|(winapi|windows|native-windows|webview2|libc|nix|rustix|gtk|gdk|glib|gio|webkit|wayland|x11|winit)[a-z0-9_-]* *=)'
+        # What each app takes from the library: every turbo_shared:: path, up to its semicolon.
+        $taken = foreach ($app in 'windows', 'linux') {
+            $code = Get-ChildItem (Join-Path $root "apps/$app/src") -Recurse -Filter *.rs | Get-Content -Raw
+            [regex]::Matches($code -join "`n", 'turbo_shared::[^;]*').Value -join "`n"
+        }
+        Get-ChildItem (Join-Path $root 'apps/shared/src') -Recurse -Filter *.rs |
+            Where-Object { $_.Name -notmatch '^(lib|mod|.*_tests)\.rs$' -and @($taken -match "\b$($_.BaseName)\b").Count -lt 2 } |
+            ForEach-Object { "$($_.Name): not used by two apps" }
+    )
+    if ($bad) { throw "apps/shared breaks its rule (apps/shared/README.md):`n$($bad -join "`n")" }
+}
+
 # gofmt -s must list nothing (deps/torrent is skipped: upstream leaves some files unformatted).
 function Assert-Gofmt($dir) {
     $bad = In $dir { gofmt -s -l . }
@@ -79,6 +114,10 @@ if ('torrent' -in $Area) {
     In deps/torrent { go test . }
 }
 
+if ($Area | Where-Object { $_ -in 'windows', 'linux', 'android' }) {
+    Assert-AppFolders
+    Assert-Shared
+}
 if ('windows' -in $Area) {
     Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
     Get-MediaBinaries | Out-Null # the Windows app's build.rs needs libmpv's zip

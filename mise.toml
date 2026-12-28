@@ -29,11 +29,11 @@ description = "engine, deps/torrent, deps/go-utp: gofmt, vet, tests"
 run = "pwsh -NoProfile -File scripts/test.ps1 go"
 
 [tasks."test:windows"]
-description = "apps/windows: cargo tests (fetches the pinned media binaries first)"
+description = "apps/windows and apps/shared: cargo tests (fetches the pinned media binaries first)"
 run = "pwsh -NoProfile -File scripts/test.ps1 windows"
 
 [tasks."test:linux"]
-description = "apps/linux: libmpv from deps/mpv, cargo tests (packages it needs: apps/linux/README.md)"
+description = "apps/linux and apps/shared: libmpv from deps/mpv, cargo tests (packages it needs: apps/linux/README.md)"
 run = "pwsh -NoProfile -File scripts/test.ps1 linux"
 
 [tasks."test:android"]

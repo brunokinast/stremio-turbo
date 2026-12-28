@@ -19,7 +19,7 @@ sudo dnf install gcc gcc-c++ git meson ninja-build python3-jinja2 rpm-build \
   vulkan-loader-devel wayland-devel wayland-protocols-devel webkitgtk6.0-devel
 ```
 
-With RPM Fusion's FFmpeg installed, take its `ffmpeg-devel` instead of `ffmpeg-free-devel`.
+With RPM Fusion's FFmpeg installed, take its `ffmpeg-devel` instead of `ffmpeg-free-devel`. CI builds and tests the app in Fedora with the same packages: a new one goes in `.github/workflows/ci.yml` too.
 
 ```
 mise run build:linux          # the whole app in out/linux/stage; run stage/stremio-turbo
@@ -46,7 +46,7 @@ mpv shares GTK's Wayland connection, with these rules:
 | The window's size, the web view's data | `~/.local/share/stremio-turbo` |
 | The custom mpv config's path (Settings) | `~/.config/Stremio/mpv-config.txt` |
 
-Files that don't depend on the system are read from `apps/windows/src` (`src/stremio_app/mod.rs` lists them). `subtitles.rs` and `video_ready.rs` are copies of parts of its `player.rs`: keep them alike.
+Code the Windows app uses too is in `apps/shared/` (its README says what belongs there).
 
 ## Not there
 - A tray icon: GNOME has none. With "Quit on close" off, starting the app again shows it.

@@ -26,6 +26,7 @@ jobs:
       ui: ${{ steps.areas.outputs.ui }}
       go: ${{ steps.areas.outputs.go }}
       windows: ${{ steps.areas.outputs.windows }}
+      linux: ${{ steps.areas.outputs.linux }}
       android: ${{ steps.areas.outputs.android }}
       any: ${{ steps.areas.outputs.any }} # what the Windows installer contains
     steps:
@@ -63,16 +64,19 @@ jobs:
           if (& $has '^deps/go-utp/') { $go += 'utp' }
           # apps/contract is the bridge every app and the UI keep.
           $ui = & $has '^(ui|apps/contract)/'
-          $windows = & $has '^apps/(windows|contract)/'
+          # apps/shared is code of both desktop apps, apps/Cargo.* their workspace and lock.
+          $windows = & $has '^apps/((windows|shared|contract)/|Cargo\.)'
+          $linux = & $has '^(apps/((linux|shared|contract)/|Cargo\.)|deps/mpv/)'
           # The Android job builds the whole APK, which packs the UI and the engine. deps/mpv reaches
           # the APK only through the libmpv-android workflow's pinned AAR (scripts/binaries.json).
           $android = & $has '^(apps/(android|contract)|ui|engine|deps/(torrent|go-utp))/'
           "ui=$($ui.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "go=$(ConvertTo-Json -Compress @($go))" >> $env:GITHUB_OUTPUT
           "windows=$($windows.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "linux=$($linux.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "android=$($android.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "any=$(($ui -or $windows -or $go.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "changed: $($files.Count) files; ui=$ui go=$($go -join ',') windows=$windows android=$android"
+          Write-Host "changed: $($files.Count) files; ui=$ui go=$($go -join ',') windows=$windows linux=$linux android=$android"
 
   ui:
     needs: changes
@@ -145,6 +149,36 @@ jobs:
         run: |
           cargo build --release --target x86_64-pc-windows-msvc --manifest-path apps/Cargo.toml -p stremio-turbo
           node scripts/contract.mjs windows --vo=null
+
+  # The Linux app, with libmpv from deps/mpv. In Fedora: Ubuntu's GTK and WebKitGTK are too old.
+  linux:
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 30
+    steps:
+      - name: Packages (apps/linux/README.md lists them)
+        run: >-
+          dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ git meson ninja-build python3-jinja2
+          alsa-lib-devel ffmpeg-free-devel gtk4-devel lcms2-devel libarchive-devel libass-devel
+          libdisplay-info-devel libdovi-devel libdrm-devel libshaderc-devel libunwind-devel libva-devel
+          libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel pipewire-devel pulseaudio-libs-devel
+          vulkan-loader-devel wayland-devel wayland-protocols-devel webkitgtk6.0-devel
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Let git read the checkout (the container's user doesn't own it)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/toolchain
+        with:
+          install_args: rust node aqua:PowerShell/PowerShell # the engine-process tests run node
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps
+          shared-key: linux
+          save-if: ${{ github.event_name == 'push' }}
+      - run: pwsh -NoProfile -File scripts/test.ps1 linux
+      - name: The app as its package has it
+        run: LIBMPV_DIR="$PWD/out/linux/libmpv" cargo build --locked --profile linux --manifest-path apps/Cargo.toml -p stremio-turbo-linux
 
   # The whole Android app, as a PC builds it (scripts/build-android.ps1 through scripts/Build.psm1):
   # unit tests, the UI, the engine library from the NDK apps/android pins, and the debug APK,
@@ -221,7 +255,7 @@ jobs:
   # One result per commit: green when every needed job passed (skipped ones didn't need to run).
   ci:
     if: always()
-    needs: [changes, ui, go, race, windows, android, package]
+    needs: [changes, ui, go, race, windows, linux, android, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
