@@ -143,7 +143,7 @@ jobs:
       - run: pwsh -NoProfile -File scripts/test.ps1 windows
       - name: Bridge conformance (apps/contract)
         run: |
-          cargo build --release --target x86_64-pc-windows-msvc --manifest-path apps/windows/Cargo.toml
+          cargo build --release --target x86_64-pc-windows-msvc --manifest-path apps/Cargo.toml -p stremio-turbo
           node scripts/contract.mjs windows --vo=null
 
   # The whole Android app, as a PC builds it (scripts/build-android.ps1 through scripts/Build.psm1):

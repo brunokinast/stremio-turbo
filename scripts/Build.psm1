@@ -1,16 +1,16 @@
 <#
   The build steps the apps share, used by scripts/build.ps1 (Windows), scripts/build-android.ps1,
-  scripts/build-linux.ps1 and CI: the version, the UI and the engine for each target.
+  scripts/build-linux.ps1 and CI: the version, the UI, the engine for each target and the desktop apps.
 #>
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 
-# The version a build carries: -Version x.y.z for a release, else apps/windows/Cargo.toml's dev
-# version (which any release reads as newer). With the commit and the build time.
+# The version a build carries: -Version x.y.z for a release, else apps/Cargo.toml's dev version
+# (which any release reads as newer). With the commit and the build time.
 function Get-BuildVersion([string]$Version) {
     if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+$') { throw "version must be x.y.z: $Version" }
-    $cargoToml = Join-Path $root 'apps/windows/Cargo.toml'
+    $cargoToml = Join-Path $root 'apps/Cargo.toml'
     $v = if ($Version) { $Version } else {
         (Select-String -Path $cargoToml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
     }
@@ -84,6 +84,24 @@ function Build-Engine {
     }
 }
 
+# A desktop app: a package of the workspace in apps/, built into apps/target. The version is compiled
+# in (CARGO_PKG_VERSION, and the Windows exe's version resource, which the installer reads): stamped
+# into the workspace for this build only, then put back.
+function Build-DesktopApp {
+    param([Parameter(Mandatory)] [string]$Package, [Parameter(Mandatory)] $Build, [Parameter(Mandatory)] [string[]]$CargoArgs)
+    $files = 'Cargo.toml', 'Cargo.lock' | ForEach-Object { Join-Path $root "apps/$_" }
+    $saved = $files | ForEach-Object { [IO.File]::ReadAllText($_) }
+    Push-Location (Join-Path $root 'apps')
+    try {
+        $stamped = [regex]::new('(?m)^version = "[^"]+"').Replace($saved[0], "version = `"$($Build.Version)`"", 1)
+        [IO.File]::WriteAllText($files[0], $stamped)
+        cargo build -p $Package @CargoArgs
+    } finally {
+        Pop-Location
+        0..1 | ForEach-Object { [IO.File]::WriteAllText($files[$_], $saved[$_]) }
+    }
+}
+
 # The NDK version apps/android pins.
 function Get-NdkVersion {
     $gradle = Get-Content (Join-Path $root 'apps/android/app/build.gradle.kts') -Raw
@@ -106,4 +124,4 @@ function Build-AndroidApk {
     else { Join-Path $root 'apps/android/app/build/outputs/apk/debug/app-debug.apk' }
 }
 
-Export-ModuleMember -Function Get-BuildVersion, Build-Ui, Build-Engine, Get-NdkVersion, Build-AndroidApk
+Export-ModuleMember -Function Get-BuildVersion, Build-Ui, Build-Engine, Build-DesktopApp, Get-NdkVersion, Build-AndroidApk

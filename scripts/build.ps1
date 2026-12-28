@@ -9,7 +9,7 @@
     descriptor.json(.sig)         the installer's URL and sha256, signed
 
   -Version x.y.z stamps that version (releases); without it the build is
-  apps/windows/Cargo.toml's dev version, which any release reads as newer. The update
+  apps/Cargo.toml's dev version, which any release reads as newer. The update
   files come from scripts/sign-update.ps1, which needs the private update key
   (UPDATE_SIGNING_KEY or a key file); without one, or with -NoSign, they are
   skipped.
@@ -35,7 +35,6 @@ $repo = 'brunokinast/stremio-turbo'
 function Step($name) { Write-Host "`n== $name" -ForegroundColor Cyan }
 
 Import-Module (Join-Path $PSScriptRoot 'Build.psm1') -Force
-$cargoToml = Join-Path $root 'apps/windows/Cargo.toml'
 $build = Get-BuildVersion $Version
 $version = $build.Version
 $commit = $build.Commit
@@ -65,24 +64,10 @@ if (-not $SkipServer) {
 }
 Copy-Item $serverExe $stage
 
-$shellExe = Join-Path $root 'apps/windows/target/x86_64-pc-windows-msvc/release/stremio-turbo.exe'
+$shellExe = Join-Path $root 'apps/target/x86_64-pc-windows-msvc/release/stremio-turbo.exe'
 if (-not $SkipShell) {
     Step 'Shell'
-    # The version is compiled in (CARGO_PKG_VERSION, the exe's version resource the installer
-    # reads): stamped into Cargo.toml for this build only, then put back.
-    $cargoLock = Join-Path $root 'apps/windows/Cargo.lock'
-    $saved = @{ $cargoToml = [IO.File]::ReadAllText($cargoToml); $cargoLock = [IO.File]::ReadAllText($cargoLock) }
-    Push-Location (Join-Path $root 'apps/windows')
-    try {
-        if ($Version) {
-            $stamped = [regex]::new('(?m)^version = "[^"]+"').Replace($saved[$cargoToml], "version = `"$Version`"", 1)
-            [IO.File]::WriteAllText($cargoToml, $stamped)
-        }
-        cargo build --release --target x86_64-pc-windows-msvc
-    } finally {
-        Pop-Location
-        foreach ($f in $saved.Keys) { [IO.File]::WriteAllText($f, $saved[$f]) }
-    }
+    Build-DesktopApp -Package stremio-turbo -Build $build -CargoArgs '--release', '--target', 'x86_64-pc-windows-msvc'
 }
 Copy-Item $shellExe $stage
 Copy-Item (Join-Path $root 'apps/windows/libmpv-2.dll') $stage

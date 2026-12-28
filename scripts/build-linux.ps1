@@ -36,27 +36,14 @@ if (-not $SkipEngine) { Step 'Engine'; Build-Engine -Target linux -Build $build 
 if (-not $SkipMpv) { Step 'libmpv'; bash (Join-Path $PSScriptRoot 'libmpv-linux.sh') $mpv (Join-Path $out 'work') }
 
 Step 'App'
-# The version is compiled in (CARGO_PKG_VERSION): stamped into Cargo.toml for this build only.
-$manifests = 'Cargo.toml', 'Cargo.lock' | ForEach-Object { Join-Path $root "apps/linux/$_" }
-$saved = $manifests | ForEach-Object { [IO.File]::ReadAllText($_) }
-Push-Location (Join-Path $root 'apps/linux')
-try {
-    if ($Version) {
-        $stamped = [regex]::new('(?m)^version = "[^"]+"').Replace($saved[0], "version = `"$Version`"", 1)
-        [IO.File]::WriteAllText($manifests[0], $stamped)
-    }
-    $env:LIBMPV_DIR = $mpv
-    cargo build --release
-} finally {
-    Pop-Location
-    Remove-Item env:LIBMPV_DIR -ErrorAction SilentlyContinue
-    0..1 | ForEach-Object { [IO.File]::WriteAllText($manifests[$_], $saved[$_]) }
-}
+$env:LIBMPV_DIR = $mpv
+try { Build-DesktopApp -Package stremio-turbo-linux -Build $build -CargoArgs '--profile', 'linux' }
+finally { Remove-Item env:LIBMPV_DIR }
 
 Step 'Stage'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
-Copy-Item (Join-Path $root 'apps/linux/target/release/stremio-turbo'), $engine, (Join-Path $mpv 'libmpv.so.2') $stage
+Copy-Item (Join-Path $root 'apps/target/linux/stremio-turbo'), $engine, (Join-Path $mpv 'libmpv.so.2') $stage
 Copy-Item -Recurse $web (Join-Path $stage 'web')
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'LICENSE')
 Copy-Item (Join-Path $root 'ui/LICENSE.md') (Join-Path $licenses 'stremio-web.LICENSE.md')

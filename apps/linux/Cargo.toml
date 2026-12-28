@@ -1,8 +1,12 @@
 [package]
-name = "stremio-turbo"
-version = "0.0.0" # stamped at release (scripts/build-linux.ps1 -Version); a dev build reads as older than any release
+name = "stremio-turbo-linux" # the Windows package has the short one; the app is stremio-turbo on both
+version.workspace = true
 edition = "2021"
 license = "GPL-2.0-only"
+
+[[bin]]
+name = "stremio-turbo"
+path = "src/main.rs"
 
 [dependencies]
 # The window, the web view, and the video under it on the window's own Wayland connection.
@@ -37,7 +41,3 @@ clap = { version = "4", features = ["derive"] }
 [dev-dependencies]
 serde_test = "1.0.*"
 uuid = { version = "1.19", features = ["v4"] }
-
-[profile.release]
-lto = "thin"
-strip = "debuginfo"

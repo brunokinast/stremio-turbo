@@ -71,8 +71,8 @@ let stop = () => {};
 // no capability for it, so the page never asks.
 let setDisplay = () => {};
 if (target === 'windows') {
-    const exe = path.join(ROOT, 'apps', 'windows', 'target', 'x86_64-pc-windows-msvc', 'release', 'stremio-turbo.exe');
-    try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build (or cargo build --release) first`); process.exit(2); }
+    const exe = path.join(ROOT, 'apps', 'target', 'x86_64-pc-windows-msvc', 'release', 'stremio-turbo.exe');
+    try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build first`); process.exit(2); }
     const running = execFileSync('tasklist', ['/FI', 'IMAGENAME eq stremio-turbo.exe', '/NH'], { encoding: 'utf8' });
     if (running.includes('stremio-turbo.exe')) {
         console.error('Stremio Turbo is running: close it first (the app allows one instance).');

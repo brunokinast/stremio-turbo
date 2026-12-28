@@ -76,7 +76,7 @@ if ('torrent' -in $Area) {
 if ('windows' -in $Area) {
     Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
     Get-MediaBinaries | Out-Null # the Windows app's build.rs needs libmpv's zip
-    In apps/windows { cargo test --release --target x86_64-pc-windows-msvc }
+    In apps { cargo test --release --target x86_64-pc-windows-msvc -p stremio-turbo }
 }
 
 if ('linux' -in $Area) {
@@ -84,7 +84,7 @@ if ('linux' -in $Area) {
     $mpv = Join-Path $root 'out/linux/libmpv'
     bash (Join-Path $PSScriptRoot 'libmpv-linux.sh') $mpv (Join-Path $root 'out/linux/work')
     $env:LIBMPV_DIR = $mpv
-    In apps/linux { cargo test }
+    In apps { cargo test -p stremio-turbo-linux }
     Remove-Item env:LIBMPV_DIR
 }
 
