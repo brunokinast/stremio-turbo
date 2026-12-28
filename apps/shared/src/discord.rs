@@ -2,7 +2,7 @@ use std::sync::mpsc::{self, Sender};
 
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 
-use crate::stremio_app::ipc::RPCResponse;
+use crate::bridge::RPCResponse;
 
 const DISCORD_APP_ID: &str = "1452620752263319665";
 

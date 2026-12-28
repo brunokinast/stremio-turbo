@@ -1,4 +1,4 @@
-use crate::stremio_app::stremio_player::communication::{
+use crate::player::messages::{
     BoolProp, CmdVal, InMsg, InMsgArgs, InMsgFn, PlayerEnded, PlayerProprChange, PlayerResponse,
     PropKey, PropVal,
 };

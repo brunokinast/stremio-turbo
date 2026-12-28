@@ -1,4 +1,3 @@
-use super::process::{ServerEvent, ServerProcess};
 use crate::stremio_app::api_key;
 use crate::stremio_app::constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE};
 use flume::{Receiver, Sender};
@@ -6,6 +5,7 @@ use native_windows_gui::{self as nwg, PartialUi};
 use std::{
     env, fs, os::windows::process::CommandExt, path::PathBuf, process::Command, time::Duration,
 };
+use turbo_shared::engine::process::{ServerEvent, ServerProcess};
 use winapi::um::winbase::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW};
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);

@@ -1,6 +1,5 @@
 //! External subtitles, loaded off the player's message thread: a slow add-on never holds playback
-//! back, and a new video drops the ones still waiting. The same worker as apps/windows'
-//! stremio_player/player.rs (its lines from SubtitleCommand on): keep them alike.
+//! back, and a new video drops the ones still waiting.
 
 use flume::{Receiver, Sender};
 use libmpv2::Mpv;
@@ -11,7 +10,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use crate::stremio_app::stremio_player::CmdVal;
+use super::messages::CmdVal;
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct SubtitleCommand {

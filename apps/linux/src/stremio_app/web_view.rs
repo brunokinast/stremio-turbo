@@ -7,14 +7,14 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
+use turbo_shared::{
+    constants::{safe_url, APP_NAME, DEV_ENDPOINT},
+    engine::key,
+};
 use url::{Origin, Url};
 use webkit6::{prelude::*, soup, LoadEvent, NavigationPolicyDecision, PolicyDecisionType, ResponsePolicyDecision};
 
-use super::{
-    api_key,
-    constants::{safe_url, APP_NAME, DEV_ENDPOINT},
-    window_settings,
-};
+use super::window_settings;
 
 const SEEK_KEY_REPEAT_INTERVAL: Duration = Duration::from_millis(150);
 
@@ -74,7 +74,7 @@ impl WebView {
     pub fn new(on_event: impl Fn(Event) + 'static) -> Self {
         let on_event = Rc::new(on_event);
         let endpoint: Rc<RefCell<Option<String>>> = Rc::default();
-        let token = api_key::nonce();
+        let token = key::nonce();
 
         let settings = webkit6::Settings::new();
         settings.set_enable_developer_extras(true);
@@ -172,7 +172,7 @@ impl WebView {
     pub fn navigate(&self, endpoint: String) {
         *self.endpoint.borrow_mut() = Some(endpoint.clone());
         let cookies = self.widget.network_session().and_then(|session| session.cookie_manager());
-        let (Some(key), Some(cookies)) = (api_key::api_key(), cookies) else {
+        let (Some(key), Some(cookies)) = (key::api_key(), cookies) else {
             self.load(&endpoint);
             return;
         };

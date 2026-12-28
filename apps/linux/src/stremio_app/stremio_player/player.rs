@@ -1,7 +1,6 @@
 //! mpv, drawing on the backdrop under the web view (backdrop.rs), driven by the UI's mpv-* messages.
 //! apps/windows' stremio_player/player.rs does the same for Windows.
 
-use crate::stremio_app::{contract, gpu, mpv_config, RPCResponse};
 use flume::{Receiver, Sender};
 use libmpv2::{
     events::{Event, PropertyData},
@@ -17,13 +16,20 @@ use std::{
     thread,
     time::Duration,
 };
-
-use super::{
-    subtitles::{create_subtitle_thread, SubtitleCommand, SubtitleWorkerRequest},
-    video_ready::VideoReadyState,
-    CmdVal, InMsg, InMsgArgs, InMsgFn, PlayerEnded, PlayerEvent, PlayerProprChange, PlayerResponse,
-    PropKey, PropVal,
+use turbo_shared::{
+    bridge::RPCResponse,
+    contract, mpv_config,
+    player::{
+        messages::{
+            CmdVal, InMsg, InMsgArgs, InMsgFn, PlayerEnded, PlayerEvent, PlayerProprChange, PlayerResponse,
+            PropKey, PropVal,
+        },
+        subtitles::{create_subtitle_thread, SubtitleCommand, SubtitleWorkerRequest},
+        video_ready::VideoReadyState,
+    },
 };
+
+use crate::stremio_app::gpu;
 
 /// The app's own observers (the UI's start at 1).
 const APP_OBSERVER: u64 = 0;

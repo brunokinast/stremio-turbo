@@ -171,7 +171,7 @@ impl PartialUi for WebView {
                     }
 
                     // The engine's key on every request the page makes to the engine
-                    // (stremio_app/api_key.rs): the page's scripts never see it.
+                    // (apps/shared/src/engine/key.rs): the page's scripts never see it.
                     if let Some(key) = crate::stremio_app::api_key::api_key() {
                         webview.add_web_resource_requested_filter(
                             &format!("{}/*", crate::stremio_app::constants::DEV_ENDPOINT),

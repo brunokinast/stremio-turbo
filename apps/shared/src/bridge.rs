@@ -1,12 +1,5 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{self, json};
-use std::cell::RefCell;
-
-use crate::stremio_app::gpu_video_processing;
-
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-pub type Channel = RefCell<Option<(flume::Sender<String>, flume::Receiver<String>)>>;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,77 +56,25 @@ pub struct RPCResponse {
 }
 
 impl RPCResponse {
-    pub fn get_handshake(streaming_server_url: Option<&str>, mpv_config: Option<&str>) -> String {
+    /// The answer to the UI's handshake: the app's version, then what it can do, by the names of
+    /// apps/contract/bridge.schema.json (initProperties).
+    pub fn get_handshake(version: &str, capabilities: &[(&str, &str)]) -> String {
+        let property = |name: &str, value: &str| ["", name, "", value].map(str::to_string).to_vec();
+        let mut properties = vec![
+            // The UI skips the first row (Qt's own property).
+            vec![],
+            property("shellVersion", version),
+            // apps/contract/bridge.schema.json's version (the conformance page checks it).
+            property("bridgeVersion", "1"),
+        ];
+        properties.extend(capabilities.iter().map(|(name, value)| property(name, value)));
         let resp = RPCResponse {
             id: 0,
             object: "transport".to_string(),
             response_type: 3,
             data: Some(RPCResponseData {
                 transport: RPCResponseDataTransport {
-                    properties: vec![
-                        vec![],
-                        vec![
-                            "".to_string(),
-                            "shellVersion".to_string(),
-                            "".to_string(),
-                            VERSION.to_string(),
-                        ],
-                        // apps/contract/bridge.schema.json's version (the conformance page checks it).
-                        vec![
-                            "".to_string(),
-                            "bridgeVersion".to_string(),
-                            "".to_string(),
-                            "1".to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "gpuVideoProcessing".to_string(),
-                            "".to_string(),
-                            gpu_video_processing::gpu_video_processing_supported().to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "cacheDirectoryPicker".to_string(),
-                            "".to_string(),
-                            streaming_server_url.is_some().to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "streamingServerUrl".to_string(),
-                            "".to_string(),
-                            streaming_server_url.unwrap_or_default().to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "backgroundDownloads".to_string(),
-                            "".to_string(),
-                            "true".to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "mirrorScreen".to_string(),
-                            "".to_string(),
-                            "true".to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "nativeInterfaceScale".to_string(),
-                            "".to_string(),
-                            "true".to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "nativeAssSubtitles".to_string(),
-                            "".to_string(),
-                            "true".to_string(),
-                        ],
-                        vec![
-                            "".to_string(),
-                            "mpvConfig".to_string(),
-                            "".to_string(),
-                            mpv_config.unwrap_or_default().to_string(),
-                        ],
-                    ],
+                    properties,
                     signals: vec![],
                     methods: vec![vec!["onEvent".to_string(), "".to_string()]],
                 },

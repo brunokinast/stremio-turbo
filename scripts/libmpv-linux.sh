@@ -7,7 +7,7 @@
 # Needs: a C and C++ compiler, meson, ninja, git, python3-jinja2, and the development packages
 # apps/linux/README.md lists.
 # The build happens in <work dir> and is reused from there: only what changed is rebuilt.
-# Output: <out>/libmpv.so.2, BUILD.txt.
+# Output: <out>/libmpv.so.2 (and libmpv.so, the name linkers look for), BUILD.txt.
 # Usage: scripts/libmpv-linux.sh <out dir> <work dir>
 set -euo pipefail
 
@@ -50,6 +50,7 @@ fi
 ninja -C "$work/mpv-build" --quiet
 install -m755 "$work/mpv-build/libmpv.so.2" "$out/libmpv.so.2"
 strip --strip-unneeded "$out/libmpv.so.2"
+ln -sf libmpv.so.2 "$out/libmpv.so"
 {
   echo "libmpv from deps/mpv at $(git -C "$root" log -1 --format=%H -- deps/mpv), libplacebo $LIBPLACEBO_COMMIT"
   echo "Rebuild: scripts/libmpv-linux.sh in https://github.com/brunokinast/stremio-turbo"

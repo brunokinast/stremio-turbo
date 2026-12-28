@@ -10,18 +10,22 @@ use std::{
     rc::Rc,
     time::Duration,
 };
+use turbo_shared::{
+    bridge::{CacheDirectoryRequest, RPCRequest, RPCResponse},
+    constants::{web_endpoint_with_streaming_server, APP_NAME, WEB_ENDPOINT, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH},
+    discord::DiscordRpc,
+    engine::process::ServerEvent,
+    mpv_config, open_media,
+};
 use url::Url;
 
 use super::{
     backdrop::Backdrop,
-    constants::{web_endpoint_with_streaming_server, APP_NAME, WEB_ENDPOINT, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH},
-    discord::DiscordRpc,
     external_player,
-    ipc::{CacheDirectoryRequest, RPCRequest, RPCResponse},
+    handshake::handshake,
     mpris::{Action, Metadata, Mpris},
-    mpv_config, open_media,
     stremio_player::{Facts, Player},
-    stremio_server::{ServerEvent, StremioServer},
+    stremio_server::StremioServer,
     web_view::{self, WebView},
     window_settings::WindowSettings,
 };
@@ -31,7 +35,7 @@ const WEBUI_READY_TIMEOUT: Duration = Duration::from_secs(30);
 const WEBUI_RETRY_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const WEBUI_UNREACHABLE: &str = "Stremio couldn't load its interface. \
     Check your internet connection, VPN or firewall, then click Retry.";
-const SPLASH: &[u8] = include_bytes!("../../../windows/images/stremio.png");
+const SPLASH: &[u8] = include_bytes!("../../images/stremio.png");
 const STYLE: &str = "
 window.stremio-turbo { background: none; }
 window.stremio-turbo headerbar { background: #15122b; color: #fff; border: none; box-shadow: none; }
@@ -307,7 +311,8 @@ impl App {
     fn transmit_visibility(&self) {
         // Hidden is never fullscreen: the UI takes "not visible, visibility 0" for closed.
         let visible = self.window.is_visible();
-        self.send(RPCResponse::visibility_change(visible, visible && self.window.is_fullscreen()));
+        let full_screen = visible && self.window.is_fullscreen();
+        self.send(RPCResponse::visibility_change(visible, full_screen.into(), full_screen));
     }
 
     fn transmit_state(&self, state: gdk::ToplevelState) {
@@ -584,7 +589,7 @@ impl App {
         let params = request.get_params();
         let request_id = || params?.get("requestId")?.as_u64();
         match request.get_method() {
-            None if request.is_handshake() => self.send(RPCResponse::get_handshake(
+            None if request.is_handshake() => self.send(handshake(
                 self.local_server_url.borrow().as_deref(),
                 mpv_config::path().as_deref(),
             )),

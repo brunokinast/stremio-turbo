@@ -1,12 +1,12 @@
 use clap::Parser;
 use gtk4::{gio, glib, prelude::*};
-
-mod stremio_app;
-use stremio_app::{
-    app::{App, Options},
-    constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE, WEB_ENDPOINT},
+use turbo_shared::{
+    constants::{APP_NAME, DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE, WEB_ENDPOINT},
     open_media,
 };
+
+mod stremio_app;
+use stremio_app::app::{App, Options};
 
 /// The desktop file, the icon and the media controls go by this name.
 const APP_ID: &str = "br.com.kinast.stremioturbo";
@@ -44,7 +44,7 @@ fn main() -> glib::ExitCode {
     };
 
     // One app at a time: a second start hands its link to the first, which shows its window.
-    glib::set_application_name(stremio_app::constants::APP_NAME);
+    glib::set_application_name(APP_NAME);
     let application = gtk4::Application::builder()
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)

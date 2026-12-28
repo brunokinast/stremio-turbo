@@ -30,7 +30,7 @@ use crate::stremio_app::{
         safe_url, web_endpoint_with_streaming_server, APP_NAME, UPDATE_ENDPOINT, UPDATE_INTERVAL,
         WEB_ENDPOINT, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
     },
-    ipc::{CacheDirectoryRequest, RPCRequest, RPCResponse},
+    ipc::{self, CacheDirectoryRequest, RPCRequest, RPCResponse},
     mpv_config,
     splash::SplashImage,
     stremio_player::Player,
@@ -387,7 +387,7 @@ impl MainWindow {
                     // The handshake. Here we send some useful data to the WEB UI
                     None if msg.is_handshake() => {
                         web_tx_web
-                            .send(RPCResponse::get_handshake(
+                            .send(ipc::handshake(
                                 local_server_url.as_deref(),
                                 mpv_config::path().as_deref(),
                             ))

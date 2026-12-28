@@ -1,10 +1,12 @@
 //! Stremio Turbo's shared contract (apps/contract): the engine environment and the mpv options
-//! every app uses, and the tests that keep this app in step with the bridge schema.
+//! every app uses, and the tests that keep the desktop apps in step with the bridge schema.
 
 use serde::Deserialize;
+use serde_json::{json, Value};
 
-const ENGINE_DEFAULTS: &str = include_str!("../../../contract/engine-defaults.json");
-const PLAYER_DEFAULTS: &str = include_str!("../../../contract/player-defaults.json");
+const ENGINE_DEFAULTS: &str = include_str!("../../contract/engine-defaults.json");
+const PLAYER_DEFAULTS: &str = include_str!("../../contract/player-defaults.json");
+const SCHEMA: &str = include_str!("../../contract/bridge.schema.json");
 
 #[derive(Deserialize)]
 struct Setting {
@@ -74,15 +76,32 @@ pub fn player_enforced() -> Vec<(String, String)> {
     pairs(player_defaults().enforced)
 }
 
+/// For the test every app has of its own handshake: it carries every property the bridge schema
+/// requires, and only properties the schema knows.
+pub fn assert_handshake(handshake: &str) {
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    let known = schema["initProperties"].as_object().unwrap();
+    let handshake: Value = serde_json::from_str(handshake).unwrap();
+    let sent: Vec<String> = handshake["data"]["transport"]["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row.get(1).and_then(Value::as_str).map(str::to_string))
+        .collect();
+    for name in &sent {
+        assert!(known.contains_key(name), "the handshake sends {}, which the schema lacks", name);
+    }
+    for (name, property) in known {
+        if property["required"] == json!(true) {
+            assert!(sent.contains(name), "the handshake lacks required property {}", name);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stremio_app::stremio_player::communication::MpvCmd;
-    use crate::stremio_app::stremio_player::PropKey;
-    use crate::stremio_app::RPCResponse;
-    use serde_json::{json, Value};
-
-    const SCHEMA: &str = include_str!("../../../contract/bridge.schema.json");
+    use crate::player::messages::{MpvCmd, PropKey};
 
     fn owned(list: &[(&str, &str)]) -> Vec<(String, String)> {
         list.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()
@@ -119,7 +138,7 @@ mod tests {
     // The app's engine URL is the contract's.
     #[test]
     fn engine_url_is_the_contracts() {
-        use crate::stremio_app::constants::{DEV_ENDPOINT, WEB_ENDPOINT};
+        use crate::constants::{DEV_ENDPOINT, WEB_ENDPOINT};
         assert_eq!(DEV_ENDPOINT, engine_url());
         assert_eq!(WEB_ENDPOINT, format!("{}/web/", engine_url()));
     }
@@ -170,29 +189,6 @@ mod tests {
         for (name, command) in schema["mpv"]["commands"].as_object().unwrap() {
             if command["required"] == json!(true) {
                 assert!(name.parse::<MpvCmd>().is_ok(), "the schema requires mpv command {}", name);
-            }
-        }
-    }
-
-    // The handshake carries every required property and only properties the schema knows.
-    #[test]
-    fn handshake_matches_the_schema() {
-        let schema: Value = serde_json::from_str(SCHEMA).unwrap();
-        let known = schema["initProperties"].as_object().unwrap();
-        let handshake: Value =
-            serde_json::from_str(&RPCResponse::get_handshake(Some("http://127.0.0.1:11470/"), Some(""))).unwrap();
-        let sent: Vec<String> = handshake["data"]["transport"]["properties"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|row| row.get(1).and_then(Value::as_str).map(str::to_string))
-            .collect();
-        for name in &sent {
-            assert!(known.contains_key(name), "the handshake sends {}, which the schema lacks", name);
-        }
-        for (name, property) in known {
-            if property["required"] == json!(true) {
-                assert!(sent.contains(name), "the handshake lacks required property {}", name);
             }
         }
     }

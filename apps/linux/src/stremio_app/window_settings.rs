@@ -3,8 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
-
-use crate::stremio_app::constants::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
+use turbo_shared::constants::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct WindowSettings {

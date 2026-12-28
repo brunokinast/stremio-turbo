@@ -2,7 +2,7 @@
 # linux needs GTK), so always name the packages: cargo build -p stremio-turbo.
 [workspace]
 resolver = "2"
-members = ["windows", "linux"]
+members = ["windows", "shared", "linux"]
 
 [workspace.package]
 version = "0.0.0" # stamped at release (Build-DesktopApp in scripts/Build.psm1); a dev build reads as older than any release

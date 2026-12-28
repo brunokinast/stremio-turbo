@@ -33,7 +33,7 @@ mkdir -p %{buildroot}%{app_dir} %{buildroot}%{_bindir}
 cp -a %{stage}/. %{buildroot}%{app_dir}/
 ln -sr %{buildroot}%{app_dir}/stremio-turbo %{buildroot}%{_bindir}/stremio-turbo
 install -Dpm644 %{root}/apps/linux/packaging/%{app_id}.desktop %{buildroot}%{_datadir}/applications/%{app_id}.desktop
-install -Dpm644 %{root}/apps/windows/images/stremio.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{app_id}.png
+install -Dpm644 %{root}/apps/linux/images/stremio.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{app_id}.png
 
 %files
 %dir %{app_dir}

@@ -18,6 +18,12 @@ function In($dir, [scriptblock]$body) {
     try { & $body } finally { Pop-Location }
 }
 
+# Puts a folder first in a path variable (PATH, LIB, LD_LIBRARY_PATH).
+function Add-PathEntry($name, $dir) {
+    $old = [Environment]::GetEnvironmentVariable($name)
+    [Environment]::SetEnvironmentVariable($name, $(if ($old) { "$dir$([IO.Path]::PathSeparator)$old" } else { $dir }))
+}
+
 # gofmt -s must list nothing (deps/torrent is skipped: upstream leaves some files unformatted).
 function Assert-Gofmt($dir) {
     $bad = In $dir { gofmt -s -l . }
@@ -76,16 +82,22 @@ if ('torrent' -in $Area) {
 if ('windows' -in $Area) {
     Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
     Get-MediaBinaries | Out-Null # the Windows app's build.rs needs libmpv's zip
-    In apps { cargo test --release --target x86_64-pc-windows-msvc -p stremio-turbo }
+    # The shared code's tests link libmpv too, and have no build script to say where it is: the
+    # library for the linker (LIB), and the DLL the app's build.rs extracts to run (PATH).
+    Add-PathEntry LIB (Join-Path $root 'apps/windows/mpv-x64')
+    Add-PathEntry PATH (Join-Path $root 'apps/windows')
+    In apps { cargo test --release --target x86_64-pc-windows-msvc -p stremio-turbo -p turbo-shared }
 }
 
 if ('linux' -in $Area) {
     # libmpv first: the app links to it, and its tests ask it for the options the app sets.
     $mpv = Join-Path $root 'out/linux/libmpv'
     bash (Join-Path $PSScriptRoot 'libmpv-linux.sh') $mpv (Join-Path $root 'out/linux/work')
-    $env:LIBMPV_DIR = $mpv
-    In apps { cargo test -p stremio-turbo-linux }
-    Remove-Item env:LIBMPV_DIR
+    $env:LIBMPV_DIR = $mpv # for the app's build.rs
+    # The shared code's tests link libmpv too, and have no build script to say where it is.
+    Add-PathEntry LIBRARY_PATH $mpv
+    Add-PathEntry LD_LIBRARY_PATH $mpv
+    In apps { cargo test -p stremio-turbo-linux -p turbo-shared }
 }
 
 if ('android' -in $Area) {

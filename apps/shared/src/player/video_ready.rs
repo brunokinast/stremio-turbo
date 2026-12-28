@@ -1,5 +1,4 @@
-//! When the video the UI asked for is really on screen (mpv-event-video-ready). The same as
-//! apps/windows' stremio_player/player.rs: keep them alike.
+//! When the video the UI asked for is really on screen (mpv-event-video-ready).
 
 use std::collections::VecDeque;
 

@@ -4,6 +4,8 @@ version.workspace = true
 edition = "2018"
 
 [dependencies]
+turbo-shared = { path = "../shared" }
+# Stremio's list as it is, also the crates only turbo-shared uses now: its updates count on them.
 base64 = "0.22"
 discord-rich-presence = "1"
 once_cell = "1.19"

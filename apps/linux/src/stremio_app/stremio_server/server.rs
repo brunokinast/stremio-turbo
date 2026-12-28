@@ -1,9 +1,3 @@
-use super::process::{ServerEvent, ServerProcess};
-use crate::stremio_app::{
-    api_key,
-    constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE},
-    contract,
-};
 use std::{
     env, fs,
     os::unix::{fs::PermissionsExt, process::CommandExt},
@@ -12,6 +6,14 @@ use std::{
     sync::Arc,
     thread,
     time::Duration,
+};
+use turbo_shared::{
+    constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE},
+    contract,
+    engine::{
+        key,
+        process::{ServerEvent, ServerProcess},
+    },
 };
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -68,7 +70,7 @@ impl StremioServer {
 
 /// Takes over a server left running by a previous run (finishing downloads):
 /// it becomes this app's, and keeps running while the app does.
-/// Only an engine that proves it holds this app's key (api_key.rs): not
+/// Only an engine that proves it holds this app's key (engine/key.rs): not
 /// whatever else answers on the port (another session's, another program).
 fn adopt() -> bool {
     // No proxy: the environment's would get the key.
@@ -77,22 +79,22 @@ fn adopt() -> bool {
         .proxy(None)
         .build()
         .into();
-    let key = api_key::api_key();
-    if let Some(key) = &key {
-        let nonce = api_key::nonce();
+    let api_key = key::api_key();
+    if let Some(api_key) = &api_key {
+        let nonce = key::nonce();
         let proven = agent
             .get(format!("{DEV_ENDPOINT}/identity?nonce={nonce}"))
             .call()
             .ok()
             .and_then(|mut response| response.body_mut().read_json::<serde_json::Value>().ok())
-            .is_some_and(|body| body["proof"] == api_key::proof(key, &nonce));
+            .is_some_and(|body| body["proof"] == key::proof(api_key, &nonce));
         if !proven {
             return false;
         }
     }
     let mut request = agent.post(format!("{DEV_ENDPOINT}/lifecycle"));
-    if let Some(key) = &key {
-        request = request.header(api_key::HEADER, key);
+    if let Some(api_key) = &api_key {
+        request = request.header(key::HEADER, api_key);
     }
     request.send_json(serde_json::json!({ "pid": std::process::id() })).is_ok()
 }
@@ -121,7 +123,7 @@ fn server_command() -> Result<Command, String> {
         ("webuiDir", dir.join("web").to_string_lossy().into_owned()),
         ("ownerPid", std::process::id().to_string()),
     ];
-    if let Some(key) = api_key::api_key() {
+    if let Some(key) = key::api_key() {
         values.push(("apiKey", key));
     }
     let mut command = Command::new(dir.join("rivulet-engine"));

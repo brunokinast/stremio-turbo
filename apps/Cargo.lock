@@ -2529,6 +2529,7 @@ dependencies = [
  "serde_json",
  "serde_test",
  "sha2",
+ "turbo-shared",
  "url",
  "urlencoding",
  "uuid 1.20.0",
@@ -2546,27 +2547,19 @@ name = "stremio-turbo-linux"
 version = "0.0.0"
 dependencies = [
  "ash",
- "base64 0.22.0",
  "clap",
  "dirs",
- "discord-rich-presence",
  "flume",
  "gdk4-wayland",
  "glib-unix",
  "gtk4",
  "libc",
  "libmpv2",
- "libmpv2-sys",
- "parse-display",
- "rand",
  "serde",
  "serde_json",
- "serde_test",
- "sha2",
+ "turbo-shared",
  "ureq",
  "url",
- "urlencoding",
- "uuid 1.20.0",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -2962,6 +2955,27 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "turbo-shared"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.0",
+ "dirs",
+ "discord-rich-presence",
+ "flume",
+ "libmpv2",
+ "libmpv2-sys",
+ "parse-display",
+ "rand",
+ "serde",
+ "serde_json",
+ "serde_test",
+ "sha2",
+ "url",
+ "urlencoding",
+ "uuid 1.20.0",
+]
 
 [[package]]
 name = "typenum"
