@@ -14,7 +14,8 @@ Name:           stremio-turbo
 Version:        %{turbo_version}
 Release:        1%{?dist}
 Summary:        Stremio, rebuilt for speed
-License:        GPL-2.0-only AND GPL-2.0-or-later AND MIT AND MPL-2.0
+# The app; the UI; libmpv, with libplacebo in it; the engine and its torrent libraries.
+License:        GPL-3.0-only AND GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT AND MPL-2.0
 URL:            https://github.com/brunokinast/stremio-turbo
 # Casting's copies for TVs that can't play the file. The libraries are found by rpmbuild.
 Requires:       /usr/bin/ffmpeg

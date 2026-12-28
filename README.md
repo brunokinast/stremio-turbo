@@ -13,7 +13,7 @@
   <a href="https://github.com/brunokinast/stremio-turbo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/brunokinast/stremio-turbo/ci.yml?branch=main&style=flat-square&label=tests" alt="Tests status"></a>
   <img src="https://img.shields.io/badge/Windows%2010%20·%2011-x64-171a21?style=flat-square" alt="Windows 10 and 11, x64">
   <img src="https://img.shields.io/badge/Android%2010+-arm64-171a21?style=flat-square" alt="Android 10 and later, arm64">
-  <img src="https://img.shields.io/badge/licence-GPL--2.0%20·%20MIT%20·%20MPL--2.0-171a21?style=flat-square" alt="Licences: GPL-2.0, MIT, MPL-2.0">
+  <img src="https://img.shields.io/badge/licence-GPL--3.0%20·%20GPL--2.0%20·%20MIT%20·%20MPL--2.0-171a21?style=flat-square" alt="Licences: GPL-3.0, GPL-2.0, MIT, MPL-2.0">
 </p>
 
 <hr>
@@ -133,7 +133,7 @@ mise run sync        # merge every original project's latest code
 mise run release x.y.z  # CI-checked main, built and published by the Release workflow
 ```
 
-Each folder keeps its project's licence (`ui/` GPL-2.0, `engine/` MIT, `deps/` MPL-2.0; Stremio's shell states none), and the rest of the repository is GPL-2.0: see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
+Each folder keeps its project's licence (`ui/` GPL-2.0, `engine/` MIT, `deps/` MPL-2.0, the Windows and Linux apps GPL-3.0), and the rest of the repository is GPL-2.0: see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
 
 <br>
 

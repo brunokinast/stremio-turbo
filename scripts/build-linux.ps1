@@ -45,7 +45,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
 Copy-Item (Join-Path $root 'apps/target/linux/stremio-turbo'), $engine, (Join-Path $mpv 'libmpv.so.2') $stage
 Copy-Item -Recurse $web (Join-Path $stage 'web')
-Copy-Item (Join-Path $root 'LICENSE') (Join-Path $licenses 'LICENSE')
+Copy-Item (Join-Path $root 'apps/linux/LICENSE.md') $licenses
 Copy-Item (Join-Path $root 'ui/LICENSE.md') (Join-Path $licenses 'stremio-web.LICENSE.md')
 Copy-Item (Join-Path $root 'engine/LICENSE') (Join-Path $licenses 'rivulet-engine.LICENSE')
 Copy-Item (Join-Path $root 'deps/torrent/LICENSE') (Join-Path $licenses 'anacrolix-torrent.LICENSE')

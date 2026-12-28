@@ -6,6 +6,7 @@ members = ["windows", "shared", "linux"]
 
 [workspace.package]
 version = "0.0.0" # stamped at release (Build-DesktopApp in scripts/Build.psm1); a dev build reads as older than any release
+license = "GPL-3.0-only" # as Stremio's shell, where the shared code comes from
 
 # The Linux app's release. The Windows app's is cargo's own.
 [profile.linux]

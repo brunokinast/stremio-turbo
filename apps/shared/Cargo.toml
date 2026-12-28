@@ -2,6 +2,7 @@
 name = "turbo-shared"
 version.workspace = true
 edition = "2021"
+license.workspace = true
 
 [dependencies]
 base64 = "0.22"

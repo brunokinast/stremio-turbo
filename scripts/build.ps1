@@ -74,6 +74,7 @@ Copy-Item (Join-Path $root 'apps/windows/libmpv-2.dll') $stage
 
 Step 'Licences'
 $licenses = New-Item -ItemType Directory -Force (Join-Path $stage 'licenses')
+Copy-Item (Join-Path $root 'apps/windows/LICENSE.md') $licenses
 Copy-Item (Join-Path $root 'ui/LICENSE.md') (Join-Path $licenses 'stremio-web.LICENSE.md')
 Copy-Item (Join-Path $root 'engine/LICENSE') (Join-Path $licenses 'rivulet-engine.LICENSE')
 Copy-Item (Join-Path $root 'deps/torrent/LICENSE') (Join-Path $licenses 'anacrolix-torrent.LICENSE')

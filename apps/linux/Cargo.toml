@@ -2,7 +2,7 @@
 name = "stremio-turbo-linux" # the Windows package has the short one; the app is stremio-turbo on both
 version.workspace = true
 edition = "2021"
-license = "GPL-2.0-only"
+license.workspace = true
 
 [[bin]]
 name = "stremio-turbo"
