@@ -15,6 +15,19 @@ import (
 type testOwners struct {
 	mu     sync.Mutex
 	owners map[string]map[string]bool // sourceKey -> owners
+	// files has a lock per file (sourceKey -> *sync.Mutex), held while its
+	// test is claimed and started, or let go and deleted: one step each, or a
+	// cancelled race deletes the test the next one just claimed, which then
+	// never measures it. Never taken with the service's lock held.
+	files sync.Map
+}
+
+// lock takes src's file lock and returns its unlock.
+func (t *testOwners) lock(src *RankedSource) func() {
+	l, _ := t.files.LoadOrStore(sourceKey(src), &sync.Mutex{})
+	mu := l.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 // add records owner on src's test.
@@ -83,11 +96,13 @@ type ownedHost struct {
 }
 
 func (h ownedHost) Test(src *RankedSource, startFraction float64) {
+	defer h.tests.lock(src)()
 	h.tests.add(src, h.owner)
 	h.Host.Test(src, startFraction)
 }
 
 func (h ownedHost) Drop(src *RankedSource) {
+	defer h.tests.lock(src)()
 	if h.tests.release(src, h.owner) {
 		h.Host.Drop(src)
 	}
