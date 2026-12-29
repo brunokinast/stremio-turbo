@@ -140,6 +140,8 @@ if ('linux' -in $Area) {
 }
 
 if ('android' -in $Area) {
+    Import-Module (Join-Path $PSScriptRoot 'Upstreams.psm1') -Force
+    Get-AndroidMediaBinaries # libmpv as scripts/binaries.json pins it, not an earlier build's
     # Unit tests and a debug APK (the Android SDK comes from ANDROID_HOME).
     $gradlew = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
     In apps/android { & $gradlew --console=plain test assembleDebug }
