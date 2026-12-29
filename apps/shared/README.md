@@ -14,6 +14,3 @@ A file belongs here when **at least two apps use it** and it has **no OS in it**
 
 ## Stremio's updates
 `mise run sync` brings them here too: `$ShellMap` in `scripts/Upstreams.psm1` says where each of Stremio's files is now. Moving another one here means adding it there in the same commit. The files keep Stremio's line endings (some are CRLF).
-
-## Licence
-GPL-3.0, as Stremio's shell: [LICENSE.md](LICENSE.md).
