@@ -8,6 +8,9 @@ A thin app, like the Windows and Android ones: it shows the shared UI (`ui/`) in
 - For H.264 and HEVC, FFmpeg with those decoders. Fedora's own `ffmpeg-free` leaves them out: install RPM Fusion's `ffmpeg`. For hardware decoding, the GPU's VA-API driver (`intel-media-driver`, or `mesa-va-drivers-freeworld`).
 - The other Stremio app closed: its server uses the engine's port, 11470, so only one of them runs at a time.
 
+## Install it
+[Download the Fedora package](https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-fedora.rpm) (Fedora 45, x64: the release it's built on) and run `sudo dnf install ./StremioTurbo-fedora.rpm`. A newer one installs over it.
+
 ## Build it
 [mise](https://mise.jdx.dev) installs the pinned toolchains (`mise install`). The libraries come from the distribution; on Fedora:
 
@@ -19,7 +22,7 @@ sudo dnf install gcc gcc-c++ git meson ninja-build python3-jinja2 rpm-build \
   vulkan-loader-devel wayland-devel wayland-protocols-devel webkitgtk6.0-devel
 ```
 
-With RPM Fusion's FFmpeg installed, take its `ffmpeg-devel` instead of `ffmpeg-free-devel`. CI builds and tests the app in Fedora with the same packages: a new one goes in `.github/workflows/ci.yml` too.
+With RPM Fusion's FFmpeg installed, take its `ffmpeg-devel` instead of `ffmpeg-free-devel`. CI builds and tests the app in Fedora with the same packages: a new one goes in `.github/actions/fedora/action.yml` too.
 
 ```
 mise run build:linux          # the whole app in out/linux/stage; run stage/stremio-turbo

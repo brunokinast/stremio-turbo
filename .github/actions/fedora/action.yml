@@ -1,0 +1,17 @@
+name: Fedora
+description: "What building the Linux app's package needs from Fedora, for a job in a Fedora container (needs git and the checkout first)"
+
+runs:
+  using: composite
+  steps:
+    - name: Packages (apps/linux/README.md lists them)
+      shell: bash
+      run: >-
+        dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ git meson ninja-build python3-jinja2 rpm-build
+        alsa-lib-devel ffmpeg-free-devel gtk4-devel lcms2-devel libarchive-devel libass-devel
+        libdisplay-info-devel libdovi-devel libdrm-devel libshaderc-devel libunwind-devel libva-devel
+        libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel pipewire-devel pulseaudio-libs-devel
+        vulkan-loader-devel wayland-devel wayland-protocols-devel webkitgtk6.0-devel
+    - name: Let git read the checkout (the container's user doesn't own it)
+      shell: bash
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"

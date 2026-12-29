@@ -158,27 +158,22 @@ jobs:
     container: registry.fedoraproject.org/fedora:45
     timeout-minutes: 30
     steps:
-      - name: Packages (apps/linux/README.md lists them)
-        run: >-
-          dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ git meson ninja-build python3-jinja2
-          alsa-lib-devel ffmpeg-free-devel gtk4-devel lcms2-devel libarchive-devel libass-devel
-          libdisplay-info-devel libdovi-devel libdrm-devel libshaderc-devel libunwind-devel libva-devel
-          libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel pipewire-devel pulseaudio-libs-devel
-          vulkan-loader-devel wayland-devel wayland-protocols-devel webkitgtk6.0-devel
+      - run: dnf install -y git # before the checkout: without it there is no repository
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Let git read the checkout (the container's user doesn't own it)
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/fedora
       - uses: ./.github/actions/toolchain
         with:
-          install_args: rust node aqua:PowerShell/PowerShell # the engine-process tests run node
+          install_args: rust node pnpm go aqua:PowerShell/PowerShell
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps
           shared-key: linux
           save-if: ${{ github.event_name == 'push' }}
       - run: pwsh -NoProfile -File scripts/test.ps1 linux
-      - name: The app as its package has it
-        run: LIBMPV_DIR="$PWD/out/linux/libmpv" cargo build --locked --profile linux --manifest-path apps/Cargo.toml -p stremio-turbo-linux
+      - name: The package, as the Release workflow builds it
+        run: pwsh -NoProfile -File scripts/build-linux.ps1 -Rpm
+      - name: It installs
+        run: dnf install -y ./out/linux/*.rpm && ! ldd /usr/lib64/stremio-turbo/stremio-turbo | grep 'not found'
 
   # The whole Android app, as a PC builds it (scripts/build-android.ps1 through scripts/Build.psm1):
   # unit tests, the UI, the engine library from the NDK apps/android pins, and the debug APK,

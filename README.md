@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>Stremio for Windows and Android, rebuilt for speed.</b><br>
+  <b>Stremio for Windows, Android and Linux, rebuilt for speed.</b><br>
   It races the sources and plays the fastest one that keeps up, on a faster open-source torrent engine,<br>
   and casts to the TV in the room with nothing to install on it.
 </p>
@@ -13,7 +13,8 @@
   <a href="https://github.com/brunokinast/stremio-turbo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/brunokinast/stremio-turbo/ci.yml?branch=main&style=flat-square&label=tests" alt="Tests status"></a>
   <img src="https://img.shields.io/badge/Windows%2010%20·%2011-x64-171a21?style=flat-square" alt="Windows 10 and 11, x64">
   <img src="https://img.shields.io/badge/Android%2010+-arm64-171a21?style=flat-square" alt="Android 10 and later, arm64">
-  <img src="https://img.shields.io/badge/licence-GPL--3.0%20·%20GPL--2.0%20·%20MIT%20·%20MPL--2.0-171a21?style=flat-square" alt="Licences: GPL-3.0, GPL-2.0, MIT, MPL-2.0">
+  <img src="https://img.shields.io/badge/Fedora%2045-x64-171a21?style=flat-square" alt="Fedora 45, x64">
+  <img src="https://img.shields.io/badge/licence-GPL--3.0-171a21?style=flat-square" alt="Licence: GPL-3.0">
 </p>
 
 <hr>
@@ -21,9 +22,10 @@
 <p align="center">
   <a href="https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-x64.exe"><img src="docs/readme/button-download.png" alt="Download for Windows" height="60"></a>
   <a href="https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-android.apk"><img src="docs/readme/button-download-android.png" alt="Download for Android" height="60"></a>
+  <a href="https://github.com/brunokinast/stremio-turbo/releases/latest/download/StremioTurbo-fedora.rpm"><img src="docs/readme/button-download-fedora.png" alt="Download for Fedora" height="60"></a>
 </p>
 
-<p align="center"><sub>Windows Defender may flag the installer: it isn't code-signed yet. The Windows app updates itself, and every update is verified.<br>On Android, install the APK (allow installs from your browser or files app); a newer APK installs over it, keeping your downloads.<br><a href="#how-its-built">How it's built ↓</a></sub></p>
+<p align="center"><sub>Windows Defender may flag the installer: it isn't code-signed yet. The Windows app updates itself, and every update is verified.<br>On Android, install the APK (allow installs from your browser or files app); a newer APK installs over it, keeping your downloads.<br>On Fedora, <code>sudo dnf install ./StremioTurbo-fedora.rpm</code>; most video also needs RPM Fusion's <code>ffmpeg</code> (<a href="apps/linux/README.md">what it needs, and what it lacks</a>).<br><a href="#how-its-built">How it's built ↓</a></sub></p>
 
 <hr>
 
@@ -31,7 +33,7 @@
 
 ## Features
 
-The same app on both: every feature below works on Windows and on Android.
+The same app everywhere: every feature below works on Windows and on Android, and the Linux app shares them all but [a few](apps/linux/README.md#not-there).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-race-dark.gif">
@@ -94,11 +96,11 @@ Every run, and how fair the test is: [BENCHMARK.md](BENCHMARK.md).
 
 ## How it's built
 
-Every layer of Stremio, forked, improved and shipped as one Windows installer and one Android app. Both apps host the same UI and engine; what differs is a capability in their bridge, never a fork of a feature. A Linux app (Fedora, Wayland) can be built from source: [apps/linux](apps/linux/README.md).
+Every layer of Stremio, forked, improved and shipped as a Windows installer, an Android app and a Fedora package. All three host the same UI and engine; what differs is a capability in their bridge, never a fork of a feature.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/stack-dark.png">
-  <img src="docs/readme/stack-light.png" alt="Four layers, shipped as a Windows installer and an Android APK. Windows and Android apps (Windows a fork of stremio-shell-ng, Android new): mpv on both, one bridge contract, signed releases. Web UI (fork of stremio-web): races the sources, downloads, swaps a slow source mid-episode. Streaming server (rivulet-engine, replacing Stremio's closed server.js): live source tests, casts to TVs. Torrent engine (fork of anacrolix/torrent and go-utp): 8× download speed, uTP acks the whole reorder buffer, the player's bytes first." width="100%">
+  <img src="docs/readme/stack-light.png" alt="Four layers, shipped as a Windows installer, an Android APK and a Fedora package. Windows, Android and Linux apps (Windows a fork of stremio-shell-ng, the others new): mpv in all, one bridge contract, signed updates. Web UI (fork of stremio-web): races the sources, downloads, swaps a slow source mid-episode. Streaming server (rivulet-engine, replacing Stremio's closed server.js): live source tests, casts to TVs. Torrent engine (fork of anacrolix/torrent and go-utp): 8× download speed, uTP acks the whole reorder buffer, the player's bytes first." width="100%">
 </picture>
 
 **A few decisions worth a look**
@@ -113,7 +115,7 @@ Every layer of Stremio, forked, improved and shipped as one Windows installer an
 
 **Quality.** About 2,400 tests (Go, Jest, Rust, Kotlin) on every change, run by CI for the folders it touches, plus the race detector on the engine and a bridge conformance run inside each app; 57 findings documents with before-and-after numbers.
 
-**Stack.** Go · Rust · Kotlin · React · TypeScript · WebView2 · Android WebView · mpv · FFmpeg · anacrolix/torrent · Inno Setup · GitHub Actions
+**Stack.** Go · Rust · Kotlin · React · TypeScript · WebView2 · Android WebView · WebKitGTK · mpv · FFmpeg · anacrolix/torrent · Inno Setup · GitHub Actions
 
 <br>
 
@@ -133,7 +135,7 @@ mise run sync        # merge every original project's latest code
 mise run release x.y.z  # CI-checked main, built and published by the Release workflow
 ```
 
-Each folder keeps its project's licence (`ui/` GPL-2.0, `engine/` MIT, `deps/` MPL-2.0, the Windows and Linux apps GPL-3.0), and the rest of the repository is GPL-2.0: see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
+Licensed under [GPL-3.0](LICENSE), except the original projects' folders, which keep their own licences (`ui/`, `engine/`, `deps/`): see [NOTICE.md](NOTICE.md). Upstreams and how to sync them: [UPSTREAMS.md](UPSTREAMS.md).
 
 <br>
 

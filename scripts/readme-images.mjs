@@ -9,7 +9,8 @@
 //       the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 first.
 //   node scripts/readme-images.mjs compose
 //       Renders the banner, the download button and the benchmark chart (light and dark) with
-//       headless Chrome (or Edge), from bench.json and the captures.
+//       headless Chrome (or Edge), from bench.json and the captures. `compose static`: only the
+//       layers and the buttons, which need no captures.
 //
 // No dependencies: Node 24 (fetch, WebSocket) and the Edge that ships with Windows.
 import { spawn, spawnSync } from 'node:child_process';
@@ -747,7 +748,7 @@ function statsHtml(b, theme) {
 // How it's built: every layer of Stremio, forked and improved, bundled by one installer.
 const STACK = [
     // Top to bottom.
-    { name: 'Windows and Android apps', origin: 'fork of stremio-shell-ng · Android: new', tags: ['mpv on both', 'one bridge contract', 'signed releases'] },
+    { name: 'Windows, Android and Linux apps', origin: 'fork of stremio-shell-ng · two new', tags: ['mpv in all', 'one bridge contract', 'signed updates'] },
     { name: 'Web UI', fork: 'stremio-web', tags: ['races the sources', 'swaps a slow source mid-episode', 'downloads'] },
     { name: 'Streaming server', fork: 'rivulet-engine', tags: ['replaces the closed server.js', 'live source tests', 'casts to TVs'] },
     { name: 'Torrent engine', fork: 'anacrolix/torrent + go-utp', tags: ['8× download speed', 'uTP acks the whole reorder buffer', "player's bytes first, by deadline"] },
@@ -791,7 +792,7 @@ function stackHtml(theme, iconPng) {
         .sync { position: absolute; bottom: 8px; right: 22px; font: 12px Consolas, 'Cascadia Mono', monospace; color: ${t.muted}; }
         .box { padding-bottom: 34px; }
     </style></head><body><div class="box">
-        <div class="badge"><img src="${img}">StremioTurbo-x64.exe <span class="sep">·</span> StremioTurbo-android.apk <span class="sep">·</span> signed releases</div>
+        <div class="badge"><img src="${img}">StremioTurbo-x64.exe <span class="sep">·</span> StremioTurbo-android.apk <span class="sep">·</span> StremioTurbo-fedora.rpm</div>
         <div class="stack">${slabs}</div>
         <div class="sync">↻ kept on every original project's latest code</div>
     </div></body></html>`;
@@ -956,6 +957,19 @@ function makeGif(mp4, gif, pre = '', width = 640) {
     spawnSync(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp4, '-vf', vf, gif], { stdio: 'inherit' });
 }
 
+// The images that need no capture: the layers and the download buttons.
+async function renderStatic(e, icon = path.join(ROOT, 'apps', 'windows', 'images', 'stremio.png')) {
+    for (const theme of ['light', 'dark']) await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));
+    await e.render(buttonHtml(), 300, 64, path.join(DOCS, 'button-download.png'));
+    await e.render(buttonHtml('Download for Android'), 300, 64, path.join(DOCS, 'button-download-android.png'));
+    await e.render(buttonHtml('Download for Fedora'), 300, 64, path.join(DOCS, 'button-download-fedora.png'));
+}
+
+async function composeStatic() {
+    const e = await edge();
+    try { await renderStatic(e); } finally { await e.close(); }
+}
+
 // compose [set]: the chart, the button, and the set's banner and GIFs into docs/readme. A set
 // named "<set>-blur" is made from <set>'s clips with the picture blurred from the cut to the
 // player on (the pages stay sharp, and so does the engine clip's stopwatch).
@@ -968,12 +982,8 @@ async function compose(set = 'library') {
     const e = await edge();
     try {
         const icon = path.join(ROOT, 'apps', 'windows', 'images', 'stremio.png');
-        for (const theme of ['light', 'dark']) {
-            await e.render(statsHtml(b, theme), 800, null, path.join(DOCS, `stats-${theme}.png`));
-            await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));
-        }
-        await e.render(buttonHtml(), 300, 64, path.join(DOCS, 'button-download.png'));
-        await e.render(buttonHtml('Download for Android'), 300, 64, path.join(DOCS, 'button-download-android.png'));
+        for (const theme of ['light', 'dark']) await e.render(statsHtml(b, theme), 800, null, path.join(DOCS, `stats-${theme}.png`));
+        await renderStatic(e, icon);
         // The feature cards: a still for the chart, GIFs with the clip under the card's hole.
         const tmp = path.join(RAW, 'cards');
         fs.mkdirSync(tmp, { recursive: true });
@@ -1067,10 +1077,7 @@ async function composePhone() {
     if (!fs.existsSync(dir)) throw new Error('no out/readme/phone: put home.png, details.png and controller.png there');
     const e = await edge();
     try {
-        const icon = path.join(ROOT, 'apps', 'windows', 'images', 'stremio.png');
-        for (const theme of ['light', 'dark']) await e.render(stackHtml(theme, icon), 960, null, path.join(DOCS, `stack-${theme}.png`));
-        await e.render(buttonHtml(), 300, 64, path.join(DOCS, 'button-download.png'));
-        await e.render(buttonHtml('Download for Android'), 300, 64, path.join(DOCS, 'button-download-android.png'));
+        await renderStatic(e);
         for (const f of PHONE_FEATURES) {
             for (const theme of ['light', 'dark']) {
                 const out = path.join(DOCS, `card-${f.name}-${theme}.png`);
@@ -1086,6 +1093,7 @@ async function composePhone() {
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'bench' && args.length === 2) bench(...args);
 else if (mode === 'compose' && args[0] === 'phone') await composePhone();
+else if (mode === 'compose' && args[0] === 'static') await composeStatic();
 else if (mode === 'compose') await compose(...args);
 else if (mode === 'capture') await capture(args);
 else {
