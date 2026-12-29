@@ -123,7 +123,9 @@ type tcpSocket struct {
 
 type listenFunc func(n network, addr string, f firewallCallback, logger *slog.Logger) (socket, error)
 
-const listenAllRetryLimit = 150
+// Windows hands out dynamic TCP ports in order, and can reserve hundreds in a row for UDP only: 150
+// tries all fell in such a range (CI, 0.05 s). A try takes a fraction of a millisecond.
+const listenAllRetryLimit = 2000
 
 func listenAllWithListenFunc(
 	networks []network,
