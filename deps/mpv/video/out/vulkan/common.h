@@ -32,6 +32,7 @@
 struct mpvk_ctx {
     pl_log pllog;
     pl_vk_inst vkinst;
+    bool keep_vkinst; // set before mpvk_init: vkinst is the one these contexts share, never destroyed
     pl_vulkan vulkan;
     pl_gpu gpu; // points to vulkan->gpu for convenience
     pl_swapchain swapchain;

@@ -1,9 +1,9 @@
 # The bridge: how the UI talks to an app
 
-Stremio Turbo's features live once, in the shared UI (`ui/`) and engine (`engine/`). Each native app (`apps/windows`, `apps/android`) is a thin host: it starts the engine, shows the UI in a web view, plays video with a player behind it, and answers the UI over this bridge. `bridge.schema.json` is the source of truth for every message; this page explains it.
+Stremio Turbo's features live once, in the shared UI (`ui/`) and engine (`engine/`). Each native app (`apps/windows`, `apps/android`, `apps/linux`) is a thin host: it starts the engine, shows the UI in a web view, plays video with a player behind it, and answers the UI over this bridge. `bridge.schema.json` is the source of truth for every message; this page explains it.
 
 ## The envelope
-The UI finds the bridge at `globalThis.chrome.webview` (WebView2's object on Windows; the Android app defines the same object). Messages are JSON strings.
+The UI finds the bridge at `globalThis.chrome.webview` (WebView2's object on Windows; the Android and Linux apps define the same object). Messages are JSON strings.
 
 | Direction | Message |
 |---|---|
@@ -26,14 +26,19 @@ The player half speaks mpv's vocabulary, whatever the player: `mpv-observe-prop`
 - **`backgroundDownloads`:** the engine keeps downloading after the app closes (Windows: it outlives the app until downloads finish). Android sets it: kept files go on in a user-initiated job (Android 14+) or a foreground service (10–13), with the app out of sight only on Wi-Fi; the notification says "Waiting for Wi-Fi" otherwise (research/findings/53).
 - **Subtitles:** on `mediacodec_embed` mpv can't draw on the frame, so the app draws the current text line (`sub-text/ass`) natively between the video and the UI, following `sub-scale`, `sub-pos`, the colours and `sub-bold`. On `gpu-next` mpv draws them itself.
 
+## Linux notes
+- **The shim:** a document-start script in the top frame defines `chrome.webview` over a WebKit message handler. Each message carries a token only that script knows, so another frame can't use the bridge. It also defines `window.qt.webChannelTransport`, as on Android.
+- **The app owns the output:** the UI's `vo` is ignored (always `gpu-next`), and `hwdec` `auto-copy` becomes `auto`: mpv draws on its own surface below the page, so frames stay on the GPU.
+- **`media.status`, `media.metadata`, `media-key`:** the desktop's media controls (MPRIS).
+
 ## Required and optional
 The tables at the end list every entry. Every entry in the schema is `required` or not. An app must implement every required method, signal, property and command. An optional method is tied to a capability or simply ignored by an app without the feature (the `discord-*` methods, for example).
 
 ## The checks
 - `ui/tests/bridgeContract.test.js`: the UI uses exactly what the schema lists (part of `mise run test:ui`).
-- `apps/windows/src/stremio_app/contract.rs`: the Windows app accepts every required mpv property with the schema's type and sends a handshake the schema knows (`mise run test:windows`).
+- `apps/shared/src/contract.rs`: the desktop apps accept every required mpv property with the schema's type, and each one's own test checks that the schema knows the handshake it sends (`mise run test:windows`, `mise run test:linux`).
 - `apps/android/.../PlayerPropsTest.kt`: the Android app accepts every required mpv property with the schema's type, and nothing outside the schema (`mise run test:android`).
-- `conformance/`: a page that drives a real app through the bridge with a test clip (`media/test.mkv`): INIT, play, observe, pause, seek, tracks, speed, end of file, start offset, the in-place swap (`loadfile replace`), the start hold (`cache-pause-initial`, `cache-pause-wait`), stop, fullscreen. `mise run test:contract windows` or `android` (build the app first; close Stremio Turbo for the Windows run). CI runs it on Windows with `--vo=null` (no GPU).
+- `conformance/`: a page that drives a real app through the bridge with a test clip (`media/test.mkv`): INIT, play, observe, pause, seek, tracks, speed, end of file, start offset, the in-place swap (`loadfile replace`), the start hold (`cache-pause-initial`, `cache-pause-wait`), stop, fullscreen. `mise run test:contract windows`, `linux` or `android` (build the app first; close Stremio Turbo for the Windows and Linux runs). CI runs it on Windows with `--vo=null` (no GPU).
 
 ## Changing the bridge
 1. Change `bridge.schema.json` first.

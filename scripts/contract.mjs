@@ -1,7 +1,9 @@
 // Runs the bridge conformance page (apps/contract/conformance) inside a host app and reports the
-// verdict: node scripts/contract.mjs windows|android [--timeout=120] [--vo=null]
+// verdict: node scripts/contract.mjs windows|linux|android [--timeout=120] [--vo=null]
 //   windows  the built apps/windows app (mise run build first), in --development mode: it loads the
 //            page and starts no engine. Refuses while the installed Stremio Turbo is running.
+//   linux    the same with the built apps/linux app (mise run build:linux first), or the one
+//            --exe names; it needs a Wayland session.
 //   android  the debug app on the connected device or emulator (adb), via adb reverse.
 // Exits 0 when every check passed.
 import { createServer } from 'node:http';
@@ -14,8 +16,8 @@ const PAGE = path.join(ROOT, 'apps', 'contract', 'conformance');
 const target = process.argv[2];
 const opt = Object.fromEntries(process.argv.slice(3).map((a) => a.replace(/^--/, '').split('=')));
 const timeout = Number(opt.timeout || 120) * 1000;
-if (!['windows', 'android'].includes(target)) {
-    console.error('usage: node scripts/contract.mjs windows|android [--timeout=120] [--vo=null]');
+if (!['windows', 'linux', 'android'].includes(target)) {
+    console.error('usage: node scripts/contract.mjs windows|linux|android [--timeout=120] [--vo=null] [--exe=path]');
     process.exit(2);
 }
 
@@ -69,8 +71,8 @@ let stop = () => {};
 // no capability for it, so the page never asks.
 let setDisplay = () => {};
 if (target === 'windows') {
-    const exe = path.join(ROOT, 'apps', 'windows', 'target', 'x86_64-pc-windows-msvc', 'release', 'stremio-turbo.exe');
-    try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build (or cargo build --release) first`); process.exit(2); }
+    const exe = path.join(ROOT, 'apps', 'target', 'x86_64-pc-windows-msvc', 'release', 'stremio-turbo.exe');
+    try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build first`); process.exit(2); }
     const running = execFileSync('tasklist', ['/FI', 'IMAGENAME eq stremio-turbo.exe', '/NH'], { encoding: 'utf8' });
     if (running.includes('stremio-turbo.exe')) {
         console.error('Stremio Turbo is running: close it first (the app allows one instance).');
@@ -80,6 +82,21 @@ if (target === 'windows') {
     const env = { ...process.env, PATH: `${path.join(ROOT, 'apps', 'windows')};${process.env.PATH}` };
     const app = spawn(exe, ['--development', `--webui-url=${pageUrl}`], { stdio: 'ignore', env });
     stop = () => { try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ } };
+} else if (target === 'linux') {
+    const exe = path.resolve(opt.exe || path.join(ROOT, 'out', 'linux', 'stage', 'stremio-turbo'));
+    try { statSync(exe); } catch { console.error(`${exe} is missing: run mise run build:linux first`); process.exit(2); }
+    let running = true;
+    try { execFileSync('pgrep', ['-x', 'stremio-turbo']); } catch { running = false; }
+    if (running) {
+        console.error('Stremio Turbo is running: close it first (the app allows one instance).');
+        process.exit(2);
+    }
+    const app = spawn(exe, ['--development', `--webui-url=${pageUrl}`], { stdio: ['ignore', 'ignore', 'inherit'] });
+    app.on('exit', (code, signal) => {
+        console.log(`the app exited (${signal || code})`);
+        resolveVerdict(null);
+    });
+    stop = () => app.kill();
 } else {
     const pkg = 'br.com.kinast.stremioturbo';
     const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' });
@@ -104,7 +121,7 @@ const result = await Promise.race([verdict, timer]);
 stop();
 server.close();
 if (!result) {
-    console.error(`no verdict within ${timeout / 1000} s (did the page load? is the bridge there?)`);
+    console.error(`no verdict (waited up to ${timeout / 1000} s: did the page load? is the bridge there?)`);
     process.exit(1);
 }
 const failed = result.checks.filter((c) => !c.ok);

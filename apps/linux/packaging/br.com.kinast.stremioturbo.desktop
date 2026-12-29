@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Stremio Turbo
+GenericName=Media Player
+Comment=Watch films, series and live TV from your Stremio add-ons
+Comment[pt_BR]=Assista a filmes, séries e TV ao vivo dos seus add-ons do Stremio
+Exec=stremio-turbo %u
+Icon=br.com.kinast.stremioturbo
+Categories=AudioVideo;Video;Player;TV;
+Keywords=movies;series;streaming;torrent;
+MimeType=x-scheme-handler/stremio;x-scheme-handler/magnet;application/x-bittorrent;
+StartupWMClass=br.com.kinast.stremioturbo
+SingleMainWindow=true

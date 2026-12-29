@@ -10,7 +10,7 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf};
 
-use crate::stremio_app::constants::STREMIO_SERVER_DEV_MODE;
+use crate::constants::STREMIO_SERVER_DEV_MODE;
 
 pub const HEADER: &str = "X-Turbo-Key";
 

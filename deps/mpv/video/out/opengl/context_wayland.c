@@ -187,7 +187,9 @@ static void wayland_egl_uninit(struct ra_ctx *ctx)
         eglDestroyContext(p->egl_display, p->egl_context);
         p->egl_context = NULL;
     }
-    eglTerminate(p->egl_display);
+    // Embedded, the display is the host's connection, and EGL gives both the same EGLDisplay.
+    if (!ctx->vo->wl || !ctx->vo->wl->parent)
+        eglTerminate(p->egl_display);
 
     vo_wayland_uninit(ctx->vo);
 }

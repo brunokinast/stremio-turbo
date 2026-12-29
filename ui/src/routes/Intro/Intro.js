@@ -9,7 +9,7 @@ const Modal = require('stremio/router/Modal');
 const { useCore } = require('stremio/core');
 const { useBinaryState } = require('stremio/common');
 const { default: useRouteFocused } = require('stremio/common/useRouteFocused');
-const { Button, Image, Checkbox } = require('stremio/components');
+const { Button, Image, Checkbox, HorizontalNavBar } = require('stremio/components');
 const CredentialsTextInput = require('./CredentialsTextInput');
 const PasswordResetModal = require('./PasswordResetModal');
 const useFacebookLogin = require('./useFacebookLogin');
@@ -291,6 +291,7 @@ const Intro = () => {
     return (
         <div className={styles['intro-container']}>
             <div className={styles['background-container']} />
+            <HorizontalNavBar className={styles['nav-bar']} route={'intro'} backButton={true} />
             <div className={styles['heading-container']}>
                 <div className={styles['logo-container']}>
                     <Image className={styles['logo']} src={require('/assets/images/logo.png')} alt={' '} />

@@ -5,7 +5,8 @@
 *.dll binary
 *.mkv binary
 
-# Keep the Windows app's files byte-for-byte as upstream has them (some are CRLF),
-# so upstream merges stay small.
+# Keep the files that come from the Windows app's upstream byte-for-byte as it has them (some are
+# CRLF), so upstream merges stay small.
 /apps/windows/** -text
+/apps/shared/** -text
 *.bat text eol=crlf

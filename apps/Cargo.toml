@@ -1,0 +1,15 @@
+# The desktop apps and the code they share. No OS can build every member (windows needs Windows,
+# linux needs GTK), so always name the packages: cargo build -p stremio-turbo.
+[workspace]
+resolver = "2"
+members = ["windows", "shared", "linux"]
+
+[workspace.package]
+version = "0.0.0" # stamped at release (Build-DesktopApp in scripts/Build.psm1); a dev build reads as older than any release
+license = "GPL-3.0-only" # as Stremio's shell, where the shared code comes from
+
+# The Linux app's release. The Windows app's is cargo's own.
+[profile.linux]
+inherits = "release"
+lto = "thin"
+strip = "debuginfo"

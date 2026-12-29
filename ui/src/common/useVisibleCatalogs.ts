@@ -39,7 +39,13 @@ const useVisibleCatalogs = ({ catalogs, loadRange, leadingRows = 0, preloadRows 
 
     useLayoutEffect(() => {
         measure();
-        return () => onScroll.cancel();
+        // Another size shows other rows: an enlarged window, or one shown after a hidden start.
+        const observer = new ResizeObserver(onScroll);
+        if (scrollContainerRef.current) observer.observe(scrollContainerRef.current);
+        return () => {
+            observer.disconnect();
+            onScroll.cancel();
+        };
     }, [measure, onScroll]);
 
     return { catalogRows, scrollContainerRef, onScroll };

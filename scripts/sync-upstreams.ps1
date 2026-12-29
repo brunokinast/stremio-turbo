@@ -21,10 +21,13 @@ foreach ($u in $Upstreams) {
     $n = Get-UpstreamBehind $u $head
     if (-not $n) { Write-Host "$($u.Prefix): up to date"; continue }
     Write-Host "$($u.Prefix): merging $n upstream commit(s)" -ForegroundColor Cyan
-    $short = $head.Commit.Substring(0, 9)
-    $message = "Merge upstream $($u.Url -replace '^https://github.com/|\.git$') $($u.Branch) ($short) into $($u.Prefix)/"
-    # A subtree merge: the upstream tree lands under the folder, history kept.
-    git -C $root merge -s subtree "-Xsubtree=$($u.Prefix)" --no-edit -m $message $head.Commit
+    Merge-Upstream $u $head
+}
+
+# The shell's Cargo.lock isn't merged: the desktop apps' own takes what the merged manifest asks for.
+cargo metadata --format-version 1 --manifest-path (Join-Path $root 'apps/Cargo.toml') | Out-Null
+if (git -C $root status --porcelain apps/Cargo.lock) {
+    git -C $root commit -m "apps: Cargo.lock has what the merged manifests ask for" apps/Cargo.lock
 }
 
 $core = Get-CoreWebVersions

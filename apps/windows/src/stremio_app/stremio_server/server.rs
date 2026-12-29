@@ -1,10 +1,13 @@
-use super::process::{ServerEvent, ServerProcess};
 use crate::stremio_app::api_key;
 use crate::stremio_app::constants::{DEV_ENDPOINT, STREMIO_SERVER_DEV_MODE};
 use flume::{Receiver, Sender};
 use native_windows_gui::{self as nwg, PartialUi};
 use std::{
     env, fs, os::windows::process::CommandExt, path::PathBuf, process::Command, time::Duration,
+};
+use turbo_shared::engine::{
+    adopt::adopt,
+    process::{ServerEvent, ServerProcess},
 };
 use winapi::um::winbase::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW};
 
@@ -46,43 +49,6 @@ impl StremioServer {
             .flat_map(|(_, events)| events.try_iter())
             .chain(self.process.iter().flat_map(ServerProcess::events))
     }
-}
-
-/// Takes over a server left running by a previous run (finishing downloads):
-/// it becomes this app's, and keeps running while the app does.
-/// Only an engine that proves it holds this app's key (api_key.rs): not
-/// whatever else answers on the port (another session's, another program).
-fn adopt() -> bool {
-    let Ok(client) = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(2))
-        .build()
-    else {
-        return false;
-    };
-    let key = api_key::api_key();
-    if let Some(key) = &key {
-        let nonce = api_key::nonce();
-        let proven = client
-            .get(format!("{DEV_ENDPOINT}/identity?nonce={nonce}"))
-            .send()
-            .ok()
-            .filter(|response| response.status().is_success())
-            .and_then(|response| response.json::<serde_json::Value>().ok())
-            .and_then(|body| body.get("proof").and_then(|p| p.as_str()).map(str::to_owned))
-            .is_some_and(|proof| proof == api_key::proof(key, &nonce));
-        if !proven {
-            return false;
-        }
-    }
-    let mut request = client
-        .post(format!("{DEV_ENDPOINT}/lifecycle"))
-        .json(&serde_json::json!({ "pid": std::process::id() }));
-    if let Some(key) = &key {
-        request = request.header(api_key::HEADER, key);
-    }
-    request
-        .send()
-        .is_ok_and(|response| response.status().is_success())
 }
 
 fn data_dir() -> Result<PathBuf, String> {

@@ -41,13 +41,15 @@ fn main() {
 
     //extract libmpv-2
     let target = std::env::var("TARGET").unwrap();
-    let (arch, archive, flags) = match target.as_str() {
-        "x86_64-pc-windows-msvc" => ("x64", "libmpv-2_x64.zip", "/LIBPATH:.\\mpv-x64"),
-        "aarch64-pc-windows-msvc" => ("arm64", "libmpv-2_arm64.zip", "/LIBPATH:.\\mpv-arm64"),
+    let (arch, archive, libmpv) = match target.as_str() {
+        "x86_64-pc-windows-msvc" => ("x64", "libmpv-2_x64.zip", "mpv-x64"),
+        "aarch64-pc-windows-msvc" => ("arm64", "libmpv-2_arm64.zip", "mpv-arm64"),
         _ => panic!("Unsupported target {}", target),
     };
     println!("cargo:rustc-env=ARCH={}", arch);
-    println!("cargo:rustc-link-arg={}", flags);
+    // Absolute: the linker runs in the workspace's folder (apps/), not in this one.
+    let libmpv = env::current_dir().unwrap().join(libmpv);
+    println!("cargo:rustc-link-arg=/LIBPATH:{}", libmpv.display());
     let archive = fs::read(archive).unwrap();
     let target_dir = PathBuf::from(".");
     zip_extract::extract(Cursor::new(archive), &target_dir, true).ok();

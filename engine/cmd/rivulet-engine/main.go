@@ -52,6 +52,7 @@ func main() {
 		}
 	}
 
+	outliveOutput()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -71,6 +72,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "rivulet-engine:", err)
 		os.Exit(1)
 	}
+}
+
+// outliveOutput keeps a write to stdout or stderr from ending the process once
+// whoever read them is gone: outside Windows, Go exits on the SIGPIPE of those
+// two. An app that bundles the server reads them through a pipe, and the server
+// outlives it while it finishes downloads.
+func outliveOutput() {
+	signal.Ignore(syscall.SIGPIPE)
 }
 
 // openLogFile starts a new log at path, keeping the previous run's (a server

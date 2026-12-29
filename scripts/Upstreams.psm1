@@ -5,6 +5,20 @@
 $ErrorActionPreference = 'Stop'
 $script:root = Split-Path -Parent $PSScriptRoot
 
+# The shell's files that aren't at their own path under apps/windows here: the Linux app uses these
+# too, so they're in apps/shared. $null: not merged, the desktop apps have one lock (apps/Cargo.lock).
+$script:ShellMap = @{
+    'Cargo.lock' = $null
+    'src/stremio_app/constants.rs' = 'apps/shared/src/constants.rs'
+    'src/stremio_app/discord.rs' = 'apps/shared/src/discord.rs'
+    'src/stremio_app/ipc.rs' = 'apps/shared/src/bridge.rs'
+    'src/stremio_app/mpv_config.rs' = 'apps/shared/src/mpv_config.rs'
+    'src/stremio_app/open_media.rs' = 'apps/shared/src/open_media.rs'
+    'src/stremio_app/stremio_player/communication.rs' = 'apps/shared/src/player/messages.rs'
+    'src/stremio_app/stremio_player/communication_tests.rs' = 'apps/shared/src/player/messages_tests.rs'
+    'src/stremio_app/stremio_server/process.rs' = 'apps/shared/src/engine/process.rs'
+}
+
 # Every folder that tracks an original project. The shell comes in filtered
 # (no binaries); the others are merged as they are.
 $script:Upstreams = @(
@@ -14,7 +28,7 @@ $script:Upstreams = @(
     [pscustomobject]@{ Prefix = 'deps/go-utp'; Remote = 'up-utp'; Url = 'https://github.com/anacrolix/go-utp.git'; Branch = 'master'; Filtered = $false }
     # mpv's release branch matching libmpv-android's pinned FFmpeg and libplacebo (scripts/libmpv-android.sh).
     [pscustomobject]@{ Prefix = 'deps/mpv'; Remote = 'up-mpv'; Url = 'https://github.com/mpv-player/mpv.git'; Branch = 'release/0.42'; Filtered = $false }
-    [pscustomobject]@{ Prefix = 'apps/windows'; Remote = $null; Url = 'https://github.com/Stremio/stremio-shell-ng.git'; Branch = 'main'; Filtered = $true }
+    [pscustomobject]@{ Prefix = 'apps/windows'; Remote = $null; Url = 'https://github.com/Stremio/stremio-shell-ng.git'; Branch = 'main'; Filtered = $true; Map = $script:ShellMap }
 )
 
 # Binaries (libmpv, ffmpeg, the closed server.js and its runtime) stay out of
@@ -80,6 +94,57 @@ function Get-UpstreamBehind($u, $head) {
     & git -C $script:root merge-base --is-ancestor $head.Commit HEAD
     if ($LASTEXITCODE -eq 0) { return 0 }
     return [int](Invoke-Git rev-list --count "HEAD..$($head.Commit)")
+}
+
+# Merges an upstream's new commits into its folder, history kept. A conflict throws, and stays in the
+# working tree to resolve and commit as after any merge.
+function Merge-Upstream($u, $head) {
+    $name = "$($u.Url -replace '^https://github.com/|\.git$') $($u.Branch) ($($head.Commit.Substring(0, 9)))"
+    $message = "Merge upstream $name into $($u.Prefix)/"
+    if (-not $u.Map) {
+        # A subtree merge: the upstream tree lands under the folder.
+        Invoke-Git merge --strategy=subtree "-Xsubtree=$($u.Prefix)" --no-edit "--message=$message" $head.Commit
+        return
+    }
+    # Some of its files are in other folders here. The same merge, on trees that have every file where
+    # we keep it: first the commit's two parents, then the files.
+    $base = Get-MappedTree $u (Invoke-Git merge-base HEAD $head.Commit)
+    $theirs = Get-MappedTree $u $head.Commit
+    Invoke-Git merge --strategy=ours --no-commit --no-ff "--message=$message" $head.Commit
+    $PSNativeCommandUseErrorActionPreference = $false # exit codes are checked here
+    Set-Item "env:GITHEAD_$theirs" $name # what conflict markers call it
+    & git -C $script:root merge-recursive $base '--' HEAD $theirs
+    if ($LASTEXITCODE -gt 1) {
+        # Nothing was merged: a commit now would say it was.
+        Invoke-Git merge --abort
+        throw "git merge-recursive failed: $name is not merged"
+    }
+    if ($LASTEXITCODE) { throw "$name has conflicts: resolve them, commit, and run this again" }
+    Invoke-Git commit --no-edit --quiet
+}
+
+# HEAD's tree with an upstream commit's files instead of ours, each where $u.Map has it.
+function Get-MappedTree($u, $commit) {
+    $env:GIT_INDEX_FILE = Join-Path $script:root 'out/cache/mapped.index' # not the working tree's
+    try {
+        Invoke-Git read-tree HEAD
+        Invoke-Git rm '-r' --cached --force --quiet $u.Prefix
+        Invoke-Git read-tree "--prefix=$($u.Prefix)/" $commit
+        foreach ($file in $u.Map.GetEnumerator()) {
+            $entry = Invoke-Git ls-files --stage "$($u.Prefix)/$($file.Key)" # <mode> <blob> 0 <path>
+            Invoke-Git update-index --force-remove "$($u.Prefix)/$($file.Key)"
+            if (-not $file.Value) { continue }
+            Invoke-Git update-index --force-remove $file.Value
+            if ($entry) {
+                $mode, $blob = ($entry -split '\s+')[0, 1]
+                Invoke-Git update-index --add --cacheinfo "$mode,$blob,$($file.Value)"
+            }
+        }
+        Invoke-Git write-tree
+    } finally {
+        Remove-Item $env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
+        Remove-Item env:GIT_INDEX_FILE
+    }
 }
 
 # The latest @stremio/stremio-core-web on npm, and the one ui/ uses.
@@ -172,4 +237,4 @@ function Get-AndroidMediaBinaries {
     Remove-Item -Recurse -Force $tmp
 }
 
-Export-ModuleMember -Function Get-UpstreamHead, Get-UpstreamBehind, Get-CoreWebVersions, Get-MediaBinaries, Get-AndroidMediaBinaries, Invoke-Git -Variable Upstreams
+Export-ModuleMember -Function Get-UpstreamHead, Get-UpstreamBehind, Merge-Upstream, Get-CoreWebVersions, Get-MediaBinaries, Get-AndroidMediaBinaries, Invoke-Git -Variable Upstreams

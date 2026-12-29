@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Shell) {
     $Shell = @(
-        (Join-Path $root 'apps\windows\target\x86_64-pc-windows-msvc\release\stremio-turbo.exe'),
+        (Join-Path $root 'apps\target\x86_64-pc-windows-msvc\release\stremio-turbo.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Stremio Turbo\stremio-turbo.exe')
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $Shell) { throw 'no shell: build it (scripts/build.ps1) or install Stremio Turbo' }

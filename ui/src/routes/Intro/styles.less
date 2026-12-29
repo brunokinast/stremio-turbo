@@ -31,6 +31,12 @@
         filter: blur(6rem);
     }
 
+    .nav-bar {
+        position: absolute;
+        top: 0;
+        left: var(--safe-area-inset-left);
+    }
+
     .heading-container {
         flex: none;
         display: flex;
@@ -275,7 +281,7 @@
 @media only screen and (max-width: @xsmall) {
     .intro-container {
         justify-content: initial;
-        padding-top: max(3rem, calc(var(--safe-area-inset-top) + 1.5rem));
+        padding-top: calc(var(--horizontal-nav-bar-size) + var(--safe-area-inset-top));
         padding-right: max(1.5rem, calc(var(--safe-area-inset-right) + 1rem));
         padding-bottom: max(3rem, calc(var(--safe-area-inset-bottom) + 1.5rem));
         padding-left: max(1.5rem, calc(var(--safe-area-inset-left) + 1rem));

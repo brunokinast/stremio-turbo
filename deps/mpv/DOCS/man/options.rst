@@ -3865,6 +3865,15 @@ Window
     ``--hwdec=mediacodec`` for direct rendering using MediaCodec, or with
     ``--vo=gpu --gpu-context=android`` (with or without ``--hwdec=mediacodec``).
 
+    On Wayland, the ID is interpreted as ``wl_surface *``. Pass it as a value
+    cast to ``intptr_t``. mpv draws on a desynchronized subsurface of it, over
+    the surface's own connection, and takes no input. Wayland doesn't tell a
+    client the size of another surface, so ``--geometry=<W>x<H>`` sets the
+    video's, in the parent surface's coordinates, and can be changed at runtime.
+    mpv commits the parent surface once, to add its subsurface: give it a
+    surface no other thread draws on (for example a subsurface of the window).
+    Only libmpv can use this.
+
     .. note::
 
         On win32, if desktop wallpaper transition occurs (e.g. setting desktop

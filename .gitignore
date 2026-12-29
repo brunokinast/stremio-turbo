@@ -2,6 +2,7 @@
 /build/
 node_modules/
 /research/data/
+/apps/target/
 /apps/windows/libmpv-2_x64.zip
 /mise.local.toml
 .gradle/

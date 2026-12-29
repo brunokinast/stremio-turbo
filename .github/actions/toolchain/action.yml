@@ -17,14 +17,13 @@ runs:
   steps:
     - name: Versions (mise.toml)
       id: versions
-      shell: pwsh
+      shell: bash # a job in a container has no pwsh until mise installs it
       run: |
-        $toml = Get-Content mise.toml -Raw
-        $mise = [regex]::Match($toml, '(?m)^min_version\s*=\s*"([^"]+)"').Groups[1].Value
-        $inno = [regex]::Match($toml, '(?m)^innosetup\s*=\s*"([^"]+)"').Groups[1].Value
-        if (-not $mise -or -not $inno) { throw 'mise.toml must pin min_version and [vars] innosetup' }
-        "mise=$mise" >> $env:GITHUB_OUTPUT
-        "innosetup=$inno" >> $env:GITHUB_OUTPUT
+        pin() { sed -nE "s/^$1 *= *\"([^\"]+)\".*/\1/p" mise.toml; }
+        mise=$(pin min_version) inno=$(pin innosetup)
+        if [ -z "$mise" ] || [ -z "$inno" ]; then echo 'mise.toml must pin min_version and [vars] innosetup'; exit 1; fi
+        echo "mise=$mise" >> "$GITHUB_OUTPUT"
+        echo "innosetup=$inno" >> "$GITHUB_OUTPUT"
     - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
       with:
         version: ${{ steps.versions.outputs.mise }}

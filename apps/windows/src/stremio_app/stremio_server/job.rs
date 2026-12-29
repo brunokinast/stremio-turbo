@@ -2,7 +2,6 @@ use once_cell::sync::OnceCell;
 use std::{
     io, mem,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    process::Child,
     ptr,
 };
 use winapi::um::{
@@ -39,24 +38,12 @@ impl ChildJob {
             Ok(job)
         }
     }
-
-    /// Closing an attempt's job stops the server and its descendants, not the shell.
-    pub fn assign(child: &Child) -> io::Result<Self> {
-        let job = Self::new(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
-        if unsafe {
-            AssignProcessToJobObject(job.0.as_raw_handle() as _, child.as_raw_handle() as _)
-        } == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(job)
-    }
 }
 
 pub fn protect_shell() -> io::Result<()> {
-    // Keep the existing shell-wide exit protection, including the interval between
-    // spawning a server and assigning it to the attempt's job. Windows closes this
-    // static handle at process exit, after the UI has finished dropping.
+    // The processes the shell starts end with it, except those that break away from its
+    // job (the engine). Windows closes this static handle at process exit, after the UI
+    // has finished dropping.
     static SHELL_JOB: OnceCell<ChildJob> = OnceCell::new();
     SHELL_JOB
         .get_or_try_init(|| {
