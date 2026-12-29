@@ -34,7 +34,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
-          sudo pip3 install --break-system-packages meson
+          # Pinned: 1.13 writes an empty -rpath in cross builds, which takes the next flag
+          # (-Bsymbolic) as its value, and the 32-bit ARM link fails.
+          sudo pip3 install --break-system-packages meson==1.12.1
       # The dependencies a full build installs (FFmpeg, libplacebo, libass, ...), per ABI: with them
       # restored, the script rebuilds only mpv. Keyed by the buildscripts commit the script pins.
       - id: pin
