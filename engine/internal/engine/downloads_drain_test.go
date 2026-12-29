@@ -105,22 +105,26 @@ func completeOnDisk(t *testing.T, m *manager, e *engine, idx int) *engine {
 	info := e.t.Info()
 	f := e.t.Files()[idx]
 	full := filepath.Join(m.cfg.CacheRoot, e.infoHash, filepath.FromSlash(f.Path()))
-	m.mu.Lock()
-	m.unloadLocked(e.infoHash, e)
-	m.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Remove(full + ".part")
-	if err := os.WriteFile(full, make([]byte, f.Length()), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ih := metainfo.NewHashFromHex(e.infoHash)
-	for i := f.Offset() / info.PieceLength; i*info.PieceLength < f.Offset()+f.Length(); i++ {
-		if err := m.completion.Set(metainfo.PieceKey{InfoHash: ih, Index: int(i)}, g.Some(true)); err != nil {
+	// Under the lock a load needs: the downloads job resumes the record as
+	// soon as it's unloaded, and would find the file half written.
+	func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.unloadLocked(e.infoHash, e)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 			t.Fatal(err)
 		}
-	}
+		_ = os.Remove(full + ".part")
+		if err := os.WriteFile(full, make([]byte, f.Length()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ih := metainfo.NewHashFromHex(e.infoHash)
+		for i := f.Offset() / info.PieceLength; i*info.PieceLength < f.Offset()+f.Length(); i++ {
+			if err := m.completion.Set(metainfo.PieceKey{InfoHash: ih, Index: int(i)}, g.Some(true)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}()
 	eng, err := m.EnsureEngine(e.infoHash, types.AddOptions{MetaInfo: raw.Bytes()})
 	if err != nil {
 		t.Fatal(err)
