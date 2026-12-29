@@ -191,6 +191,7 @@ stringable!(IntProp);
 #[serde(try_from = "String", into = "String")]
 #[display(style = "kebab-case")]
 pub enum FpProp {
+    AudioDelay,
     TimePos,
     Mute,
     Volume,
@@ -210,6 +211,7 @@ stringable!(FpProp);
 #[serde(try_from = "String", into = "String")]
 #[display(style = "kebab-case")]
 pub enum StrProp {
+    AudioSpdif,
     FfmpegVersion,
     ForceMediaTitle,
     Hwdec,

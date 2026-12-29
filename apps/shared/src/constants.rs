@@ -11,6 +11,8 @@ pub const WEB_ENDPOINT: &str = "http://127.0.0.1:11470/web/";
 pub const STA_ENDPOINT: &str = "https://staging.strem.io/";
 pub const WINDOW_MIN_WIDTH: i32 = 1000;
 pub const WINDOW_MIN_HEIGHT: i32 = 600;
+pub const MINI_PLAYER_MIN_WIDTH: i32 = 384;
+pub const MINI_PLAYER_MIN_HEIGHT: i32 = 216;
 pub const UPDATE_INTERVAL: u64 = 12 * 60 * 60;
 pub const UPDATE_ENDPOINT: [&str; 1] =
     ["https://github.com/brunokinast/stremio-turbo/releases/latest/download/update.json"];

@@ -113,6 +113,14 @@ impl RPCResponse {
             "connected": connected,
         }])))
     }
+    pub fn audio_output_changed(name: Option<&str>) -> String {
+        Self::response_message(Some(json!(["audio-output-changed", {
+            "name": name,
+        }])))
+    }
+    pub fn pip_change(enabled: bool) -> String {
+        Self::response_message(Some(json!(["win-pip-changed", { "enabled": enabled }])))
+    }
     pub fn media_key(action: &str) -> String {
         Self::response_message(Some(json!(["media-key", action])))
     }

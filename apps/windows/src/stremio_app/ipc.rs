@@ -23,6 +23,7 @@ pub fn handshake(streaming_server_url: Option<&str>, mpv_config: Option<&str>) -
             ("mirrorScreen", "true"),
             ("nativeInterfaceScale", "true"),
             ("nativeAssSubtitles", "true"),
+            ("audioPassthrough", "true"),
             ("mpvConfig", mpv_config.unwrap_or_default()),
         ],
     )

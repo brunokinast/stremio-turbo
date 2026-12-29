@@ -1,6 +1,6 @@
 use crate::player::messages::{
-    BoolProp, CmdVal, InMsg, InMsgArgs, InMsgFn, PlayerEnded, PlayerProprChange, PlayerResponse,
-    PropKey, PropVal,
+    BoolProp, CmdVal, FpProp, InMsg, InMsgArgs, InMsgFn, PlayerEnded, PlayerProprChange,
+    PlayerResponse, PropKey, PropVal, StrProp,
 };
 use libmpv2::{events::PropertyData, mpv_end_file_reason};
 
@@ -174,6 +174,46 @@ fn set_propr_tokens() {
             Token::TupleStructEnd,
         ],
     );
+}
+
+#[test]
+fn audio_delay_messages() {
+    let set: InMsg = serde_json::from_str(r#"["mpv-set-prop",["audio-delay",-0.3]]"#)
+        .expect("audio-delay can be set");
+    assert_eq!(
+        set,
+        InMsg(
+            InMsgFn::MpvSetProp,
+            InMsgArgs::StProp(PropKey::Fp(FpProp::AudioDelay), PropVal::Num(-0.3)),
+        )
+    );
+    let observe: InMsg = serde_json::from_str(r#"["mpv-observe-prop","audio-delay"]"#)
+        .expect("audio-delay can be observed");
+    assert_eq!(
+        observe,
+        InMsg(
+            InMsgFn::MpvObserveProp,
+            InMsgArgs::ObProp(PropKey::Fp(FpProp::AudioDelay)),
+        )
+    );
+}
+
+#[test]
+fn set_audio_spdif_message() {
+    for value in ["ac3,eac3,dts,dts-hd,truehd", ""] {
+        let msg = format!(r#"["mpv-set-prop",["audio-spdif","{value}"]]"#);
+        let in_msg: InMsg = serde_json::from_str(&msg).expect("audio-spdif is an allowed property");
+        assert_eq!(
+            in_msg,
+            InMsg(
+                InMsgFn::MpvSetProp,
+                InMsgArgs::StProp(
+                    PropKey::Str(StrProp::AudioSpdif),
+                    PropVal::Str(value.to_owned())
+                ),
+            )
+        );
+    }
 }
 
 #[test]
